@@ -13,6 +13,7 @@ public class ErrorSchemaTests
         {
             b.UseEnvironment(env);
             b.UseSetting("ConnectionStrings:Default", conn);
+            ApiFactory.ApplySecuritySettings(b);
         });
 
     private static JsonObject LoadCommittedOpenApi()
@@ -67,5 +68,37 @@ public class ErrorSchemaTests
         using var factory = Factory(env: "Production", conn: "");
         var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("ConnectionStrings__Default", ex.ToString());
+    }
+
+    [Fact]
+    public void Committed_openapi_defines_bearer_scheme_and_401_403_on_protected_operations_but_not_on_health()
+    {
+        var doc = LoadCommittedOpenApi();
+        Assert.Equal("bearer", (string?)doc["components"]!["securitySchemes"]!["Bearer"]!["scheme"]);
+        var paths = doc["paths"]!.AsObject();
+        foreach (var path in paths)
+        foreach (var op in path.Value!.AsObject())
+        {
+            var responses = op.Value!["responses"]!.AsObject();
+            var protectedOp = path.Key != "/api/health";
+            Assert.Equal(protectedOp, responses.ContainsKey("401"));
+            Assert.Equal(protectedOp, responses.ContainsKey("403"));
+            Assert.Equal(protectedOp, op.Value!["security"] is not null);
+        }
+        Assert.NotNull(paths["/api/households"]);
+        Assert.NotNull(paths["/api/households/import/apply"]);
+    }
+
+    [Fact]
+    public void Demo_seed_cannot_be_enabled_outside_development()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Production");
+            b.UseSetting("ConnectionStrings:Default", "Host=unused");
+            b.UseSetting("Seed:Demo:Enabled", "true");
+        });
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("Seed:Demo", ex.ToString());
     }
 }

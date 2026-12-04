@@ -5,6 +5,7 @@ using MultiKoop.Api.Common.Persistence;
 
 namespace MultiKoop.Api.Modules.System.Features.GetHealth;
 
+[AnonymousAccess]
 public sealed record GetHealthQuery : IQuery<HealthResponse>;
 
 /// <param name="Status">Her zaman "ok" (API ayakta).</param>

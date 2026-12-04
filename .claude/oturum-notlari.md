@@ -44,6 +44,7 @@ En yeni oturum en üstte yer alır.
 
 - Yol haritası onaylandı (`docs/yol-haritasi.md`, Faz 0–10; mobil Faz 5; Hizmet Talep = makine, Tarım Ticaret = gübre/ilaç + depo).
 - PR #1 kullanıcı birleştirince **Faz 1** (kimlik, hane, yetki) başlar; önce `docs/roller-ve-izinler.md` kullanıcıyla hazırlanır.
+- `kooperatif-ornek.xlsx` (git-ignore'lu) yapay zekâyla üretilmiş; yapısı ipucu olarak kullanılır, **referans kabul edilmez** (kullanıcı). Faz 6: market ürün açıklamasının ertesi ay silinmesi kuralı, depolama şişmesine çözüm olarak düşünülmüştü; o fazda değerlendirilecek.
 - Faz 1 notları: `UseForwardedHeaders` (Caddy arkasında gerçek IP), Serilog istek logunda yola TC konmaz.
 
 **Ortam:** Docker Desktop açık olmalı. Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`.

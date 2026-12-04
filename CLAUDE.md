@@ -203,6 +203,7 @@ Projede 2 farklı bildirim türü olacaktır:
 ### Hane, Kişi ve Kullanıcı
 
 * **Hane:** Kooperatifle iş yapan aile birimi. Cari hesap, süt kayıtları, hayvanlar, siparişler ve rezervasyonlar haneye bağlıdır.
+* **Telefon numaraları `+90` biçiminde (E.164: `+905xxxxxxxxx`) saklanır;** her girişte otomatik normalize edilir, tekillik bu değer üzerinden kontrol edilir.
 * Her hanenin sisteme giren **tek bir sorumlusu** vardır (TC + telefon).
 * Sorumlu değişimi kullanıcı listesinden TC + telefon güncellemesiyle yapılır. Hanenin geçmişi ve bakiyesi korunur; sorumluluk geçmişi tarih aralıklarıyla saklanır, geçmiş kayıtlarda işlemi yapan kişi kaybolmaz. Değişimde eski PIN geçersiz olur, yeni sorumlu ilk girişi OTP ile yapar.
 

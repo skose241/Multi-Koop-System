@@ -45,7 +45,18 @@ src/MultiKoop.Api/
   Modules/<Modül>/      <Modül>Module.cs + Features/<İşlem>/ (komut/sorgu, handler, validator, endpoint)
 ```
 
-Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yalnızca komut) -> Handler. Yetki ve Audit şimdilik geçişlidir (Faz 1'de doldurulacak). Ayrıntı `CqrsServiceCollectionExtensions` içindeki yorumdadır. Loglar istek değerlerini içermez (KVKK).
+Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yalnızca komut) -> Handler. Ayrıntı `CqrsServiceCollectionExtensions` içindeki yorumdadır. Loglar istek değerlerini içermez (KVKK).
+
+## Yetki ve audit (Faz 1A)
+
+* Her komut/sorgu tipi erişimini bildirmek zorundadır: `[RequirePermission(a, b)]` (listedekilerden biri yeter), `[AuthenticatedOnly]` veya `[AnonymousAccess]`. **Bildirimi olmayan istek 403 ile reddedilir**; tüm istek tiplerini tarayan birim test bunu korur. Kimlik yoksa 401 (`unauthorized`), izin yoksa 403 (`forbidden`). Rol adıyla kontrol yapılmaz.
+* İzin kataloğu: `Modules/Access/Permissions/PermissionCatalog.cs` (`docs/roller-ve-izinler.md` ile birebir; birim test belgeyi okuyup karşılaştırır). Kapsam: `X` = tüm haneler (✅), `X.Own` = yalnızca kendi hanesi (👤; aktif hane sorumlusuna rolsüz verilir), `X.Basic`/`X.Technical` = dipnotlu sınırlı görünüm. Handler'lar `ICurrentUser.ScopeFor(allKod, ownKod)` ile kapsamı uygular.
+* İzinler `IPermissionCache` (IMemoryCache) üzerinden okunur; rol izni / kullanıcı rolü / durum / sorumluluk değişince etkilenen kullanıcılar **commit sonrası** temizlenir (`IPostCommitActions`).
+* JWT doğrulaması: `Jwt` yapılandırması; belirteç yalnızca `sub` taşır, kullanıcı etkin değilse istek 401. Belirteç üretimi `IJwtTokenService` (Faz 1B giriş akışı kullanacak; testler de bunu kullanır).
+* Audit: komutlar `AuditRecorder` ile tek transaction'da çalışır; `audit_logs` tablosu PostgreSQL trigger'ıyla değiştirilemez/silinemez. `[PersonalData]` alanlar için yalnızca "değişti", `[AuditIgnore]` alanlar (TC, özet) hiç yazılmaz. Başarısız komut geri alınır, başarısızlık ayrı kayıtla (`success=false`) yazılır.
+* Açılış (`StartupInitializer`): (Development) migration -> eksik rolleri seed (var olan rol ezilmez) -> sistem sahibi mali izin kontrolü (ihlalde açılış durur) -> `Bootstrap:SystemOwner` ile ilk sistem sahibi -> (yalnızca Development, `Seed:Demo:Enabled`) demo veri. Testing ortamında yalnızca `Initialization:RunInTesting=true` ise çalışır.
+* Gizli yapılandırma: `NationalId:EncryptionKey`, `NationalId:HashKey`, `Jwt:SigningKey` (base64, 32 bayt). Development değerleri `appsettings.Development.json` içindedir; Production'da yoksa açılış durur. Telefonlar E.164 (`+905XXXXXXXXX`) saklanır (`PhoneNumber` yardımcısı).
+* Excel içe aktarma sınırları `Import` bölümünden (`MaxFileBytes`, `MaxUncompressedBytes`, `MaxRows`, `EnforceNationalIdChecksum`).
 
 ## Yeni feature ekleme
 

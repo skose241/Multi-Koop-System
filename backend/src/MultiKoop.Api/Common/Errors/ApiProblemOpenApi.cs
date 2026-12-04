@@ -16,6 +16,7 @@ public static class ApiProblemOpenApi
     public const string SchemaName = "ApiProblem";
     public const string CodeSchemaName = "ApiErrorCode";
     public const string ContentType = "application/problem+json";
+    public const string BearerSchemeName = "Bearer";
 
     /// <summary>Tüm uçlara eklenen hata yanıtları. Yetki (401/403) yalnızca yetkilendirme metadata'sı olan uçlara eklenir.</summary>
     public static readonly int[] CommonStatuses = [400, 404, 500];
@@ -33,6 +34,14 @@ public static class ApiProblemOpenApi
         {
             document.Components ??= new OpenApiComponents();
             document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>();
+            document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+            document.Components.SecuritySchemes[BearerSchemeName] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description = "Erişim belirteci (JWT). Authorization: Bearer <belirteç>.",
+            };
 
             document.Components.Schemas[CodeSchemaName] = new OpenApiSchema
             {
@@ -74,8 +83,15 @@ public static class ApiProblemOpenApi
             var document = context.Document;
             var statuses = CommonStatuses.AsEnumerable();
             var endpointMetadata = context.Description.ActionDescriptor.EndpointMetadata;
-            if (endpointMetadata.OfType<IAuthorizeData>().Any())
+            if (endpointMetadata.OfType<IAuthorizeData>().Any() && !endpointMetadata.OfType<IAllowAnonymous>().Any())
+            {
                 statuses = statuses.Concat(AuthorizedStatuses);
+                operation.Security ??= new List<OpenApiSecurityRequirement>();
+                operation.Security.Add(new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference(BearerSchemeName, document)] = new List<string>(),
+                });
+            }
 
             operation.Responses ??= new OpenApiResponses();
             foreach (var status in statuses)

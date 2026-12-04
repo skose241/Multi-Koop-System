@@ -7,8 +7,11 @@ using MultiKoop.Api.Common.Errors;
 
 namespace MultiKoop.UnitTests;
 
+[AnonymousAccess]
 public sealed record Ping(string Name) : ICommand<string>;
+[AnonymousAccess]
 public sealed record Boom(string Name) : ICommand<string>;
+[AnonymousAccess]
 public sealed record Echo(string Text) : IQuery<string>;
 
 public sealed class PingHandler : ICommandHandler<Ping, string>
@@ -31,12 +34,34 @@ public sealed class PingValidator : AbstractValidator<Ping>
     public PingValidator() => RuleFor(x => x.Name).NotEmpty().WithMessage("Ad zorunludur.");
 }
 
+public sealed class PassThroughRecorder : MultiKoop.Api.Common.Auditing.IAuditRecorder
+{
+    public Task<TResult> Run<TResult>(string operation, Func<Task<TResult>> work, CancellationToken ct) => work();
+}
+
+public sealed class FakeUser(bool authenticated = false, params string[] permissions) : MultiKoop.Api.Common.Security.ICurrentUser
+{
+    public bool IsAuthenticated => authenticated;
+    public Guid? UserId => authenticated ? Guid.Parse("00000000-0000-0000-0000-000000000001") : null;
+    public Guid? HouseholdId { get; init; }
+    public MultiKoop.Api.Common.Security.UserAccess? Access => null;
+    public bool HasPermission(string code) => permissions.Contains(code);
+    public bool HasAnyPermission(params string[] codes) => codes.Any(HasPermission);
+    public MultiKoop.Api.Common.Security.AccessScope ScopeFor(string allCode, string ownCode) =>
+        HasPermission(allCode) ? MultiKoop.Api.Common.Security.AccessScope.All
+        : HasPermission(ownCode) && HouseholdId is not null ? MultiKoop.Api.Common.Security.AccessScope.Own
+        : MultiKoop.Api.Common.Security.AccessScope.None;
+}
+
 public class CqrsTests
 {
     private static ServiceProvider Build()
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<MultiKoop.Api.Common.Security.ICurrentUser>(new FakeUser());
+        services.AddScoped<MultiKoop.Api.Common.Auditing.IAuditContext, MultiKoop.Api.Common.Auditing.AuditContext>();
+        services.AddScoped<MultiKoop.Api.Common.Auditing.IAuditRecorder, PassThroughRecorder>();
         services.AddCqrs(typeof(CqrsTests).Assembly);
         return services.BuildServiceProvider();
     }
