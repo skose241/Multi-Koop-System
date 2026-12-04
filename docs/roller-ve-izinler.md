@@ -1,0 +1,116 @@
+# Roller ve İzinler
+
+> Durum: **Kararlar alındı (2026-12-04).** Faz 1'de bu belgeye göre kodlanır. Sonraki fazların bölümleri o fazlar başlarken gözden geçirilir. Değişiklik gerekirse önce bu belge güncellenir, sonra kod.
+
+## Temel İlkeler
+
+1. **İzin tabanlı yapı:** Yetki kontrolü her zaman **izin** üzerinden yapılır (örn. `Milk.Record.Create`), asla rol adı üzerinden yapılmaz. Rol yalnızca bir **izin paketidir**.
+2. **İzinler sonradan değiştirilebilir** (CLAUDE.md): Rollerin izin paketleri ve kişilere atanan roller panelden değiştirilebilir. Değişiklik anında etkili olur (izinler sunucu önbelleğinden okunur, değişince önbellek temizlenir).
+3. **Bir kişi birden fazla role sahip olabilir.** İzinleri, rollerinin izinlerinin birleşimidir. Çalışanlar aynı zamanda çiftçidir.
+4. **Kendi hanesi (👤):** Sisteme giren her hane sorumlusu, ek bir role gerek olmadan **kendi hanesinin** kayıtlarını görür ve kendi hanesi adına talep oluşturur. Çalışan rolleri bunun üzerine eklenir.
+5. **Kapsam:** İzinler "kendi hanesi" (👤) ile "tüm haneler" (✅) arasında ayrılır.
+6. **Kendi talebini onaylama serbesttir:** Yetkisi olan çalışan kendi hanesinin talebini onaylayabilir. Bu kayıtlar "kendi talebini onayladı" olarak işaretlenir ve yönetim kurulu filtreleyebilir.
+7. **Kim adına:** Çalışanlar, yetkileri dahilinde hane adına işlem yapabilir. Her işlemde işlemi yapan kullanıcı ve adına yapılan hane ayrı ayrı kaydedilir.
+8. **İşlem kaydı (audit):** Veri değiştiren her işlemde kim yaptı, kimin adına yaptı, ne zaman, eski/yeni değer saklanır. Kayıtlar silinemez ve düzenlenemez.
+   * **KVKK istisnası:** Ad, telefon gibi kişisel alanlar değiştiğinde yalnızca "değişti" bilgisi yazılır (kim, ne zaman, hangi alan); eski/yeni değer yazılmaz. TC hiç yazılmaz. Mali değerler eski/yeni değerleriyle tam yazılır.
+9. **Kilitli dönem:** Kapanmış dönemdeki mali kayıtlar değiştirilemez; düzeltme sonraki döneme düzeltme kaydı olarak girilir.
+
+## Roller
+
+| Rol | Kısa tanım | Arayüz |
+| --- | --- | --- |
+| **Hane sorumlusu (çiftçi)** | Rol değil, temel kullanıcı. Kendi hanesinin kayıtlarını görür, talep oluşturur. | Mobil |
+| **Kasiyer** | Alışveriş merkezinde veresiye satışları girer, onaylanmış avansı kasadan öder, kasa girdi/çıktısını yapar. | Web + mobil |
+| **Sucu** | Su rezervasyon taleplerini alır/onaylar, kuyu ve havuz su durumunu takip eder. | Web + mobil |
+| **Süt toplayıcı** | Sabah/akşam süt toplar, okunan değeri kaydeder, kendi girdiği yanlış değeri düzeltir. | Mobil |
+| **Makine operatörü** | Makine hizmet taleplerini onaylar, makineleri hizmette kullanır, kullanım saatini girer. | Web + mobil |
+| **Depocu** | Depo siparişlerinin teslimini yapar, stok giriş/çıkışını kaydeder. | Web + mobil |
+| **Muhasebe** | Bedel ve fiyatları günceller, avansı onaylar, hakedişi hazırlar, çiftçiye ödemesini yapar, mali düzeltmeleri yapar. | Web |
+| **Yönetim kurulu** | Tüm mali verileri ve raporları görür, hakedişi onaylar, kooperatif kurallarını (dönemler, su/makine sınırları) belirler. | Web + mobil |
+| **Veteriner** | Kendi yaptığı işlemleri (hayvan, ilaç, ücret) kaydeder, ödendi/ödenmedi takibini yapar. | Web + mobil |
+| **Sistem sahibi** | Sistemi yöneten ayrı aktör. Kullanıcı/rol yönetimi ve teknik ayarlar. | Web |
+
+## İzin Matrisi
+
+İşaretler: ✅ = tüm haneler · 👤 = yalnızca kendi hanesi · boş = yok
+
+Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **Su** = Sucu, **Süt** = Süt toplayıcı, **Mak** = Makine operatörü, **Dep** = Depocu, **Muh** = Muhasebe, **YK** = Yönetim kurulu, **Vet** = Veteriner, **SS** = Sistem sahibi
+
+### Haneler ve Kullanıcılar (Faz 1)
+
+| İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hane/üye bilgilerini görme | 👤 | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ | ✅ | ✅ ¹ | ✅ |
+| Hane ekleme/düzenleme, sorumlu değişimi (TC + telefon) | | | | | | | ✅ | | | ✅ |
+| Excel'den üye içe aktarma | | | | | | | ✅ | | | ✅ |
+| Haneyi pasifleştirme | | | | | | | | ✅ | | ✅ |
+| Hane bildirim kanalını değiştirme (Uygulama/SMS) | 👤 | | | | | | ✅ | | | |
+| Kullanıcı ve rol atama | | | | | | | | | | ✅ |
+| Rol izin paketlerini düzenleme | | | | | | | | | | ✅ |
+| İşlem kayıtlarını (audit) görme | | | | | | | | ✅ | | ✅ ² |
+
+¹ Yalnızca işlem yaparken haneyi seçebilecek kadar bilgi: ad, üye no. TC ve telefon görünmez.
+² Sistem sahibi yalnızca teknik kayıtları görür (giriş, rol değişikliği vb.).
+
+### Cari Hesap, Fiyatlar ve Hakediş (Faz 2)
+
+| İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Cari hesap dökümünü görme | 👤 | | | | | | ✅ | ✅ | | |
+| Fiyatları ve fiyat geçmişini görme | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Fiyat ve işlem bedeli girme | | | | | | | ✅ | | | |
+| Açılış bakiyesi içe aktarma | | | | | | | ✅ | | | |
+| Hakedişi hazırlama (taslak) | | | | | | | ✅ | | | |
+| Hakedişi onaylama ve dönemi kilitleme | | | | | | | | ✅ | | |
+| Çiftçiye ödemeyi kaydetme | | | | | | | ✅ | | | |
+| Raporlar ve dışa aktarma | | | | | | | ✅ | ✅ | | |
+
+### Süt (Faz 3)
+
+| İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Süt kayıtlarını görme | 👤 | | | ✅ | | | ✅ | ✅ | | |
+| Süt kaydı girme | | | | ✅ | | | | | | |
+| Kendi girdiği kaydı **aynı gün** düzeltme | | | | ✅ | | | | | | |
+| Herhangi bir kaydı düzeltme (kilitsiz dönemde) | | | | | | | ✅ | | | |
+
+### Veteriner (Faz 4)
+
+| İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hayvan kaydı ve küpe no | 👤 (görme) | | | | | | | | ✅ | |
+| Veteriner işlemlerini görme | 👤 | | | | | | | | ✅ | |
+| Veteriner işlemi girme/düzeltme | | | | | | | | | ✅ | |
+| Ödendi/ödenmedi işaretleme | | | | | | | | | ✅ | |
+
+### Alışveriş, Avans, Yem, Gübre/İlaç, Depo (Faz 6–7)
+
+| İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Veresiye satış girme | | ✅ | | | | | | | | |
+| Avans talebi oluşturma | 👤 | ✅ | | | | | ✅ | | | |
+| Avans onaylama | | | | | | | ✅ | | | |
+| Onaylanmış avansı ödeme | | ✅ | | | | | | | | |
+| Yem/gübre/ilaç/depo siparişi oluşturma | 👤 | | | ✅ ³ | | ✅ | ✅ | | | |
+| Depo stoğunu görme | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Stok giriş/çıkış, teslim edildi işaretleme | | | | | | ✅ | ✅ | | | |
+| Sipariş dönemlerini tanımlama | | | | | | | | ✅ | | |
+
+³ Yem siparişi bugün süt toplayıcıların defterine yazdırılıyor; süt toplayıcı hane adına yem siparişi girebilir.
+
+### Rezervasyon: Su ve Makine (Faz 8)
+
+| İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Su rezervasyon talebi | 👤 | | ✅ | | | | | | | |
+| Su talebini onaylama/reddetme, havuz durumu | | | ✅ | | | | | | | |
+| Makine hizmet talebi | 👤 | | | | ✅ | | | | | |
+| Makine talebini onaylama, kullanım saati girme | | | | | ✅ | | | | | |
+| Kuyu/makine ve sınır kurallarını tanımlama | | | | | | | | ✅ | | |
+
+## Alınan Kararlar (2026-12-04)
+
+1. **Rol izin paketlerini sistem sahibi düzenler.** Her değişiklik audit'e düşer; yönetim kurulu bu kayıtları görebilir.
+2. **Sistem sahibi mali verileri göremez.** Yalnızca teknik yönetim yapar; matriste mali izinlerin hiçbiri yoktur. Sunucu, sistem sahibi rolüne mali izin eklenmesini reddeder. (Eski projedeki "mali rol ataması kurul onayına bağlı" kuralı şimdilik alınmadı; sistem sahibinin kişilere mali rol ataması audit ile denetlenir.)
+3. **Yönetim kurulu veteriner kayıtlarını göremez.** Veterinerin işi kooperatiften ayrıdır; kayıtları yalnızca veteriner ve ilgili hane görür.
+4. **Hakediş:** muhasebe hazırlar, **yönetim kurulu onaylar**, dönem kilitlenir; sonraki düzeltmeler yeni döneme düzeltme kaydı olarak girer.
