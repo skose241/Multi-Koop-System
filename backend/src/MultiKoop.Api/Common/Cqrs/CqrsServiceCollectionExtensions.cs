@@ -10,11 +10,12 @@ public static class CqrsServiceCollectionExtensions
     /// <summary>
     /// Handler ve validator'ları assembly taramasıyla kaydeder, decorator zincirini kurar.
     ///
-    /// DECORATOR SIRASI (Scrutor: SON eklenen en DIŞTA çalışır):
-    ///   istek -> Loglama -> Doğrulama -> [Faz 1: Yetki -> Audit] -> Handler
-    /// Yeni decorator eklemek için: ilgili sınıfı yazıp aşağıdaki listede, DAHA İÇTE çalışmasını
-    /// istediğiniz sıraya göre, "Doğrulama"dan sonra ve "Loglama"dan önce bir Decorate satırı ekleyin.
-    /// Yetki doğrulamadan önce, audit ise yetkiden sonra çalışmalıdır (yetkisiz istek audit'e girmez).
+    /// DECORATOR SIRASI (dıştan içe; Scrutor'da SON eklenen en DIŞTA çalışır):
+    ///   istek -> Loglama -> Yetki -> Doğrulama -> Audit -> Handler
+    /// Yetki doğrulamadan önce çalışır: yetkisiz istek doğrulama mesajı görmez ve audit'e girmez;
+    /// geçersiz istek de audit'e girmez. Audit yalnızca komutlarda vardır.
+    /// Aşağıdaki Decorate satırları İÇTEN DIŞA yazılır; yeni decorator eklerken bu sıraya uyun
+    /// (sırayı CqrsTests zincir testi korur).
     /// </summary>
     public static IServiceCollection AddCqrs(this IServiceCollection services, params Assembly[] assemblies)
     {
@@ -36,9 +37,11 @@ public static class CqrsServiceCollectionExtensions
                 .WithScopedLifetime());
 
         // Sıra önemli: önce içteki, sonra dıştaki.
+        services.TryDecorate(typeof(ICommandHandler<,>), typeof(AuditCommandHandlerDecorator<,>));
         services.TryDecorate(typeof(ICommandHandler<,>), typeof(ValidationCommandHandlerDecorator<,>));
         services.TryDecorate(typeof(IQueryHandler<,>), typeof(ValidationQueryHandlerDecorator<,>));
-        // (Faz 1: yetki ve audit decorator'ları buraya, doğrulamadan sonra eklenecek.)
+        services.TryDecorate(typeof(ICommandHandler<,>), typeof(AuthorizationCommandHandlerDecorator<,>));
+        services.TryDecorate(typeof(IQueryHandler<,>), typeof(AuthorizationQueryHandlerDecorator<,>));
         services.TryDecorate(typeof(ICommandHandler<,>), typeof(LoggingCommandHandlerDecorator<,>));
         services.TryDecorate(typeof(IQueryHandler<,>), typeof(LoggingQueryHandlerDecorator<,>));
 

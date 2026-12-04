@@ -187,6 +187,8 @@ Projede 2 farklı bildirim türü olacaktır:
 * Tüm modüller eksiksiz tamamlanacaktır. Geliştirme sırası bağımlılığa göredir: önce kimlik doğrulama + hane/kişi + roller + cari hesap, ardından diğer modüller.
 * Modüler monolit: modüller tek API projesinde ayrı klasör/namespace olarak tutulur.
 * Para ve miktar alanlarında her yerde `decimal` / `numeric` kullanılır; `float` kullanılmaz.
+* **İstek işleme sırası (CQRS decorator zinciri):** Loglama → Yetki → Doğrulama → Audit → Handler. Yetki doğrulamadan önce çalışır; yetkisiz istek alan hatalarını görmez ve audit kaydına girmez.
+* **Web paneli ve API aynı alan adında** sunulur (Caddy: panel `/`, API `/api`). Production'da CORS açılmaz.
 
 ### Cari Hesap (Ledger)
 

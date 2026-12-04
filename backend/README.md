@@ -12,11 +12,11 @@ dotnet run --project src/MultiKoop.Api --launch-profile http   # http://localhos
 curl http://localhost:5080/api/health
 ```
 
-Development'ta açılışta bekleyen migration'lar otomatik uygulanır; Production'da uygulanmaz (migration'ı dağıtım adımında elle çalıştırın). `/openapi/v1.json` yalnızca Development'ta sunulur. Production'da bağlantı metni ortam değişkeniyle verilir: `ConnectionStrings__Default`.
+Development'ta açılışta bekleyen migration'lar otomatik uygulanır; Production'da uygulanmaz: migration dağıtım adımında elle uygulanır (`dotnet ef database update --project src/MultiKoop.Api` veya `dotnet ef migrations script --idempotent` ile üretilen SQL script). Production'da `ConnectionStrings__Default` boşsa uygulama açılışta hata vererek durur. CORS yalnızca Development'ta açıktır (web ve API aynı alan adında, Caddy arkasında). `/openapi/v1.json` yalnızca Development'ta sunulur. Production'da bağlantı metni ortam değişkeniyle verilir: `ConnectionStrings__Default`.
 
 ## OpenAPI
 
-Tanım her build'de `backend/openapi/multikoop.json` dosyasına üretilir ve git'e girer. Web (Orval) bu dosyadan kod üretir. API'yi değiştirdiyseniz build alıp dosyadaki farkı commit edin.
+Tanım her build'de (`Microsoft.Extensions.ApiDescription.Server` ile, uygulama başlatılarak) `backend/openapi/multikoop.json` dosyasına üretilir ve git'e girer. Hata yanıtları `ApiProblem` şemasıyla (kodlar `ApiErrorCodes` sabitlerinden) tüm uçlara eklenir. Web (Orval) bu dosyadan kod üretir. API'yi değiştirdiyseniz build alıp dosyadaki farkı commit edin.
 
 ## Testler
 
@@ -45,7 +45,7 @@ src/MultiKoop.Api/
   Modules/<Modül>/      <Modül>Module.cs + Features/<İşlem>/ (komut/sorgu, handler, validator, endpoint)
 ```
 
-Decorator sırası (dıştan içe): Loglama -> Doğrulama -> (Faz 1: Yetki -> Audit) -> Handler. Ayrıntı `CqrsServiceCollectionExtensions` içindeki yorumdadır. Loglar istek değerlerini içermez (KVKK).
+Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yalnızca komut) -> Handler. Yetki ve Audit şimdilik geçişlidir (Faz 1'de doldurulacak). Ayrıntı `CqrsServiceCollectionExtensions` içindeki yorumdadır. Loglar istek değerlerini içermez (KVKK).
 
 ## Yeni feature ekleme
 

@@ -52,13 +52,69 @@ public class CqrsTests
         Assert.Equal("merhaba", await dispatcher.Query(new Echo("merhaba")));
     }
 
+    private static List<Type> Layers(object handler)
+    {
+        var layers = new List<Type>();
+        while (handler is IHandlerDecorator d)
+        {
+            layers.Add(handler.GetType().GetGenericTypeDefinition());
+            handler = d.Inner;
+        }
+        layers.Add(handler.GetType());
+        return layers;
+    }
+
     [Fact]
-    public void Handlers_are_decorated_with_logging_outermost_then_validation()
+    public void Command_chain_is_logging_authorization_validation_audit_handler()
     {
         using var sp = Build();
         using var scope = sp.CreateScope();
         var handler = scope.ServiceProvider.GetRequiredService<ICommandHandler<Ping, string>>();
-        Assert.IsType<LoggingCommandHandlerDecorator<Ping, string>>(handler);
+
+        Assert.Equal(
+        [
+            typeof(LoggingCommandHandlerDecorator<,>),
+            typeof(AuthorizationCommandHandlerDecorator<,>),
+            typeof(ValidationCommandHandlerDecorator<,>),
+            typeof(AuditCommandHandlerDecorator<,>),
+            typeof(PingHandler),
+        ], Layers(handler));
+    }
+
+    [Fact]
+    public void Query_chain_is_logging_authorization_validation_handler_without_audit()
+    {
+        using var sp = Build();
+        using var scope = sp.CreateScope();
+        var handler = scope.ServiceProvider.GetRequiredService<IQueryHandler<Echo, string>>();
+
+        Assert.Equal(
+        [
+            typeof(LoggingQueryHandlerDecorator<,>),
+            typeof(AuthorizationQueryHandlerDecorator<,>),
+            typeof(ValidationQueryHandlerDecorator<,>),
+            typeof(EchoHandler),
+        ], Layers(handler));
+    }
+
+    [Fact]
+    public async Task Cancelled_request_is_logged_as_information_not_error()
+    {
+        var logger = new CapturingLogger<LoggingCommandHandlerDecorator<Boom, string>>();
+        var decorator = new LoggingCommandHandlerDecorator<Boom, string>(new CancellingHandler(), logger);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => decorator.Handle(new Boom("x"), cts.Token));
+
+        Assert.Single(logger.Levels);
+        Assert.Equal(LogLevel.Information, logger.Levels[0]);
+        Assert.Contains("iptal", logger.Messages[0]);
+    }
+
+    private sealed class CancellingHandler : ICommandHandler<Boom, string>
+    {
+        public Task<string> Handle(Boom command, CancellationToken ct) => throw new OperationCanceledException(ct);
     }
 
     [Fact]
@@ -115,9 +171,14 @@ public class CqrsTests
     private sealed class CapturingLogger<T> : ILogger<T>
     {
         public List<string> Messages { get; } = [];
+        public List<LogLevel> Levels { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
+            Func<TState, Exception?, string> formatter)
+        {
+            Levels.Add(logLevel);
+            Messages.Add(formatter(state, exception));
+        }
     }
 }

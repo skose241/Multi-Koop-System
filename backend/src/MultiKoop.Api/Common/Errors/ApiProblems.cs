@@ -54,11 +54,21 @@ public static class ApiProblems
     };
 }
 
-internal sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsService, ILogger<ApiExceptionHandler> logger)
+public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsService, ILogger<ApiExceptionHandler> logger)
     : IExceptionHandler
 {
+    public const int StatusCodeClientClosedRequest = 499;
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
+        // İstemci bağlantıyı kapattı: hata değil; log yazılmaz, 500 üretilmez (yanıtı okuyan kimse yok).
+        if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+        {
+            if (!httpContext.Response.HasStarted)
+                httpContext.Response.StatusCode = StatusCodeClientClosedRequest;
+            return true;
+        }
+
         if (exception is not (RequestValidationException or ApiException))
             logger.LogError(exception, "Beklenmeyen hata: {Path}", httpContext.Request.Path.Value);
 

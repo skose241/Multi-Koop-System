@@ -4,6 +4,12 @@ using MultiKoop.Api.Common.Errors;
 
 namespace MultiKoop.Api.Common.Cqrs;
 
+/// <summary>Decorator katmanı; zincirin sırasını (testte) gezebilmek için sarılan handler'ı açığa çıkarır.</summary>
+public interface IHandlerDecorator
+{
+    object Inner { get; }
+}
+
 // Doğrulama: validator varsa çalışır; hata varsa handler'a gidilmez, RequestValidationException fırlatılır.
 internal static class ValidationRunner
 {
@@ -31,9 +37,11 @@ internal static class ValidationRunner
 
 public sealed class ValidationCommandHandlerDecorator<TCommand, TResult>(
     ICommandHandler<TCommand, TResult> inner,
-    IEnumerable<IValidator<TCommand>> validators) : ICommandHandler<TCommand, TResult>
+    IEnumerable<IValidator<TCommand>> validators) : ICommandHandler<TCommand, TResult>, IHandlerDecorator
     where TCommand : ICommand<TResult>
 {
+    object IHandlerDecorator.Inner => inner;
+
     public async Task<TResult> Handle(TCommand command, CancellationToken cancellationToken)
     {
         await ValidationRunner.Run(validators, command, cancellationToken);
@@ -43,9 +51,11 @@ public sealed class ValidationCommandHandlerDecorator<TCommand, TResult>(
 
 public sealed class ValidationQueryHandlerDecorator<TQuery, TResult>(
     IQueryHandler<TQuery, TResult> inner,
-    IEnumerable<IValidator<TQuery>> validators) : IQueryHandler<TQuery, TResult>
+    IEnumerable<IValidator<TQuery>> validators) : IQueryHandler<TQuery, TResult>, IHandlerDecorator
     where TQuery : IQuery<TResult>
 {
+    object IHandlerDecorator.Inner => inner;
+
     public async Task<TResult> Handle(TQuery query, CancellationToken cancellationToken)
     {
         await ValidationRunner.Run(validators, query, cancellationToken);
@@ -56,7 +66,7 @@ public sealed class ValidationQueryHandlerDecorator<TQuery, TResult>(
 // Loglama: yalnızca işlem adı, süre ve sonuç türü yazılır. İSTEK DEĞERLERİ ASLA LOGLANMAZ (TC gibi kişisel veri taşıyabilir).
 internal static class OperationLogger
 {
-    public static async Task<TResult> Run<TResult>(ILogger logger, string kind, string operation, Func<Task<TResult>> next)
+    public static async Task<TResult> Run<TResult>(ILogger logger, string kind, string operation, CancellationToken cancellationToken, Func<Task<TResult>> next)
     {
         var started = Stopwatch.GetTimestamp();
         try
@@ -73,6 +83,13 @@ internal static class OperationLogger
                 kind, operation, ex.GetType().Name, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             throw;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // İstemci vazgeçti: hata değil.
+            logger.LogInformation("{Kind} {Operation} iptal edildi ({ElapsedMs} ms)",
+                kind, operation, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "{Kind} {Operation} başarısız ({ElapsedMs} ms)",
@@ -84,18 +101,22 @@ internal static class OperationLogger
 
 public sealed class LoggingCommandHandlerDecorator<TCommand, TResult>(
     ICommandHandler<TCommand, TResult> inner,
-    ILogger<LoggingCommandHandlerDecorator<TCommand, TResult>> logger) : ICommandHandler<TCommand, TResult>
+    ILogger<LoggingCommandHandlerDecorator<TCommand, TResult>> logger) : ICommandHandler<TCommand, TResult>, IHandlerDecorator
     where TCommand : ICommand<TResult>
 {
+    object IHandlerDecorator.Inner => inner;
+
     public Task<TResult> Handle(TCommand command, CancellationToken cancellationToken) =>
-        OperationLogger.Run(logger, "Komut", typeof(TCommand).Name, () => inner.Handle(command, cancellationToken));
+        OperationLogger.Run(logger, "Komut", typeof(TCommand).Name, cancellationToken, () => inner.Handle(command, cancellationToken));
 }
 
 public sealed class LoggingQueryHandlerDecorator<TQuery, TResult>(
     IQueryHandler<TQuery, TResult> inner,
-    ILogger<LoggingQueryHandlerDecorator<TQuery, TResult>> logger) : IQueryHandler<TQuery, TResult>
+    ILogger<LoggingQueryHandlerDecorator<TQuery, TResult>> logger) : IQueryHandler<TQuery, TResult>, IHandlerDecorator
     where TQuery : IQuery<TResult>
 {
+    object IHandlerDecorator.Inner => inner;
+
     public Task<TResult> Handle(TQuery query, CancellationToken cancellationToken) =>
-        OperationLogger.Run(logger, "Sorgu", typeof(TQuery).Name, () => inner.Handle(query, cancellationToken));
+        OperationLogger.Run(logger, "Sorgu", typeof(TQuery).Name, cancellationToken, () => inner.Handle(query, cancellationToken));
 }
