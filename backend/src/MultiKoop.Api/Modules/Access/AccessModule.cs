@@ -13,8 +13,10 @@ public static class AccessModule
 {
     public static IServiceCollection AddAccessModule(this IServiceCollection services)
     {
+        services.AddSingleton<IUserAccessLoader, UserAccessLoader>();
         services.AddSingleton<IPermissionCache, PermissionCache>();
         services.AddScoped<IPersonRegistry, PersonRegistry>();
+        services.AddScoped<RoleAdministration>();
         services.AddScoped<IAuditCollector, AuditCollector>();
         services.AddScoped<IAuditContext, AuditContext>();
         services.AddScoped<IPostCommitActions, PostCommitActions>();

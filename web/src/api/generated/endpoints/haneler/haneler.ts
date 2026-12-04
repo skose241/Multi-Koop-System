@@ -30,6 +30,7 @@ import type {
   ApplyMemberImportBody,
   ChangeNotificationChannelRequest,
   ChangeResponsibleRequest,
+  ChangeResponsibleResult,
   CreateHouseholdRequest,
   HouseholdDetailDto,
   HouseholdIdResult,
@@ -908,7 +909,7 @@ export const useChangeNotificationChannel = <TError = ErrorType<ApiProblem>,
       return useMutation(getChangeNotificationChannelMutationOptions(options), queryClient);
     }
     export type changeResponsibleResponse200 = {
-  data: HouseholdIdResult
+  data: ChangeResponsibleResult
   status: 200
 }
 

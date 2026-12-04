@@ -72,8 +72,27 @@ public sealed class NationalIdProtector(IOptions<NationalIdOptions> options) : I
         {
             var keys = new Dictionary<byte, byte[]> { [o.KeyVersion] = Decode(o.EncryptionKey, "NationalId:EncryptionKey") };
             foreach (var (ver, value) in o.RetiredKeys)
-                keys[byte.Parse(ver)] = Decode(value, $"NationalId:RetiredKeys:{ver}");
-            return new State(keys, o.KeyVersion, Decode(o.HashKey, "NationalId:HashKey"));
+            {
+                if (!byte.TryParse(ver, out var version) || version == 0)
+                    throw new InvalidOperationException($"'NationalId:RetiredKeys:{ver}' anahtar adı 1-255 arası bir sürüm numarası olmalı.");
+                if (version == o.KeyVersion)
+                    throw new InvalidOperationException($"'NationalId:RetiredKeys:{ver}' geçerli şifreleme sürümüyle ({o.KeyVersion}) aynı olamaz.");
+                keys[version] = Decode(value, $"NationalId:RetiredKeys:{ver}");
+            }
+
+            // Eski sürümle şifrelenmiş veri varsa çözülebilmeli: KeyVersion artınca önceki TÜM sürümler RetiredKeys'te olmalı.
+            // Aksi hâlde hata Decrypt sırasında (500) çıkardı; burada açılışta (veya ilk kullanımda) net mesajla durur.
+            var missing = Enumerable.Range(1, o.KeyVersion - 1).Where(v => !keys.ContainsKey((byte)v)).ToList();
+            if (missing.Count > 0)
+                throw new InvalidOperationException(
+                    $"'NationalId:KeyVersion' {o.KeyVersion} ama eski anahtar sürümleri tanımlı değil: {string.Join(", ", missing)}. " +
+                    "Eski anahtarları 'NationalId:RetiredKeys:<sürüm>' olarak ekleyin (aksi hâlde eski TC verisi çözülemez).");
+
+            var hashKey = Decode(o.HashKey, "NationalId:HashKey");
+            if (keys.Values.Any(k => k.AsSpan().SequenceEqual(hashKey)))
+                throw new InvalidOperationException(
+                    "'NationalId:HashKey' şifreleme anahtarlarından (geçerli ya da eski) farklı olmalı: aynı anahtarı iki amaçla kullanmayın.");
+            return new State(keys, o.KeyVersion, hashKey);
         }
 
         private static byte[] Decode(string? b64, string name)

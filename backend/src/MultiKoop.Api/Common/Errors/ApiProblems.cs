@@ -18,6 +18,8 @@ public static class ApiProblems
             Extensions = { [CodeKey] = ApiErrorCodes.ValidationFailed },
         },
         ApiException a => Create(a.StatusCode, a.Code, a.Message),
+        // Eşzamanlı isteklerde tekillik kısıtı ihlali: 500 değil 409 (genel mesaj; kişisel veri yok).
+        _ when DatabaseErrors.ToConflict(exception) is { } c => Create(c.StatusCode, c.Code, c.Message),
         // Beklenmeyen hatada ayrıntı sızdırılmaz.
         _ => Create(StatusCodes.Status500InternalServerError, ApiErrorCodes.InternalError,
             "Beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin."),
@@ -69,7 +71,9 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsSer
             return true;
         }
 
-        if (exception is not (RequestValidationException or ApiException))
+        if (DatabaseErrors.IsUniqueViolation(exception))
+            logger.LogWarning("Tekillik kısıtı ihlali (409): {Path} kısıt={Constraint}", httpContext.Request.Path.Value, DatabaseErrors.ConstraintOf(exception));
+        else if (exception is not (RequestValidationException or ApiException))
             logger.LogError(exception, "Beklenmeyen hata: {Path}", httpContext.Request.Path.Value);
 
         var problem = ApiProblems.FromException(exception);

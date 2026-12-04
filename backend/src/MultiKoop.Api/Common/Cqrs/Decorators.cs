@@ -76,7 +76,7 @@ internal static class OperationLogger
                 kind, operation, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return result;
         }
-        catch (Exception ex) when (ex is RequestValidationException or ApiException)
+        catch (Exception ex) when (ex is RequestValidationException or ApiException || DatabaseErrors.IsUniqueViolation(ex))
         {
             // Beklenen (iş kuralı/doğrulama) hata: ayrıntı yok, yalnızca tür.
             logger.LogWarning("{Kind} {Operation} reddedildi: {Reason} ({ElapsedMs} ms)",

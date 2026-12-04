@@ -12,4 +12,5 @@ export interface RoleSummaryDto {
   name: string;
   isSystem: boolean;
   forbidsFinancialPermissions: boolean;
+  isFinancial: boolean;
 }

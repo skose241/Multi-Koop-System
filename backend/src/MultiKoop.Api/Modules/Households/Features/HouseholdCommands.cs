@@ -133,7 +133,7 @@ internal sealed class ChangeNotificationChannelHandler(AppDbContext db, ICurrent
 // ---- Sorumlu değişimi ----
 [RequirePermission(Perm.Households.Manage)]
 public sealed record ChangeResponsibleCommand(Guid HouseholdId, ResponsibleInput NewResponsible)
-    : ICommand<HouseholdIdResult>, IOnBehalfOfHousehold
+    : ICommand<ChangeResponsibleResult>, IOnBehalfOfHousehold
 {
     Guid? IOnBehalfOfHousehold.OnBehalfOfHouseholdId => HouseholdId;
 }
@@ -146,9 +146,9 @@ public sealed class ChangeResponsibleValidator : AbstractValidator<ChangeRespons
 
 internal sealed class ChangeResponsibleHandler(
     AppDbContext db, IPersonRegistry registry, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
-    : ICommandHandler<ChangeResponsibleCommand, HouseholdIdResult>
+    : ICommandHandler<ChangeResponsibleCommand, ChangeResponsibleResult>
 {
-    public async Task<HouseholdIdResult> Handle(ChangeResponsibleCommand c, CancellationToken ct)
+    public async Task<ChangeResponsibleResult> Handle(ChangeResponsibleCommand c, CancellationToken ct)
     {
         var household = await db.Households.FirstOrDefaultAsync(h => h.Id == c.HouseholdId, ct) ?? throw HouseholdAccess.NotFound();
         var current = await db.HouseholdResponsibles.FirstOrDefaultAsync(r => r.HouseholdId == household.Id && r.ValidTo == null, ct);
@@ -158,6 +158,10 @@ internal sealed class ChangeResponsibleHandler(
             throw new ApiException(ApiErrorCodes.Conflict, "Bu kişi zaten hanenin sorumlusu.", StatusCodes.Status409Conflict);
         if (await db.HouseholdResponsibles.AnyAsync(r => r.PersonId == newPerson.Id && r.ValidTo == null, ct))
             throw new ApiException(ApiErrorCodes.Conflict, "Bu kişi başka bir hanenin sorumlusu.", StatusCodes.Status409Conflict);
+
+        await registry.EnsureUser(newPerson, ct); // pasif kullanıcı: 409 (yeniden açma yalnızca ReactivateUser ile)
+        // Kişi zaten kayıtlıysa sistemdeki ad korunur (ad bu yoldan değiştirilemez); girilen ad farklıysa yanıtta işaretlenir.
+        var nameKept = !string.Equals(newPerson.FullName.Trim(), c.NewResponsible.FullName.Trim(), StringComparison.InvariantCultureIgnoreCase);
 
         var now = time.GetUtcNow();
         var oldPersonId = current?.PersonId;
@@ -176,7 +180,6 @@ internal sealed class ChangeResponsibleHandler(
 
         db.HouseholdResponsibles.Add(new HouseholdResponsible
         { Id = Guid.CreateVersion7(), HouseholdId = household.Id, PersonId = newPerson.Id, ValidFrom = now });
-        await registry.EnsureUser(newPerson, ct);
         await db.SaveChangesAsync(ct);
 
         var newPersonId = newPerson.Id;
@@ -185,6 +188,6 @@ internal sealed class ChangeResponsibleHandler(
             if (oldPersonId is { } old) await cache.InvalidatePerson(old, token);
             await cache.InvalidatePerson(newPersonId, token);
         });
-        return new HouseholdIdResult(household.Id);
+        return new ChangeResponsibleResult(household.Id, nameKept);
     }
 }

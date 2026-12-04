@@ -68,20 +68,49 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Mali izin yasaklı bir rolde (sistem sahibi) mali izin varsa açılış hata vererek durur.</summary>
+    /// <summary>
+    /// Değişmezler (ihlalde açılış hata vererek durur; veritabanındaki veri düzeltilmeli):
+    /// (1) sistem sahibi rolünde mali izin ya da beyaz liste dışı izin olmamalı ve çekirdek izinler (kullanıcı/rol yönetimi) bulunmalı;
+    /// (2) hiçbir kullanıcıda hem sistem sahibi rolü hem mali rol olmamalı. Çıktıda kişisel veri yoktur.
+    /// </summary>
     private async Task VerifyInvariants(CancellationToken ct)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var violations = (await db.Roles.Where(r => r.ForbidsFinancialPermissions)
-                .SelectMany(r => r.Permissions.Select(p => new { r.Name, p.PermissionCode })).ToListAsync(ct))
-            .Where(x => PermissionCatalog.IsFinancial(x.PermissionCode)).ToList();
-        if (violations.Count > 0)
+
+        var ownerRoles = await db.Roles.Where(r => r.ForbidsFinancialPermissions || r.Key == RoleSeed.SystemOwnerKey)
+            .Select(r => new { r.Id, r.Name, Codes = r.Permissions.Select(p => p.PermissionCode).ToList() }).ToListAsync(ct);
+
+        var financial = ownerRoles.SelectMany(r => r.Codes.Where(PermissionCatalog.IsFinancial).Select(c => $"{r.Name}/{c}")).ToList();
+        if (financial.Count > 0)
             throw new InvalidOperationException(
-                "Mali izin yasaklı role mali izin atanmış (belge: Alınan Kararlar 2): " +
-                string.Join(", ", violations.Select(v => $"{v.Name}/{v.PermissionCode}")) +
+                "Mali izin yasaklı role mali izin atanmış (belge: Alınan Kararlar 2): " + string.Join(", ", financial) +
                 ". Veritabanındaki rol izinlerini düzeltin.");
-        var unknown = await db.RolePermissions.Select(p => p.PermissionCode).Distinct().ToListAsync(ct);
+
+        var notAllowed = ownerRoles.SelectMany(r => r.Codes.Where(c => PermissionCatalog.Exists(c) && !RoleSeed.SystemOwnerAllowedPermissions.Contains(c))
+            .Select(c => $"{r.Name}/{c}")).ToList();
+        if (notAllowed.Count > 0)
+            throw new InvalidOperationException(
+                "Sistem sahibi rolünde belgedeki SS sütunu dışında izin var (belge: Alınan Kararlar 7): " + string.Join(", ", notAllowed) +
+                ". Veritabanındaki rol izinlerini düzeltin.");
+
+        var missingCore = ownerRoles.SelectMany(r => RoleSeed.SystemOwnerCorePermissions.Where(c => !r.Codes.Contains(c)).Select(c => $"{r.Name}/{c}")).ToList();
+        if (missingCore.Count > 0)
+            throw new InvalidOperationException(
+                "Sistem sahibi rolünde zorunlu izin eksik (belge: Alınan Kararlar 7): " + string.Join(", ", missingCore) +
+                ". Veritabanındaki rol izinlerini düzeltin.");
+
+        var ownerIds = ownerRoles.Select(r => r.Id).ToList();
+        var rolePerms = await db.RolePermissions.Select(p => new { p.RoleId, p.PermissionCode }).ToListAsync(ct);
+        var financialRoleIds = rolePerms.Where(p => PermissionCatalog.IsFinancial(p.PermissionCode)).Select(p => p.RoleId).ToHashSet();
+        var userRoles = await db.UserRoles.Select(ur => new { ur.UserId, ur.RoleId }).ToListAsync(ct);
+        var both = userRoles.GroupBy(ur => ur.UserId)
+            .Count(g => g.Any(x => ownerIds.Contains(x.RoleId)) && g.Any(x => financialRoleIds.Contains(x.RoleId)));
+        if (both > 0)
+            throw new InvalidOperationException(
+                $"{both} kullanıcıda hem sistem sahibi rolü hem mali rol var (belge: Alınan Kararlar 5). Veritabanındaki kullanıcı rollerini düzeltin.");
+
+        var unknown = rolePerms.Select(p => p.PermissionCode).Distinct();
         foreach (var code in unknown.Where(c => !PermissionCatalog.Exists(c)))
             logger.LogWarning("Veritabanında katalogda olmayan izin kodu var (yok sayılır): {Code}", code);
     }

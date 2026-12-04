@@ -67,3 +67,30 @@ Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yal
 1. `Modules/<Modül>/<Modül>Module.cs`: `Add<Modül>Module(IServiceCollection)` ve `Map<Modül>Endpoints(IEndpointRouteBuilder)`.
 2. `Program.cs`'e iki satır: `builder.Services.Add<Modül>Module();` ve `app.Map<Modül>Endpoints();`.
 3. Varlık yapılandırmaları (`IEntityTypeConfiguration<>`) assembly'den otomatik yüklenir; sonra migration ekleyin.
+
+## Production veritabanı rolleri ve audit koruması
+
+`audit_logs` tablosu PostgreSQL trigger'ıyla değiştirilemez; ancak tablo sahibi trigger'ı kaldırabilir. Bu yüzden Production'da yetkiler ayrılır:
+
+* **Uygulama rolü** (`ConnectionStrings__Default`): yalnızca DML (`SELECT/INSERT/UPDATE/DELETE`) yetkili; tablo sahibi DEĞİL, şema/DDL yetkisi yok. `audit_logs` üzerinde ayrıca:
+  ```sql
+  REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM multikoop_app;  -- yalnızca SELECT, INSERT kalır
+  ```
+* **Migration (sahip) rolü**: ayrı bir rol/bağlantı (tablo sahibi); yalnızca dağıtım adımında kullanılır (`dotnet ef migrations script --idempotent` çıktısı ya da `dotnet ef database update`). Uygulama çalışırken bu role bağlanılmaz.
+* **Production'da migration `Down` çalıştırılmaz.** Geri dönüş gerekirse düzeltici (ileri yönlü) migration yazılır; `Down` yalnızca geliştirmede kullanılır.
+* Audit'i atlayan veri değiştirme (`ExecuteUpdate`/`ExecuteDelete`/ham SQL) yasaktır; `AuditBypassArchitectureTests` kaynağı tarar (tek istisna `AdvisoryLocks.cs`: `pg_advisory_xact_lock`). `ConnectionStrings__Default` içine `Include Error Detail` EKLENMEZ (kısıt hatası ayrıntısı kişisel veri taşıyabilir).
+
+## Rol, mali rol ve sistem sahibi kuralları (Faz 1A düzeltmeleri)
+
+Belge: `docs/roller-ve-izinler.md` (Alınan Kararlar 5-8). Sunucuda zorlanır, testle korunur:
+
+* **Mali rol** = en az bir mali (`IsFinancial`) izin içeren rol; ad değil içerik belirler, çalışma zamanında hesaplanır (`RoleDto.isFinancial`). Mali rolü yalnızca `Users.FinancialRoles.Manage` (yönetim kurulu) atar/kaldırır; mali olmayan rolü `Users.Manage` (sistem sahibi). Rol paketinde mali izin ekleme/çıkarma `Roles.FinancialPermissions.Manage` (YK), mali olmayan izinler `Roles.Manage` (SS) gerektirir.
+* **Sistem sahibi rolüne sahip kullanıcıya mali rol atanamaz, mali rolü olan kullanıcıya sistem sahibi rolü verilemez** (kim yaparsa yapsın; atamada ve rol paketi düzenlemede 409). Sistem sahibi rolüne yalnızca belgedeki SS sütunu izinleri eklenebilir (beyaz liste); `Users.Manage` ve `Roles.Manage` çıkarılamaz.
+* Son **aktif** sistem sahibinin rolü kaldırılamaz / hesabı pasifleştirilemez (PostgreSQL advisory kilidiyle serileştirilir).
+* Yönetim kurulu, mali rol atamak için kullanıcıları (ad, maskeli TC, roller; **telefon yok**), rolleri ve izin kataloğunu görebilir.
+* Pasif kullanıcı yalnızca `ReactivateUser` ile açılır; hane sorumlusu yapma, personel açma ve Excel aktarımı pasif hesapta 409 verir.
+* Eşzamanlı isteklerde tekillik ihlali (PostgreSQL `23505`) 500 değil 409 `conflict` olur (genel Türkçe mesaj; kişisel veri yok).
+* Audit kayıtlarında rol işlemlerinin ayrıntısı (`details`: rol adı/anahtarı, mali rol işareti, hedef kullanıcı kimliği, eklenen/çıkarılan izin kodları) bulunur. Kişi adı kayda YAZILMAZ (değişmez kayıt düzeltilemez/silinemez; KVKK); `actorName`/`targetUserName` okunurken güncel kişi kaydından çözülür.
+* Anahtarlar: şifreleme ve HMAC anahtarı farklı olmalı; `KeyVersion` > 1 ise önceki tüm sürümler `RetiredKeys`'te olmalı; Production'da `appsettings.Development.json` anahtarları kullanılırsa açılış durur.
+
+**Bilinen davranış (bu fazda değişmedi):** Pasif bir hanenin aktif sorumlusu, hane pasif olsa da "kendi hanesi" (👤) izinlerini korur; hane durumu izin hesabına katılmaz.

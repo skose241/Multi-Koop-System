@@ -1755,7 +1755,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HouseholdIdResult"
+                  "$ref": "#/components/schemas/ChangeResponsibleResult"
                 }
               }
             }
@@ -2063,17 +2063,149 @@
         },
         "description": "Hata yanıtı (RFC 9457 ProblemDetails + code)."
       },
+      "AuditChangeDto": {
+        "required": [
+          "entity",
+          "key",
+          "state",
+          "fields",
+          "personalFieldsChanged"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditFieldChangeDto"
+            }
+          },
+          "personalFieldsChanged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AuditDetails": {
+        "type": "object",
+        "properties": {
+          "targetUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "roles": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuditRoleRef"
+            }
+          },
+          "addedPermissions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "removedPermissions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "roleWasFinancial": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "roleIsFinancial": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "newUserStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AuditFieldChangeDto": {
+        "required": [
+          "field",
+          "old",
+          "new"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "old": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "new": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        }
+      },
       "AuditLogDto": {
         "required": [
           "id",
           "occurredAt",
           "actorUserId",
+          "actorName",
           "onBehalfOfHouseholdId",
           "operation",
           "success",
           "errorCode",
           "isSelfApproval",
           "note",
+          "details",
+          "targetUserName",
           "changes"
         ],
         "type": "object",
@@ -2092,6 +2224,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "onBehalfOfHouseholdId": {
             "type": [
@@ -2121,8 +2259,51 @@
               "string"
             ]
           },
+          "details": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditDetails"
+              }
+            ]
+          },
+          "targetUserName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditChangeDto"
+            }
+          }
+        }
+      },
+      "AuditRoleRef": {
+        "required": [
+          "id",
+          "key",
+          "name",
+          "isFinancial"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
             "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isFinancial": {
+            "type": "boolean"
           }
         }
       },
@@ -2145,6 +2326,22 @@
         "properties": {
           "newResponsible": {
             "$ref": "#/components/schemas/ResponsibleInput"
+          }
+        }
+      },
+      "ChangeResponsibleResult": {
+        "required": [
+          "id",
+          "existingNameKept"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "existingNameKept": {
+            "type": "boolean"
           }
         }
       },
@@ -2363,6 +2560,7 @@
           }
         }
       },
+      "JsonElement": { },
       "MeDto": {
         "required": [
           "userId",
@@ -2728,6 +2926,7 @@
           "name",
           "isSystem",
           "forbidsFinancialPermissions",
+          "isFinancial",
           "permissions"
         ],
         "type": "object",
@@ -2743,6 +2942,9 @@
             "type": "boolean"
           },
           "forbidsFinancialPermissions": {
+            "type": "boolean"
+          },
+          "isFinancial": {
             "type": "boolean"
           },
           "permissions": {
@@ -2770,7 +2972,8 @@
           "id",
           "name",
           "isSystem",
-          "forbidsFinancialPermissions"
+          "forbidsFinancialPermissions",
+          "isFinancial"
         ],
         "type": "object",
         "properties": {
@@ -2785,6 +2988,9 @@
             "type": "boolean"
           },
           "forbidsFinancialPermissions": {
+            "type": "boolean"
+          },
+          "isFinancial": {
             "type": "boolean"
           }
         }
@@ -2842,7 +3048,10 @@
             "type": "string"
           },
           "phone": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/UserStatus"

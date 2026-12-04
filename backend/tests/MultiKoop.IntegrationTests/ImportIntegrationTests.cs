@@ -165,4 +165,28 @@ public sealed class ImportIntegrationTests : IAsyncLifetime
         var body = await Json(await client.PostAsync("/api/households/import/preview", Upload(Workbook([NewRow() with { Tc = "12345678901" }]))));
         Assert.Equal(1, body.GetProperty("errorCount").GetInt32());
     }
+
+    [DbFact]
+    public async Task Inactive_user_is_never_reopened_by_import_apply_is_409_and_preview_shows_row_error()
+    {
+        var inactive = await _f.CreateUser([], status: UserStatus.Inactive);
+        var row = new Row(ApiFactory.NewMemberNo(), inactive.Tc, "Pasif Kişi", "0" + inactive.Phone);
+
+        var preview = await Json(await _importer.PostAsync("/api/households/import/preview", Upload(Workbook([row]))));
+        Assert.Equal(1, preview.GetProperty("errorCount").GetInt32());
+
+        var apply = await _importer.PostAsync("/api/households/import/apply", Upload(Workbook([row])));
+        Assert.Equal(HttpStatusCode.Conflict, apply.StatusCode);
+        Assert.Equal("conflict", (await Json(apply)).GetProperty("code").GetString());
+        Assert.Equal(UserStatus.Inactive, await _f.WithDb((db, _) => db.Users.Where(u => u.Id == inactive.UserId).Select(u => u.Status).SingleAsync()));
+        Assert.False(await _f.WithDb((db, _) => db.Households.AnyAsync(h => h.MemberNo == row.MemberNo.ToUpperInvariant())));
+    }
+
+    [DbFact]
+    public async Task System_owner_cannot_import()
+    {
+        var owner = _f.ClientFor((await _f.CreateUser(["system-owner"])).UserId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync("/api/households/import/apply", Upload(Workbook([NewRow()])))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync("/api/households/import/preview", Upload(Workbook([NewRow()])))).StatusCode);
+    }
 }

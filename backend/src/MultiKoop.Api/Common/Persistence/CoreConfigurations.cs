@@ -106,6 +106,7 @@ internal sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         b.Property(x => x.ErrorCode).HasMaxLength(50);
         b.Property(x => x.Note).HasMaxLength(500);
         b.Property(x => x.Changes).HasColumnType("jsonb").IsRequired();
+        b.Property(x => x.Details).HasColumnType("jsonb");
         b.HasIndex(x => x.OccurredAt);
         b.HasIndex(x => x.ActorUserId);
         b.HasIndex(x => x.OnBehalfOfHouseholdId);

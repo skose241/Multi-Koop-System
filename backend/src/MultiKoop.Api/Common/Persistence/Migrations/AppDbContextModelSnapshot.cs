@@ -38,6 +38,10 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("changes");
 
+                    b.Property<string>("Details")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
                     b.Property<string>("ErrorCode")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")

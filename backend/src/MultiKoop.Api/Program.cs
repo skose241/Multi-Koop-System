@@ -56,6 +56,8 @@ app.UseAuthorization();
 app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
     ex is OperationCanceledException && ctx.RequestAborted.IsCancellationRequested
         ? Serilog.Events.LogEventLevel.Information // istemci iptali hata değildir
+        : ex is not null && DatabaseErrors.IsUniqueViolation(ex)
+            ? Serilog.Events.LogEventLevel.Warning // eşzamanlı tekillik çakışması: 409, hata değil
         : ex is not null || ctx.Response.StatusCode >= 500
             ? Serilog.Events.LogEventLevel.Error
             : Serilog.Events.LogEventLevel.Information);

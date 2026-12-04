@@ -2,6 +2,17 @@ namespace MultiKoop.Api.Common;
 
 public static class StartupGuards
 {
+    /// <summary>
+    /// appsettings.Development.json'daki bilinen (repoda açık) anahtar değerleri. Production/Staging'de kullanılırsa açılış durur.
+    /// Birim test, bu liste ile Development dosyasındaki değerlerin eşitliğini korur (dosyaya yeni anahtar eklenirse buraya da eklenmeli).
+    /// </summary>
+    public static readonly IReadOnlyList<string> KnownDevelopmentKeys =
+    [
+        "ZGV2LW9ubHktZW5jcnlwdGlvbi1rZXktZGV2LW9ubHk=", // NationalId:EncryptionKey
+        "ZGV2LW9ubHktaG1hYy1oYXNoLWtleS0tZGV2LW9ubHk=", // NationalId:HashKey
+        "ZGV2LW9ubHktand0LXNpZ25pbmcta2V5LS0tLWRldi0=", // Jwt:SigningKey
+    ];
+
     /// <summary>Development ve Testing dışında bağlantı metni zorunludur; yoksa açılışta anlaşılır hatayla durur.</summary>
     public static void EnsureConnectionString(IConfiguration configuration, IHostEnvironment environment)
     {
@@ -31,6 +42,13 @@ public static class StartupGuards
 
         var nid = configuration.GetSection(Security.NationalIdOptions.Section).Get<Security.NationalIdOptions>() ?? new();
         var jwt = configuration.GetSection(Security.JwtOptions.Section).Get<Security.JwtOptions>() ?? new();
+
+        // appsettings.Development.json'daki (repoda herkese açık) anahtarlar Production'da kullanılamaz.
+        var configured = new[] { nid.EncryptionKey, nid.HashKey, jwt.SigningKey }.Concat(nid.RetiredKeys.Values);
+        if (configured.Any(v => v is not null && KnownDevelopmentKeys.Contains(v.Trim())))
+            throw new InvalidOperationException(
+                $"'{environment.EnvironmentName}' ortamında bilinen GELİŞTİRME anahtarı kullanılıyor (appsettings.Development.json değerleri herkese açıktır). " +
+                "NationalId__EncryptionKey, NationalId__HashKey ve Jwt__SigningKey için bu ortama özgü, rastgele (base64, 32 bayt) değerler tanımlayın.");
         try
         {
             // Anahtarları gerçekten çözerek biçimi doğrular.

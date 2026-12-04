@@ -18,6 +18,8 @@ public sealed class AuditLog
     /// <summary>Çalışanın kendi talebini onaylaması (yönetim kurulu filtreler). Onay akışları (sonraki fazlar) işaretler.</summary>
     public bool IsSelfApproval { get; set; }
     public string? Note { get; set; }
+    /// <summary>Okunabilir ayrıntı (<see cref="AuditDetails"/> JSON'u; jsonb). Rol/izin işlemlerinde rol, hedef kullanıcı kimliği, izin farkı.</summary>
+    public string? Details { get; set; }
     /// <summary>Varlık bazında eski/yeni değerler (jsonb). Kişisel alanlar için yalnızca "değişti"; TC hiç yok.</summary>
     public string Changes { get; set; } = "[]";
 }

@@ -39,6 +39,7 @@ export const ListRolesResponseItem = zod.object({
   "name": zod.string(),
   "isSystem": zod.boolean(),
   "forbidsFinancialPermissions": zod.boolean(),
+  "isFinancial": zod.boolean(),
   "permissions": zod.array(zod.string())
 })
 export const ListRolesResponse = zod.array(ListRolesResponseItem)
@@ -82,14 +83,15 @@ export const ListUsersResponse = zod.object({
   "personId": zod.uuid(),
   "fullName": zod.string(),
   "maskedNationalId": zod.string(),
-  "phone": zod.string(),
+  "phone": zod.string().nullable(),
   "status": zod.enum(['NotActivated', 'Active', 'Inactive']),
   "householdMemberNo": zod.string().nullable(),
   "roles": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
   "isSystem": zod.boolean(),
-  "forbidsFinancialPermissions": zod.boolean()
+  "forbidsFinancialPermissions": zod.boolean(),
+  "isFinancial": zod.boolean()
 }))
 })),
   "page": zod.union([zod.int(),zod.stringFormat('int32', listUsersResponsePageRegExpTwo)]),
@@ -182,13 +184,40 @@ export const ListAuditLogsResponse = zod.object({
   "id": zod.uuid(),
   "occurredAt": zod.iso.datetime({"offset":true}),
   "actorUserId": zod.uuid().nullable(),
+  "actorName": zod.string().nullable(),
   "onBehalfOfHouseholdId": zod.uuid().nullable(),
   "operation": zod.string(),
   "success": zod.boolean(),
   "errorCode": zod.string().nullable(),
   "isSelfApproval": zod.boolean(),
   "note": zod.string().nullable(),
-  "changes": zod.string()
+  "details": zod.union([zod.null(),zod.object({
+  "targetUserId": zod.uuid().nullish(),
+  "roles": zod.array(zod.object({
+  "id": zod.uuid(),
+  "key": zod.string(),
+  "name": zod.string(),
+  "isFinancial": zod.boolean()
+})).nullish(),
+  "addedPermissions": zod.array(zod.string()).nullish(),
+  "removedPermissions": zod.array(zod.string()).nullish(),
+  "roleWasFinancial": zod.boolean().nullish(),
+  "roleIsFinancial": zod.boolean().nullish(),
+  "newUserStatus": zod.string().nullish(),
+  "summary": zod.string().nullish()
+})]),
+  "targetUserName": zod.string().nullable(),
+  "changes": zod.array(zod.object({
+  "entity": zod.string(),
+  "key": zod.string(),
+  "state": zod.string(),
+  "fields": zod.array(zod.object({
+  "field": zod.string(),
+  "old": zod.union([zod.null(),zod.unknown()]),
+  "new": zod.union([zod.null(),zod.unknown()])
+})),
+  "personalFieldsChanged": zod.array(zod.string())
+}))
 })),
   "page": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsResponsePageRegExpTwo)]),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsResponsePageSizeRegExpTwo)]),

@@ -33,7 +33,7 @@ public class PermissionDocTests
             if (!line.StartsWith('|')) continue;
             var cells = line.Trim('|').Split('|').Select(c => c.Trim()).ToArray();
             if (cells.Length != 11 || cells[0] == "İzin" || cells[0].StartsWith("---")) continue;
-            rows.Add(new DocRow(cells[0].Replace("*", ""), cells[1..]));
+            rows.Add(new DocRow(System.Text.RegularExpressions.Regex.Replace(cells[0].Replace("*", ""), @"\s*[¹²³⁴]+$", ""), cells[1..]));
         }
         return rows;
     }
@@ -44,7 +44,7 @@ public class PermissionDocTests
         : null;
 
     [Fact]
-    public void Document_has_the_expected_number_of_matrix_rows() => Assert.Equal(37, ParseRows().Count);
+    public void Document_has_the_expected_number_of_matrix_rows() => Assert.Equal(39, ParseRows().Count);
 
     [Fact]
     public void Every_catalog_row_exists_in_document_and_vice_versa()
@@ -78,6 +78,31 @@ public class PermissionDocTests
 
         // "Hane" sütunu: rolsüz, aktif hane sorumlusuna verilen izinler.
         Assert.Equal(expectedHane.Order(), PermissionCatalog.HouseholdResponsibleBaseline.Order());
+    }
+
+    [Fact]
+    public void System_owner_whitelist_equals_document_SS_column_and_contains_core_permissions()
+    {
+        var fromDoc = new HashSet<string>();
+        foreach (var row in ParseRows())
+            if (ScopeOf(row.Cells[9]) is { } scope)
+                fromDoc.Add(Assert.Single(PermissionCatalog.Definitions, d => d.DocRow == row.Name && d.Scope == scope).Code);
+        Assert.Equal(fromDoc.Order(), RoleSeed.SystemOwnerAllowedPermissions.Order());
+        Assert.All(RoleSeed.SystemOwnerCorePermissions, c => Assert.Contains(c, RoleSeed.SystemOwnerAllowedPermissions));
+        Assert.DoesNotContain(RoleSeed.SystemOwnerAllowedPermissions, PermissionCatalog.IsFinancial);
+        // Karar 6: hane yönetimi yalnızca muhasebe
+        Assert.DoesNotContain(Perm.Households.Manage, fromDoc);
+        Assert.DoesNotContain(Perm.Households.Import, fromDoc);
+    }
+
+    [Fact]
+    public void Financial_role_permissions_are_themselves_financial_and_only_board_holds_them()
+    {
+        foreach (var code in new[] { Perm.Users.FinancialRolesManage, Perm.Roles.FinancialPermissionsManage })
+        {
+            Assert.True(PermissionCatalog.IsFinancial(code));
+            Assert.Equal(["board"], RoleSeed.Roles.Where(r => r.Permissions.Contains(code)).Select(r => r.Key).ToArray());
+        }
     }
 
     [Fact]

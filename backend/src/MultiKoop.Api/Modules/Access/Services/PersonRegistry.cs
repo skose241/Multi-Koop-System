@@ -32,12 +32,16 @@ public interface IPersonRegistry
     /// </summary>
     Task<Person> FindOrCreate(string fullName, string nationalId, string phone, CancellationToken ct);
 
-    /// <summary>Kişinin kullanıcısını döner; yoksa "aktive edilmemiş" olarak açar; pasifse yeniden aktivasyona (NotActivated) alır.</summary>
+    /// <summary>Kişinin kullanıcısını döner; yoksa "aktive edilmemiş" olarak açar. Kullanıcı PASİFSE 409 (conflict): yeniden açma yalnızca ReactivateUser ile.</summary>
     Task<User> EnsureUser(Person person, CancellationToken ct);
 }
 
-public sealed class PersonRegistry(AppDbContext db, INationalIdProtector protector, TimeProvider time, IPermissionCache cache, IPostCommitActions postCommit) : IPersonRegistry
+public sealed class PersonRegistry(AppDbContext db, INationalIdProtector protector, TimeProvider time) : IPersonRegistry
 {
+    public static ApiException InactiveUser() => new(ApiErrorCodes.Conflict,
+        "Bu kişinin kullanıcı hesabı pasif. Önce kullanıcı yönetiminden hesabı yeniden aktifleştirin; hane sorumlusu atama, personel açma ve Excel aktarımı pasif hesabı açmaz.",
+        StatusCodes.Status409Conflict);
+
     public async Task<Person> FindOrCreate(string fullName, string nationalId, string phone, CancellationToken ct)
     {
         if (!PhoneNumber.TryNormalize(phone, out var normalized))
@@ -79,26 +83,9 @@ public sealed class PersonRegistry(AppDbContext db, INationalIdProtector protect
         }
         else if (user.Status == UserStatus.Inactive)
         {
-            user.Status = UserStatus.NotActivated;
-            var id = user.Id;
-            postCommit.Add(_ => { cache.InvalidateUser(id); return Task.CompletedTask; });
+            // Pasif hesap dolaylı yollarla (hane sorumlusu yapma, Excel, personel açma) açılmaz; yalnızca açık "yeniden aktifleştir" işlemiyle.
+            throw InactiveUser();
         }
         return user;
-    }
-}
-
-public static class RoleRules
-{
-    /// <summary>Belge kararı 2: sistem sahibi rolüne (ForbidsFinancialPermissions) mali izin eklenemez; ayrıca tüm kodlar katalogda olmalı.</summary>
-    public static void EnsurePermissionsAllowed(Role role, IEnumerable<string> codes)
-    {
-        foreach (var code in codes)
-        {
-            if (!Permissions.PermissionCatalog.Exists(code))
-                throw new ApiException(ApiErrorCodes.BadRequest, $"Bilinmeyen izin kodu: {code}");
-            if (role.ForbidsFinancialPermissions && Permissions.PermissionCatalog.IsFinancial(code))
-                throw new ApiException(ApiErrorCodes.BadRequest,
-                    $"'{role.Name}' rolüne mali izin eklenemez ({code}).", StatusCodes.Status400BadRequest);
-        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MultiKoop.Api.Common.Persistence;
@@ -21,38 +22,90 @@ public interface IPermissionCache
     Task InvalidatePerson(Guid personId, CancellationToken ct);
 }
 
-public sealed class PermissionCache(IMemoryCache cache, IServiceScopeFactory scopes) : IPermissionCache
+/// <summary>Önbelleğin veri kaynağı (veritabanı). Önbellek mantığı (sürüm kontrolü) bundan ayrı test edilir.</summary>
+public interface IUserAccessLoader
 {
-    private static readonly TimeSpan SafetyExpiry = TimeSpan.FromMinutes(10);
+    Task<UserAccess?> Load(Guid userId, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> UserIdsOfRole(Guid roleId, CancellationToken ct);
+    Task<IReadOnlyList<Guid>> UserIdsOfPerson(Guid personId, CancellationToken ct);
+}
+
+/// <summary>
+/// Yükleme–temizleme yarışı: bir istek veritabanından (eski) izinleri okurken başka bir istek değişikliği commit edip önbelleği
+/// temizlerse, eski veri önbelleğe yazılıp en fazla <see cref="SafetyExpiry"/> kadar kalabilirdi. Kullanıcı başına SÜRÜM sayacıyla
+/// kapatılır: yükleme öncesi sürüm, önbelleğe yazma anındaki sürümden farklıysa değer önbelleğe YAZILMAZ (yeniden yüklenir).
+/// </summary>
+public sealed class PermissionCache(IMemoryCache cache, IUserAccessLoader loader) : IPermissionCache
+{
+    public static readonly TimeSpan SafetyExpiry = TimeSpan.FromMinutes(10);
+    private const int MaxLoadAttempts = 3;
+
+    private readonly ConcurrentDictionary<Guid, long> _versions = new();
+    private readonly object _gate = new();
     private static string Key(Guid userId) => $"access:{userId:N}";
+
+    private long VersionOf(Guid userId) => _versions.GetValueOrDefault(userId);
 
     public async Task<UserAccess?> GetAccess(Guid userId, CancellationToken ct)
     {
         if (cache.TryGetValue(Key(userId), out UserAccess? hit)) return hit;
-        var loaded = await Load(userId, ct);
-        if (loaded is not null) cache.Set(Key(userId), loaded, SafetyExpiry);
+
+        UserAccess? loaded = null;
+        for (var attempt = 0; attempt < MaxLoadAttempts; attempt++)
+        {
+            var before = VersionOf(userId);
+            loaded = await loader.Load(userId, ct);
+            lock (_gate) // sürüm kontrolü + Set, temizlemeyle (InvalidateUser) atomik olmalı
+            {
+                if (VersionOf(userId) == before)
+                {
+                    if (loaded is not null) cache.Set(Key(userId), loaded, SafetyExpiry);
+                    return loaded;
+                }
+            }
+            // Yükleme sırasında bu kullanıcı için değişiklik commit edildi: okunan veri eski olabilir; önbelleğe yazma, yeniden yükle.
+        }
+        // Sürekli değişiyor: bu isteğe son okunan değer döner, ÖNBELLEĞE YAZILMAZ (sonraki istek taze yükler).
         return loaded;
     }
 
-    public void InvalidateUser(Guid userId) => cache.Remove(Key(userId));
+    public void InvalidateUser(Guid userId)
+    {
+        lock (_gate)
+        {
+            _versions.AddOrUpdate(userId, 1, static (_, v) => v + 1);
+            cache.Remove(Key(userId));
+        }
+    }
 
     public async Task InvalidateRole(Guid roleId, CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        foreach (var id in await db.UserRoles.Where(r => r.RoleId == roleId).Select(r => r.UserId).ToListAsync(ct))
-            InvalidateUser(id);
+        foreach (var id in await loader.UserIdsOfRole(roleId, ct)) InvalidateUser(id);
     }
 
     public async Task InvalidatePerson(Guid personId, CancellationToken ct)
     {
+        foreach (var id in await loader.UserIdsOfPerson(personId, ct)) InvalidateUser(id);
+    }
+}
+
+public sealed class UserAccessLoader(IServiceScopeFactory scopes) : IUserAccessLoader
+{
+    public async Task<IReadOnlyList<Guid>> UserIdsOfRole(Guid roleId, CancellationToken ct)
+    {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        foreach (var id in await db.Users.Where(u => u.PersonId == personId).Select(u => u.Id).ToListAsync(ct))
-            InvalidateUser(id);
+        return await db.UserRoles.Where(r => r.RoleId == roleId).Select(r => r.UserId).ToListAsync(ct);
     }
 
-    private async Task<UserAccess?> Load(Guid userId, CancellationToken ct)
+    public async Task<IReadOnlyList<Guid>> UserIdsOfPerson(Guid personId, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Users.Where(u => u.PersonId == personId).Select(u => u.Id).ToListAsync(ct);
+    }
+
+    public async Task<UserAccess?> Load(Guid userId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -65,6 +118,7 @@ public sealed class PermissionCache(IMemoryCache cache, IServiceScopeFactory sco
             .Distinct().ToListAsync(ct);
         var permissions = codes.Where(PermissionCatalog.Exists).ToHashSet(StringComparer.Ordinal);
 
+        // Not (bu fazda bilinçli): hane PASİF olsa da aktif sorumlunun "kendi hanesi" (👤) erişimi sürer; davranış README'de belirtilmiştir.
         var householdId = await db.HouseholdResponsibles
             .Where(r => r.PersonId == user.PersonId && r.ValidTo == null)
             .Select(r => (Guid?)r.HouseholdId).FirstOrDefaultAsync(ct);

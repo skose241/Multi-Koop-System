@@ -6,12 +6,16 @@
  * MultiKoop.Api | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { AuditChangeDto } from './auditChangeDto';
+import type { AuditDetails } from './auditDetails';
 
 export interface AuditLogDto {
   id: string;
   occurredAt: string;
   /** @nullable */
   actorUserId: string | null;
+  /** @nullable */
+  actorName: string | null;
   /** @nullable */
   onBehalfOfHouseholdId: string | null;
   operation: string;
@@ -21,5 +25,8 @@ export interface AuditLogDto {
   isSelfApproval: boolean;
   /** @nullable */
   note: string | null;
-  changes: string;
+  details: null | AuditDetails;
+  /** @nullable */
+  targetUserName: string | null;
+  changes: AuditChangeDto[];
 }

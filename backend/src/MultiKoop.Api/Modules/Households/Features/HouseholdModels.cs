@@ -24,6 +24,10 @@ public sealed record HouseholdDetailDto(HouseholdDto Household, IReadOnlyList<Re
 
 public sealed record HouseholdIdResult(Guid Id);
 
+/// <param name="ExistingNameKept">Doğruysa: kişi (TC + telefon eşleşti) zaten kayıtlıydı ve sistemdeki ad girilenden farklıydı; sistemdeki ad korundu
+/// (ad bu yoldan değiştirilemez: hesap ele geçirme riski). İstemci kullanıcıyı bilgilendirmelidir; yanıt kişisel veri taşımaz.</param>
+public sealed record ChangeResponsibleResult(Guid Id, bool ExistingNameKept);
+
 /// <summary>Sorumlu kişi girdisi (TC gövdede taşınır; URL'de asla).</summary>
 public sealed record ResponsibleInput(string FullName, string NationalId, string Phone);
 

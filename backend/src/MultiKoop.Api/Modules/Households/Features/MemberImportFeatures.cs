@@ -47,7 +47,8 @@ internal sealed class MemberImportPlanner(
         var persons = await db.Persons.AsNoTracking()
             .Where(p => hashes.Contains(p.NationalIdHash) || phones.Contains(p.Phone))
             .Select(p => new ExistingPersonInfo(p.Id, p.NationalIdHash, p.Phone,
-                db.HouseholdResponsibles.Any(r => r.PersonId == p.Id && r.ValidTo == null)))
+                db.HouseholdResponsibles.Any(r => r.PersonId == p.Id && r.ValidTo == null),
+                db.Users.Any(u => u.PersonId == p.Id && u.Status == UserStatus.Inactive)))
             .ToListAsync(ct);
 
         return ImportPlanner.Plan(rows, protector.Hash,
@@ -88,6 +89,13 @@ internal sealed class ApplyMemberImportHandler(
         var plan = await planner.Plan(c.FileName, c.Content, ct);
         if (plan.Count == 0) throw new ApiException(ApiErrorCodes.BadRequest, "Dosyada içe aktarılacak satır yok.");
         var failed = plan.Where(p => p.Action == ImportAction.Error).ToList();
+        // Pasif kullanıcıya denk gelen satır: 409 (conflict). Açıklama kişisel veri içermez (yalnızca satır numaraları).
+        var inactiveRows = failed.Where(p => p.Person is { UserInactive: true } && p.Errors.Contains(ImportPlanner.InactiveUserMessage)).ToList();
+        if (inactiveRows.Count > 0)
+            throw new ApiException(ApiErrorCodes.Conflict,
+                $"Pasif kullanıcı hesabı olan kişiler var (satır: {string.Join(", ", inactiveRows.Take(20).Select(p => p.Input.RowNumber))}). " +
+                "Önce kullanıcı yönetiminden hesapları yeniden aktifleştirin; Excel aktarımı pasif hesabı açmaz. Hiçbir satır uygulanmadı.",
+                StatusCodes.Status409Conflict);
         if (failed.Count > 0)
             throw new RequestValidationException(failed.Take(100).ToDictionary(
                 p => $"satir{p.Input.RowNumber}", p => p.Errors.ToArray()));
@@ -124,7 +132,7 @@ internal sealed class ApplyMemberImportHandler(
                     }
                     if (!existingUsers.TryGetValue(personId, out var user))
                         db.Users.Add(new User { Id = Guid.CreateVersion7(), PersonId = personId, Status = UserStatus.NotActivated, CreatedAt = now });
-                    else if (user.Status == UserStatus.Inactive) user.Status = UserStatus.NotActivated;
+                    else if (user.Status == UserStatus.Inactive) throw PersonRegistry.InactiveUser(); // yarış durumunda da pasif hesap açılmaz
 
                     var h = new Household
                     {

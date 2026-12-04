@@ -64,7 +64,7 @@ public static class HouseholdsModule
         g.MapPost("{id:guid}/responsible", (IDispatcher d, Guid id, ChangeResponsibleRequest r, CancellationToken ct) =>
                 d.Send(new ChangeResponsibleCommand(id, r.NewResponsible), ct))
             .WithName("ChangeResponsible").WithSummary("Sorumlu değişimi: eski sorumluluk kapanır, yeni kişi (TC + telefon + ad) atanır.")
-            .Produces<HouseholdIdResult>();
+            .Produces<ChangeResponsibleResult>();
 
         g.MapPost("import/preview", async (IDispatcher d, IFormFile file, IOptions<ExcelLimits> limits, CancellationToken ct) =>
             {

@@ -121,7 +121,8 @@ public class NationalIdProtectorTests
         Assert.Equal(2, Convert.FromBase64String(rotated.Encrypt("10000000146"))[0]);
 
         var noRetired = Create(version: 2, enc: 'b');
-        Assert.ThrowsAny<CryptographicException>(() => noRetired.Decrypt(oldData));
+        var ex = Assert.Throws<InvalidOperationException>(() => noRetired.Decrypt(oldData)); // açılışta/ilk kullanımda net mesaj, 500 değil
+        Assert.Contains("RetiredKeys", ex.Message);
     }
 
     [Theory]

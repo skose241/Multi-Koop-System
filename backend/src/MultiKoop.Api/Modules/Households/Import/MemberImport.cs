@@ -49,7 +49,8 @@ public sealed record ExistingHouseholdInfo(
     Guid HouseholdId, string MemberNo, string DisplayName,
     Guid? ResponsiblePersonId, string? ResponsibleNationalIdHash, string? ResponsiblePhone, string? ResponsibleFullName);
 
-public sealed record ExistingPersonInfo(Guid PersonId, string NationalIdHash, string Phone, bool IsActiveResponsible);
+/// <param name="UserInactive">Kişinin kullanıcı hesabı pasif: Excel aktarımı pasif hesabı açmaz (yalnızca ReactivateUser).</param>
+public sealed record ExistingPersonInfo(Guid PersonId, string NationalIdHash, string Phone, bool IsActiveResponsible, bool UserInactive = false);
 
 public sealed record PlannedRow(
     ImportRowInput Input, ImportAction Action, IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings,
@@ -61,6 +62,8 @@ public sealed record PlannedRow(
 /// </summary>
 public static class ImportPlanner
 {
+    public const string InactiveUserMessage = "Bu kişinin kullanıcı hesabı pasif; önce kullanıcı yönetiminden yeniden aktifleştirin (Excel aktarımı pasif hesabı açmaz).";
+
     public static IReadOnlyList<PlannedRow> Plan(
         IReadOnlyList<ImportRowInput> rows,
         Func<string, string> hashNationalId,
@@ -136,6 +139,7 @@ public static class ImportPlanner
                     if (person is not null)
                     {
                         if (person.Phone != phone) errors.Add("Bu TC için kayıtlı telefon farklı.");
+                        else if (person.UserInactive) errors.Add(InactiveUserMessage);
                         else if (person.IsActiveResponsible) errors.Add("Bu kişi başka bir hanenin sorumlusu.");
                     }
                     else if (personsByPhone.ContainsKey(phone!)) errors.Add("Bu telefon başka bir kişiye kayıtlı.");

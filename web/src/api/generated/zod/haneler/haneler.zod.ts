@@ -163,7 +163,8 @@ export const ChangeResponsibleBody = zod.object({
 })
 
 export const ChangeResponsibleResponse = zod.object({
-  "id": zod.uuid()
+  "id": zod.uuid(),
+  "existingNameKept": zod.boolean()
 })
 
 /**

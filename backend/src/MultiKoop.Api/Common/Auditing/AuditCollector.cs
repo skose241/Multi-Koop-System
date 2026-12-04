@@ -79,6 +79,8 @@ public interface IAuditContext
     Guid? OnBehalfOfHouseholdId { get; set; }
     bool IsSelfApproval { get; set; }
     string? Note { get; set; }
+    /// <summary>Okunabilir ayrıntı; handler erken doldurursa başarısız (409/403) işlemin kaydında da görünür.</summary>
+    AuditDetails? Details { get; set; }
 }
 
 public sealed class AuditContext : IAuditContext
@@ -86,6 +88,7 @@ public sealed class AuditContext : IAuditContext
     public Guid? OnBehalfOfHouseholdId { get; set; }
     public bool IsSelfApproval { get; set; }
     public string? Note { get; set; }
+    public AuditDetails? Details { get; set; }
 }
 
 /// <summary>Commit sonrası çalışacak işler (örn. izin önbelleğini temizleme: commit'ten önce temizlenirse eski veri geri yüklenebilir).</summary>

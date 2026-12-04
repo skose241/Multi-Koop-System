@@ -191,7 +191,7 @@ public sealed class AccessTests : IAsyncLifetime
         var user = await _f.CreateUser([]);
         var owner = _f.ClientFor((await _f.CreateUser(["system-owner"])).UserId);
         var client = _f.ClientFor(user.UserId);
-        var cashierId = await _f.RoleId("cashier");
+        var cashierId = await _f.RoleId("waterman"); // mali olmayan rol (kasiyer mali roldür: yalnızca yönetim kurulu atar)
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/households")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/users/{user.UserId}/roles/{cashierId}", null)).StatusCode);
@@ -459,13 +459,13 @@ public sealed class AccessTests : IAsyncLifetime
     {
         var owner = _f.ClientFor((await _f.CreateUser(["system-owner"])).UserId);
         var tc = ApiFactory.NewTc();
-        var cashierId = await _f.RoleId("cashier");
+        var cashierId = await _f.RoleId("waterman"); // mali olmayan rol (kasiyer mali roldür: yalnızca yönetim kurulu atar)
         var r = await owner.PostAsJsonAsync("/api/users", new { fullName = "Yeni Personel", nationalId = tc, phone = ApiFactory.NewPhone(), roleIds = new[] { cashierId } });
         Assert.Equal(HttpStatusCode.Created, r.StatusCode);
         var users = await Json(await owner.GetAsync("/api/users?search=Yeni Personel&pageSize=100"));
         var mine = users.GetProperty("items").EnumerateArray().First(u => u.GetProperty("maskedNationalId").GetString() == tc[..3] + "******" + tc[9..]);
         Assert.Equal("NotActivated", mine.GetProperty("status").GetString());
-        Assert.Equal("Kasiyer", mine.GetProperty("roles")[0].GetProperty("name").GetString());
+        Assert.Equal("Sucu", mine.GetProperty("roles")[0].GetProperty("name").GetString());
         Assert.DoesNotContain(tc, users.GetRawText());
     }
 

@@ -14,7 +14,8 @@ export interface UserDto {
   personId: string;
   fullName: string;
   maskedNationalId: string;
-  phone: string;
+  /** @nullable */
+  phone: string | null;
   status: UserStatus;
   /** @nullable */
   householdMemberNo: string | null;

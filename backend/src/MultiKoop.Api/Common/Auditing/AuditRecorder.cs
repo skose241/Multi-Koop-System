@@ -66,6 +66,7 @@ public sealed class AuditRecorder(
         ErrorCode = errorCode,
         IsSelfApproval = context.IsSelfApproval,
         Note = context.Note,
+        Details = context.Details is null ? null : JsonSerializer.Serialize(context.Details, Json),
         Changes = success ? JsonSerializer.Serialize(collector.Changes, Json) : "[]",
     };
 
@@ -88,6 +89,7 @@ public sealed class AuditRecorder(
             var code = ex switch
             {
                 ApiException a => a.Code,
+                _ when DatabaseErrors.IsUniqueViolation(ex) => ApiErrorCodes.Conflict,
                 RequestValidationException => ApiErrorCodes.ValidationFailed,
                 _ => ApiErrorCodes.InternalError,
             };

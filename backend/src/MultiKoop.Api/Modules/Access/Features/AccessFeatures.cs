@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using MultiKoop.Api.Common;
@@ -12,11 +13,14 @@ using MultiKoop.Api.Modules.Access.Services;
 
 namespace MultiKoop.Api.Modules.Access.Features;
 
-public sealed record RoleSummaryDto(Guid Id, string Name, bool IsSystem, bool ForbidsFinancialPermissions);
-public sealed record RoleDetailDto(Guid Id, string Name, bool IsSystem, bool ForbidsFinancialPermissions, IReadOnlyList<string> Permissions);
+/// <param name="IsFinancial">Mali rol: içinde en az bir mali izin var (içerikten hesaplanır; ad'dan değil).</param>
+public sealed record RoleSummaryDto(Guid Id, string Name, bool IsSystem, bool ForbidsFinancialPermissions, bool IsFinancial);
+public sealed record RoleDetailDto(Guid Id, string Name, bool IsSystem, bool ForbidsFinancialPermissions, bool IsFinancial, IReadOnlyList<string> Permissions);
 public sealed record PermissionDto(string Code, string Name, string Group, bool IsFinancial, PermissionScope Scope);
+
+/// <param name="Phone">Yalnızca kullanıcı yönetimi (Users.Manage) yetkisinde dolu; yalnızca mali rol yetkisi olanlara (YK) null gelir.</param>
 public sealed record UserDto(
-    Guid Id, Guid PersonId, string FullName, string MaskedNationalId, string Phone, UserStatus Status,
+    Guid Id, Guid PersonId, string FullName, string MaskedNationalId, string? Phone, UserStatus Status,
     string? HouseholdMemberNo, IReadOnlyList<RoleSummaryDto> Roles);
 public sealed record UserIdResult(Guid Id);
 public sealed record RoleIdResult(Guid Id);
@@ -42,7 +46,9 @@ internal sealed class GetMeHandler(ICurrentUser user) : IQueryHandler<GetMeQuery
 }
 
 // ---- İzin kataloğu ve roller ----
-[RequirePermission(Perm.Roles.Manage, Perm.Users.Manage)]
+// Yönetim kurulu (mali rol atama / mali izin düzenleme) bu iş için kullanıcıları (ad, maskeli TC, roller; telefon yok),
+// rolleri ve izin kataloğunu görebilir. Başka bir ayrıcalık vermez.
+[RequirePermission(Perm.Roles.Manage, Perm.Users.Manage, Perm.Users.FinancialRolesManage, Perm.Roles.FinancialPermissionsManage)]
 public sealed record ListPermissionsQuery : IQuery<IReadOnlyList<PermissionDto>>;
 
 internal sealed class ListPermissionsHandler : IQueryHandler<ListPermissionsQuery, IReadOnlyList<PermissionDto>>
@@ -52,7 +58,7 @@ internal sealed class ListPermissionsHandler : IQueryHandler<ListPermissionsQuer
             .Select(p => new PermissionDto(p.Code, p.Name, p.Group, p.IsFinancial, p.Scope)).ToList());
 }
 
-[RequirePermission(Perm.Roles.Manage, Perm.Users.Manage)]
+[RequirePermission(Perm.Roles.Manage, Perm.Users.Manage, Perm.Users.FinancialRolesManage, Perm.Roles.FinancialPermissionsManage)]
 public sealed record ListRolesQuery : IQuery<IReadOnlyList<RoleDetailDto>>;
 
 internal sealed class ListRolesHandler(AppDbContext db) : IQueryHandler<ListRolesQuery, IReadOnlyList<RoleDetailDto>>
@@ -60,13 +66,21 @@ internal sealed class ListRolesHandler(AppDbContext db) : IQueryHandler<ListRole
     public async Task<IReadOnlyList<RoleDetailDto>> Handle(ListRolesQuery q, CancellationToken ct)
     {
         var roles = await db.Roles.AsNoTracking().Include(r => r.Permissions).OrderBy(r => r.Name).ToListAsync(ct);
-        return roles.Select(r => new RoleDetailDto(r.Id, r.Name, r.IsSystem, r.ForbidsFinancialPermissions,
-            r.Permissions.Select(p => p.PermissionCode).Where(PermissionCatalog.Exists).Order().ToList())).ToList();
+        return roles.Select(r =>
+        {
+            var codes = r.Permissions.Select(p => p.PermissionCode).Where(PermissionCatalog.Exists).Order().ToList();
+            return new RoleDetailDto(r.Id, r.Name, r.IsSystem, r.ForbidsFinancialPermissions, RoleRules.IsFinancialRole(codes), codes);
+        }).ToList();
     }
 }
 
-/// <summary>Rolün izin paketini TAMAMEN değiştirir. Sistem sahibi rolüne mali izin eklenemez. Etkisi bir sonraki istekte görülür.</summary>
-[RequirePermission(Perm.Roles.Manage)]
+/// <summary>
+/// Rolün izin paketini TAMAMEN değiştirir. Mali olmayan izinlerin eklenmesi/çıkarılması <c>Roles.Manage</c> (sistem sahibi),
+/// mali izinlerinki <c>Roles.FinancialPermissions.Manage</c> (yönetim kurulu) gerektirir. Sistem sahibi rolüne yalnızca belgedeki
+/// SS sütunu izinleri eklenebilir ve kullanıcı/rol yönetimi izinleri çıkarılamaz; sistem sahibi rolüne sahip bir kullanıcının
+/// kullandığı role mali izin eklenemez. Etkisi bir sonraki istekte görülür.
+/// </summary>
+[RequirePermission(Perm.Roles.Manage, Perm.Roles.FinancialPermissionsManage)]
 public sealed record SetRolePermissionsCommand(Guid RoleId, IReadOnlyList<string> Permissions) : ICommand<RoleIdResult>;
 
 public sealed class SetRolePermissionsValidator : AbstractValidator<SetRolePermissionsCommand>
@@ -75,15 +89,46 @@ public sealed class SetRolePermissionsValidator : AbstractValidator<SetRolePermi
         RuleFor(x => x.Permissions).NotNull().WithMessage("İzin listesi zorunludur.");
 }
 
-internal sealed class SetRolePermissionsHandler(AppDbContext db, IPermissionCache cache, IPostCommitActions postCommit)
+internal sealed class SetRolePermissionsHandler(
+    AppDbContext db, RoleAdministration admin, ICurrentUser me, IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit)
     : ICommandHandler<SetRolePermissionsCommand, RoleIdResult>
 {
     public async Task<RoleIdResult> Handle(SetRolePermissionsCommand c, CancellationToken ct)
     {
+        await admin.Lock(ct);
         var role = await db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Id == c.RoleId, ct)
             ?? throw AccessErrors.RoleNotFound();
         var wanted = c.Permissions.Distinct(StringComparer.Ordinal).ToList();
-        RoleRules.EnsurePermissionsAllowed(role, wanted);
+        var old = role.Permissions.Select(p => p.PermissionCode).ToHashSet(StringComparer.Ordinal);
+        var added = wanted.Where(w => !old.Contains(w)).Order(StringComparer.Ordinal).ToList();
+        var removed = old.Where(o => !wanted.Contains(o)).Order(StringComparer.Ordinal).ToList();
+        var wasFinancial = RoleRules.IsFinancialRole(old);
+        var isFinancial = RoleRules.IsFinancialRole(wanted);
+
+        audit.Details = new AuditDetails
+        {
+            Roles = [new AuditRoleRef(role.Id, role.Key, role.Name, isFinancial)],
+            AddedPermissions = added, RemovedPermissions = removed,
+            RoleWasFinancial = wasFinancial, RoleIsFinancial = isFinancial,
+            Summary = isFinancial != wasFinancial
+                ? (isFinancial ? "Rol paketi değişti; rol MALİ ROL oldu." : "Rol paketi değişti; rol artık mali rol değil.")
+                : "Rol paketi değişti.",
+        };
+
+        RoleRules.EnsurePermissionsAllowed(role, wanted); // bilinmeyen kod, sistem sahibi beyaz listesi / mali izin yasağı
+
+        // Yetki, değişen izinlerin türüne göre: mali olanlar yalnızca YK; mali olmayanlar Roles.Manage.
+        var changed = added.Concat(removed).ToList();
+        if (changed.Any(PermissionCatalog.IsFinancial) && !me.HasPermission(Perm.Roles.FinancialPermissionsManage))
+            throw RoleAdministration.Forbidden("Rol paketlerinde mali izinleri yalnızca yönetim kurulu düzenleyebilir.");
+        if (changed.Any(code => !PermissionCatalog.IsFinancial(code)) && !me.HasPermission(Perm.Roles.Manage))
+            throw RoleAdministration.Forbidden("Rol paketlerinde mali olmayan izinleri düzenlemek için rol yönetimi yetkisi gerekir.");
+
+        RoleRules.EnsureSystemOwnerCore(role, wanted);
+        if (isFinancial && await admin.AnyHolderIsSystemOwner(role.Id, ct))
+            throw new ApiException(ApiErrorCodes.Conflict,
+                "Bu rolü kullanan kullanıcılar arasında sistem sahibi rolüne sahip olanlar var; role mali izin eklenemez.",
+                StatusCodes.Status409Conflict);
 
         role.Permissions.RemoveAll(p => !wanted.Contains(p.PermissionCode));
         foreach (var code in wanted.Where(w => role.Permissions.All(p => p.PermissionCode != w)))
@@ -97,10 +142,11 @@ internal sealed class SetRolePermissionsHandler(AppDbContext db, IPermissionCach
 }
 
 // ---- Kullanıcılar ----
-[RequirePermission(Perm.Users.Manage)]
+[RequirePermission(Perm.Users.Manage, Perm.Users.FinancialRolesManage)]
 public sealed record ListUsersQuery(string? Search, int Page = 1, int PageSize = 20) : IQuery<PagedResult<UserDto>>;
 
-internal sealed class ListUsersHandler(AppDbContext db, INationalIdProtector protector) : IQueryHandler<ListUsersQuery, PagedResult<UserDto>>
+internal sealed class ListUsersHandler(AppDbContext db, INationalIdProtector protector, ICurrentUser me, RoleAdministration admin)
+    : IQueryHandler<ListUsersQuery, PagedResult<UserDto>>
 {
     public async Task<PagedResult<UserDto>> Handle(ListUsersQuery q, CancellationToken ct)
     {
@@ -118,21 +164,27 @@ internal sealed class ListUsersHandler(AppDbContext db, INationalIdProtector pro
 
         var userIds = users.Select(u => u.Id).ToList();
         var personIds = users.Select(u => u.PersonId).ToList();
-        var roles = await db.UserRoles.AsNoTracking().Where(ur => userIds.Contains(ur.UserId))
-            .Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, Role = new RoleSummaryDto(r.Id, r.Name, r.IsSystem, r.ForbidsFinancialPermissions) })
+        var roleRows = await db.UserRoles.AsNoTracking().Where(ur => userIds.Contains(ur.UserId))
+            .Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Id, r.Name, r.IsSystem, r.ForbidsFinancialPermissions })
             .ToListAsync(ct);
+        var financial = await admin.FinancialRoleIds(roleRows.Select(r => r.Id).Distinct().ToList(), ct);
         var households = await db.HouseholdResponsibles.AsNoTracking().Where(r => personIds.Contains(r.PersonId) && r.ValidTo == null)
             .Join(db.Households, r => r.HouseholdId, h => h.Id, (r, h) => new { r.PersonId, h.MemberNo }).ToDictionaryAsync(x => x.PersonId, x => x.MemberNo, ct);
 
+        var showPhone = me.HasPermission(Perm.Users.Manage); // yönetim kurulu görünümünde telefon yok
         var items = users.Select(u => new UserDto(u.Id, u.PersonId, u.Person.FullName,
-            NationalId.Mask(protector.Decrypt(u.Person.NationalIdEncrypted)), u.Person.Phone, u.Status,
+            NationalId.Mask(protector.Decrypt(u.Person.NationalIdEncrypted)), showPhone ? u.Person.Phone : null, u.Status,
             households.GetValueOrDefault(u.PersonId),
-            roles.Where(r => r.UserId == u.Id).Select(r => r.Role).ToList())).ToList();
+            roleRows.Where(r => r.UserId == u.Id)
+                .Select(r => new RoleSummaryDto(r.Id, r.Name, r.IsSystem, r.ForbidsFinancialPermissions, financial.Contains(r.Id))).ToList())).ToList();
         return new PagedResult<UserDto>(items, page, size, total);
     }
 }
 
-/// <summary>Hane dışı personel: kişi + kullanıcı açar (aktive edilmemiş). Kişi zaten varsa (TC eşleşir) telefon aynı olmalıdır.</summary>
+/// <summary>
+/// Hane dışı personel: kişi + kullanıcı açar (aktive edilmemiş). Kişi zaten varsa (TC eşleşir) telefon aynı olmalıdır.
+/// Atanacak rol mali ise ayrıca mali rol yetkisi gerekir; sistem sahibi rolüne sahip kullanıcıya mali rol atanamaz.
+/// </summary>
 [RequirePermission(Perm.Users.Manage)]
 public sealed record CreateStaffUserCommand(string FullName, string NationalId, string Phone, IReadOnlyList<Guid>? RoleIds) : ICommand<UserIdResult>;
 
@@ -147,18 +199,27 @@ public sealed class CreateStaffUserValidator : AbstractValidator<CreateStaffUser
 }
 
 internal sealed class CreateStaffUserHandler(
-    AppDbContext db, IPersonRegistry registry, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
+    AppDbContext db, IPersonRegistry registry, RoleAdministration admin, IAuditContext audit,
+    IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
     : ICommandHandler<CreateStaffUserCommand, UserIdResult>
 {
     public async Task<UserIdResult> Handle(CreateStaffUserCommand c, CancellationToken ct)
     {
-        var person = await registry.FindOrCreate(c.FullName, c.NationalId, c.Phone, ct);
-        var user = await registry.EnsureUser(person, ct);
-
+        await admin.Lock(ct);
         var roleIds = (c.RoleIds ?? []).Distinct().ToList();
-        var roles = await db.Roles.Where(r => roleIds.Contains(r.Id)).ToListAsync(ct);
+        var roles = await admin.LoadRoles(roleIds, ct);
         if (roles.Count != roleIds.Count) throw AccessErrors.RoleNotFound();
-        var already = await db.UserRoles.Where(ur => ur.UserId == user.Id).Select(ur => ur.RoleId).ToListAsync(ct);
+        audit.Details = new AuditDetails { Roles = roles.Select(r => r.ToAudit()).ToList(), Summary = "Personel kullanıcısı açıldı." };
+        foreach (var role in roles) admin.EnsureCanAssign(role);
+
+        var person = await registry.FindOrCreate(c.FullName, c.NationalId, c.Phone, ct);
+        var user = await registry.EnsureUser(person, ct); // pasif hesap: 409 (yeniden aktifleştirme ayrı işlem)
+        audit.Details = audit.Details with { TargetUserId = user.Id };
+
+        var existing = await admin.RolesOfUser(user.Id, ct);
+        RoleRules.EnsureCompatible(existing.Concat(roles).DistinctBy(r => r.Id).ToList());
+
+        var already = existing.Select(r => r.Id).ToHashSet();
         foreach (var role in roles.Where(r => !already.Contains(r.Id)))
             db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = role.Id, AssignedAt = time.GetUtcNow() });
         await db.SaveChangesAsync(ct);
@@ -169,18 +230,26 @@ internal sealed class CreateStaffUserHandler(
     }
 }
 
-[RequirePermission(Perm.Users.Manage)]
+/// <summary>Kullanıcıya rol atar. Rol mali ise <c>Users.FinancialRoles.Manage</c> (YK), değilse <c>Users.Manage</c> (SS) gerekir.</summary>
+[RequirePermission(Perm.Users.Manage, Perm.Users.FinancialRolesManage)]
 public sealed record AssignRoleCommand(Guid UserId, Guid RoleId) : ICommand<UserIdResult>;
 
-internal sealed class AssignRoleHandler(AppDbContext db, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
+internal sealed class AssignRoleHandler(
+    AppDbContext db, RoleAdministration admin, IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
     : ICommandHandler<AssignRoleCommand, UserIdResult>
 {
     public async Task<UserIdResult> Handle(AssignRoleCommand c, CancellationToken ct)
     {
+        await admin.Lock(ct);
         if (!await db.Users.AnyAsync(u => u.Id == c.UserId, ct)) throw AccessErrors.UserNotFound();
-        if (!await db.Roles.AnyAsync(r => r.Id == c.RoleId, ct)) throw AccessErrors.RoleNotFound();
-        if (!await db.UserRoles.AnyAsync(ur => ur.UserId == c.UserId && ur.RoleId == c.RoleId, ct))
+        var role = await admin.LoadRole(c.RoleId, ct);
+        audit.Details = new AuditDetails { TargetUserId = c.UserId, Roles = [role.ToAudit()], Summary = "Rol atandı." };
+        admin.EnsureCanAssign(role);
+
+        var current = await admin.RolesOfUser(c.UserId, ct);
+        if (current.All(r => r.Id != role.Id))
         {
+            RoleRules.EnsureCompatible([.. current, role]);
             db.UserRoles.Add(new UserRole { UserId = c.UserId, RoleId = c.RoleId, AssignedAt = time.GetUtcNow() });
             await db.SaveChangesAsync(ct);
         }
@@ -190,21 +259,26 @@ internal sealed class AssignRoleHandler(AppDbContext db, IPermissionCache cache,
     }
 }
 
-[RequirePermission(Perm.Users.Manage)]
+/// <summary>Kullanıcıdan rolü kaldırır. Mali rol için YK yetkisi gerekir; son aktif sistem sahibinin rolü kaldırılamaz.</summary>
+[RequirePermission(Perm.Users.Manage, Perm.Users.FinancialRolesManage)]
 public sealed record RemoveRoleCommand(Guid UserId, Guid RoleId) : ICommand<UserIdResult>;
 
-internal sealed class RemoveRoleHandler(AppDbContext db, IPermissionCache cache, IPostCommitActions postCommit)
+internal sealed class RemoveRoleHandler(
+    AppDbContext db, RoleAdministration admin, IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit)
     : ICommandHandler<RemoveRoleCommand, UserIdResult>
 {
     public async Task<UserIdResult> Handle(RemoveRoleCommand c, CancellationToken ct)
     {
+        await admin.Lock(ct);
+        if (!await db.Users.AnyAsync(u => u.Id == c.UserId, ct)) throw AccessErrors.UserNotFound();
+        var role = await admin.LoadRole(c.RoleId, ct); // 404: rol yok
+        audit.Details = new AuditDetails { TargetUserId = c.UserId, Roles = [role.ToAudit()], Summary = "Rol kaldırıldı." };
+        admin.EnsureCanAssign(role);
+
         var link = await db.UserRoles.FirstOrDefaultAsync(ur => ur.UserId == c.UserId && ur.RoleId == c.RoleId, ct);
         if (link is not null)
         {
-            // Kilitlenme koruması: sistemdeki son sistem sahibinin rolü kaldırılamaz.
-            var role = await db.Roles.FirstAsync(r => r.Id == c.RoleId, ct);
-            if (role.Key == RoleSeed.SystemOwnerKey && await db.UserRoles.CountAsync(ur => ur.RoleId == c.RoleId, ct) <= 1)
-                throw new ApiException(ApiErrorCodes.Conflict, "Son sistem sahibinin rolü kaldırılamaz.", StatusCodes.Status409Conflict);
+            if (role.IsSystemOwner) await admin.EnsureNotLastActiveSystemOwner(c.UserId, ct);
             db.UserRoles.Remove(link);
             await db.SaveChangesAsync(ct);
         }
@@ -218,15 +292,27 @@ internal sealed class RemoveRoleHandler(AppDbContext db, IPermissionCache cache,
 [RequirePermission(Perm.Users.Manage)]
 public sealed record SetUserActiveCommand(Guid UserId, bool Active) : ICommand<UserIdResult>;
 
-internal sealed class SetUserActiveHandler(AppDbContext db, ICurrentUser me, IPermissionCache cache, IPostCommitActions postCommit)
+internal sealed class SetUserActiveHandler(
+    AppDbContext db, ICurrentUser me, RoleAdministration admin, IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit)
     : ICommandHandler<SetUserActiveCommand, UserIdResult>
 {
     public async Task<UserIdResult> Handle(SetUserActiveCommand c, CancellationToken ct)
     {
+        await admin.Lock(ct);
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == c.UserId, ct) ?? throw AccessErrors.UserNotFound();
+        audit.Details = new AuditDetails
+        {
+            TargetUserId = user.Id,
+            NewUserStatus = c.Active ? (user.Status == UserStatus.Inactive ? nameof(UserStatus.NotActivated) : user.Status.ToString()) : nameof(UserStatus.Inactive),
+            Summary = c.Active ? "Kullanıcı yeniden aktivasyona alındı." : "Kullanıcı pasifleştirildi.",
+        };
         if (!c.Active && user.Id == me.UserId)
             throw new ApiException(ApiErrorCodes.Conflict, "Kendi hesabınızı pasifleştiremezsiniz.", StatusCodes.Status409Conflict);
-        if (!c.Active) user.Status = UserStatus.Inactive;
+        if (!c.Active)
+        {
+            await admin.EnsureNotLastActiveSystemOwner(user.Id, ct);
+            user.Status = UserStatus.Inactive;
+        }
         else if (user.Status == UserStatus.Inactive) user.Status = UserStatus.NotActivated; // yeniden OTP ile aktive edilir
         await db.SaveChangesAsync(ct);
         var id = user.Id;
@@ -236,9 +322,19 @@ internal sealed class SetUserActiveHandler(AppDbContext db, ICurrentUser me, IPe
 }
 
 // ---- Audit görüntüleme ----
+public sealed record AuditFieldChangeDto(string Field, JsonElement? Old, JsonElement? New);
+
+/// <summary>Bir varlıktaki değişiklik. Kişisel alanlar için yalnızca alan adı (<see cref="PersonalFieldsChanged"/>) vardır; değer yoktur.</summary>
+public sealed record AuditChangeDto(
+    string Entity, string Key, string State, IReadOnlyList<AuditFieldChangeDto> Fields, IReadOnlyList<string> PersonalFieldsChanged);
+
+/// <param name="ActorName">İşlemi yapanın GÜNCEL adı (kayıtta saklanmaz; okunurken çözülür).</param>
+/// <param name="TargetUserName">Hedef kullanıcının GÜNCEL adı (rol atama/kaldırma vb.; kayıtta saklanmaz).</param>
+/// <param name="Details">Okunabilir ayrıntı: rol adı/anahtarı, mali rol işareti, eklenen/çıkarılan izin kodları.</param>
 public sealed record AuditLogDto(
-    Guid Id, DateTimeOffset OccurredAt, Guid? ActorUserId, Guid? OnBehalfOfHouseholdId, string Operation,
-    bool Success, string? ErrorCode, bool IsSelfApproval, string? Note, string Changes);
+    Guid Id, DateTimeOffset OccurredAt, Guid? ActorUserId, string? ActorName, Guid? OnBehalfOfHouseholdId, string Operation,
+    bool Success, string? ErrorCode, bool IsSelfApproval, string? Note,
+    AuditDetails? Details, string? TargetUserName, IReadOnlyList<AuditChangeDto> Changes);
 
 /// <summary>
 /// Audit kayıtlarını görme: Audit.View tümünü; Audit.View.Technical yalnızca teknik kayıtları (<see cref="TechnicalOperations"/>) görür.
@@ -270,9 +366,28 @@ internal sealed class ListAuditLogsHandler(AppDbContext db, ICurrentUser user) :
         var page = Paging.NormalizePage(q.Page);
         var size = Paging.NormalizePageSize(q.PageSize);
         var total = await query.CountAsync(ct);
-        var items = await query.OrderByDescending(a => a.OccurredAt).Skip((page - 1) * size).Take(size)
-            .Select(a => new AuditLogDto(a.Id, a.OccurredAt, a.ActorUserId, a.OnBehalfOfHouseholdId, a.Operation,
-                a.Success, a.ErrorCode, a.IsSelfApproval, a.Note, a.Changes)).ToListAsync(ct);
+        var rows = await query.OrderByDescending(a => a.OccurredAt).ThenByDescending(a => a.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+
+        var details = rows.Select(r => Parse<AuditDetails>(r.Details)).ToList();
+        var userIds = rows.Where(r => r.ActorUserId is not null).Select(r => r.ActorUserId!.Value)
+            .Concat(details.Where(d => d?.TargetUserId is not null).Select(d => d!.TargetUserId!.Value)).Distinct().ToList();
+        // Adlar kayda yazılmaz; okunurken güncel kişi kaydından çözülür (KVKK: düzeltme/silme hakkı değişmez kayda takılmaz).
+        var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
+            .Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
+
+        var items = rows.Select((a, i) => new AuditLogDto(a.Id, a.OccurredAt, a.ActorUserId,
+            a.ActorUserId is { } actor ? names.GetValueOrDefault(actor) : null,
+            a.OnBehalfOfHouseholdId, a.Operation, a.Success, a.ErrorCode, a.IsSelfApproval, a.Note,
+            details[i], details[i]?.TargetUserId is { } target ? names.GetValueOrDefault(target) : null,
+            Parse<List<AuditChangeDto>>(a.Changes) ?? [])).ToList();
         return new PagedResult<AuditLogDto>(items, page, size, total);
+    }
+
+    private static T? Parse<T>(string? json) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<T>(json, AuditRecorder.Json); }
+        catch (JsonException) { return null; }
     }
 }

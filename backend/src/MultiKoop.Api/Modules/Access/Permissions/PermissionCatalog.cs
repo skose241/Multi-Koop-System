@@ -10,7 +10,7 @@ public enum PermissionScope { All, Own, Limited }
 /// <param name="Code">İngilizce, kararlı kod (örn. Milk.Record.Create). Kodda yalnızca bu kod kullanılır.</param>
 /// <param name="Name">Arayüzde gösterilen Türkçe ad.</param>
 /// <param name="Group">Arayüz grubu.</param>
-/// <param name="IsFinancial">Mali izin: sistem sahibi rolüne eklenemez.</param>
+/// <param name="IsFinancial">Mali izin: en az bir mali izin içeren rol "mali rol" sayılır; mali rol, sistem sahibi rolüne sahip kullanıcıya atanamaz.</param>
 /// <param name="Scope">Kapsam.</param>
 /// <param name="DocRow">docs/roller-ve-izinler.md'deki satır başlığı (belge testi bu bağla karşılaştırır).</param>
 /// <param name="ForHouseholdResponsible">Belgedeki "Hane" sütunu: aktif hane sorumlusu olan her kullanıcıya rolsüz verilir
@@ -61,8 +61,12 @@ public static class PermissionCatalog
         All(Perm.Households.Deactivate, "Haneyi pasifleştirme/aktifleştirme", GroupHouseholds, "Haneyi pasifleştirme"),
         Own(Perm.Households.ChangeChannelOwn, "Kendi hanesinin bildirim kanalını değiştirme", GroupHouseholds, "Hane bildirim kanalını değiştirme (Uygulama/SMS)"),
         All(Perm.Households.ChangeChannel, "Hane bildirim kanalını değiştirme", GroupHouseholds, "Hane bildirim kanalını değiştirme (Uygulama/SMS)"),
-        All(Perm.Users.Manage, "Kullanıcı ve rol atama", GroupHouseholds, "Kullanıcı ve rol atama"),
-        All(Perm.Roles.Manage, "Rol izin paketlerini düzenleme", GroupHouseholds, "Rol izin paketlerini düzenleme"),
+        All(Perm.Users.Manage, "Kullanıcı açma/pasifleştirme, mali olmayan rol atama", GroupHouseholds, "Kullanıcı açma/pasifleştirme, mali olmayan rol atama"),
+        // Mali rol işlemleri yalnızca yönetim kurulunda. İzinlerin kendisi de mali sayılır: taşıyan rol "mali rol" olur
+        // ve sistem sahibi rolüne sahip kullanıcıya verilemez.
+        All(Perm.Users.FinancialRolesManage, "Mali rol atama/kaldırma", GroupHouseholds, "Mali rol atama/kaldırma", financial: true),
+        All(Perm.Roles.Manage, "Rol izin paketlerini düzenleme (mali olmayan izinler)", GroupHouseholds, "Rol izin paketlerini düzenleme (mali olmayan izinler)"),
+        All(Perm.Roles.FinancialPermissionsManage, "Rol izin paketlerinde mali izinleri düzenleme", GroupHouseholds, "Rol izin paketlerinde mali izinleri düzenleme", financial: true),
         All(Perm.Audit.View, "İşlem kayıtlarını (audit) görme", GroupHouseholds, "İşlem kayıtlarını (audit) görme"),
         Limited(Perm.Audit.ViewTechnical, "Teknik işlem kayıtlarını görme", GroupHouseholds, "İşlem kayıtlarını (audit) görme"),
 
@@ -129,8 +133,16 @@ public static class Perm
         public const string ChangeChannelOwn = "Households.NotificationChannel.Change.Own";
         public const string ChangeChannel = "Households.NotificationChannel.Change";
     }
-    public static class Users { public const string Manage = "Users.Manage"; }
-    public static class Roles { public const string Manage = "Roles.Manage"; }
+    public static class Users
+    {
+        public const string Manage = "Users.Manage";
+        public const string FinancialRolesManage = "Users.FinancialRoles.Manage";
+    }
+    public static class Roles
+    {
+        public const string Manage = "Roles.Manage";
+        public const string FinancialPermissionsManage = "Roles.FinancialPermissions.Manage";
+    }
     public static class Audit
     {
         public const string View = "Audit.View";
