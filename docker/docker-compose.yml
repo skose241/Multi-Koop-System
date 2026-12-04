@@ -1,0 +1,27 @@
+# Geliştirme ortamı: yalnızca PostgreSQL.
+# Port 5434 kullanılır (5432 makinede başka bir PostgreSQL'de).
+# Yalnızca 127.0.0.1'e açıktır.
+name: multikoop
+
+services:
+  db:
+    image: postgres:17
+    container_name: multikoop-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: multikoop
+      POSTGRES_USER: multikoop
+      POSTGRES_PASSWORD: multikoop_dev
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - multikoop-pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U multikoop -d multikoop"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  multikoop-pgdata:

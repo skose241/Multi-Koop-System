@@ -1,0 +1,63 @@
+using Microsoft.EntityFrameworkCore;
+using MultiKoop.Api.Common;
+using MultiKoop.Api.Common.Cqrs;
+using MultiKoop.Api.Common.Errors;
+using MultiKoop.Api.Common.Persistence;
+using MultiKoop.Api.Modules.System;
+using Serilog;
+
+var builder = WebApplication.CreateBuilder(args);
+
+StartupGuards.EnsureConnectionString(builder.Configuration, builder.Environment);
+
+builder.Host.UseSerilog((ctx, services, cfg) => cfg
+    .ReadFrom.Configuration(ctx.Configuration)
+    .ReadFrom.Services(services));
+
+builder.Services.AddDbContext<AppDbContext>(o => o
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    .UseSnakeCaseNamingConvention());
+
+builder.Services.AddCqrs(typeof(Program).Assembly);
+builder.Services.AddApiErrors();
+builder.Services.AddOpenApi(o => o.AddApiProblemSchema());
+
+// CORS: web paneli ve API aynı alan adında sunulur (Caddy: panel "/", API "/api"), bu yüzden Production'da
+// CORS gerekmez ve KAYDEDİLMEZ. Yalnızca Development'ta Vite dev sunucusu (localhost:5173) için açılır.
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddCors(o => o.AddPolicy("Development", p => p
+        .WithOrigins("http://localhost:5173")
+        .AllowAnyHeader()
+        .AllowAnyMethod()));
+}
+
+// Modüller (yeni modül = bir satır).
+builder.Services.AddSystemModule();
+
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddHostedService<DevelopmentMigrationRunner>();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
+    ex is OperationCanceledException && ctx.RequestAborted.IsCancellationRequested
+        ? Serilog.Events.LogEventLevel.Information // istemci iptali hata değildir
+        : ex is not null || ctx.Response.StatusCode >= 500
+            ? Serilog.Events.LogEventLevel.Error
+            : Serilog.Events.LogEventLevel.Information);
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseCors("Development");
+    app.MapOpenApi(); // /openapi/v1.json
+}
+
+app.MapSystemEndpoints();
+
+app.Run();
+
+// WebApplicationFactory<Program> için.
+public partial class Program;

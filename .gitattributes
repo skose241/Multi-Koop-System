@@ -1,0 +1,14 @@
+# Tüm metin dosyaları depoda LF olarak tutulur
+* text=auto eol=lf
+
+# Windows'a özgü betikler CRLF kalır
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# İkili dosyalar
+*.png binary
+*.jpg binary
+*.ico binary
+*.xlsx binary
+*.pdf binary
