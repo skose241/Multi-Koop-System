@@ -1,9 +1,10 @@
 name: CI
 
+# Tüm dallarda push ile çalışır; aynı depodaki PR'lar bu sonuçları gösterir.
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ['**']
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
