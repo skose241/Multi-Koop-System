@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MultiKoop.Api/MultiKoop.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MultiKoop.UnitTests/MultiKoop.UnitTests.csproj" />
+    <Project Path="tests/MultiKoop.IntegrationTests/MultiKoop.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
