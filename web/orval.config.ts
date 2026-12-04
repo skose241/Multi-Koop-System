@@ -14,6 +14,7 @@ export default defineConfig({
       clean: true,
       headers: false,
       override: {
+        fetch: { forceSuccessResponse: true },
         mutator: { path: 'src/api/client.ts', name: 'apiFetch' },
       },
     },

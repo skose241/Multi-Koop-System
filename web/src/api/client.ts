@@ -1,4 +1,4 @@
-import { ApiError } from './errors';
+import { ApiError, NETWORK_ERROR_CODE } from './errors';
 
 const DEFAULT_DEV_BASE_URL = 'http://localhost:5080';
 
@@ -34,7 +34,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     response = await fetch(`${resolveBaseUrl()}${url}`, { ...options, headers });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
-    throw new ApiError({ status: 0, title: 'Sunucuya ulaşılamadı', code: 'network_error' });
+    throw new ApiError({ status: 0, title: 'Sunucuya ulaşılamadı', code: NETWORK_ERROR_CODE });
   }
 
   const text = response.status === 204 ? '' : await response.text();
@@ -50,5 +50,9 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
   if (!response.ok) throw ApiError.fromProblem(response.status, body);
   return { data: body, status: response.status, headers: response.headers } as T;
 }
+
+/** Orval'ın üretilen hook'larda hata tipi olarak kullandığı tip (mutator hatada daima ApiError fırlatır). */
+// Orval ErrorType<E> imzasını bekler; E (ApiProblem) ne olursa olsun çalışma zamanındaki hata ApiError'dır.
+export type ErrorType<E> = E extends unknown ? ApiError : never;
 
 export default apiFetch;

@@ -1,12 +1,16 @@
-export interface ApiFieldErrors {
-  [field: string]: string[];
-}
+import type { ApiErrorCode, ApiProblem } from './generated/model';
 
-export interface ApiErrorInit {
+/** Alan adı -> mesajlar (ApiProblem.errors ile aynı biçim). */
+export type ApiFieldErrors = Record<string, string[]>;
+
+/** Ağ hatası için istemci tarafı kodu (sunucudan gelmez). */
+export const NETWORK_ERROR_CODE = 'network_error';
+
+export type ApiErrorClientCode = ApiErrorCode | typeof NETWORK_ERROR_CODE;
+
+export interface ApiErrorInit extends Partial<Pick<ApiProblem, 'title' | 'detail' | 'traceId'>> {
   status: number;
-  title?: string;
-  detail?: string;
-  code?: string;
+  code?: ApiErrorClientCode;
   fieldErrors?: ApiFieldErrors;
 }
 
@@ -15,7 +19,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly title?: string;
   readonly detail?: string;
-  readonly code?: string;
+  readonly code?: ApiErrorClientCode;
+  readonly traceId?: string;
   readonly fieldErrors: ApiFieldErrors;
 
   constructor(init: ApiErrorInit) {
@@ -25,6 +30,7 @@ export class ApiError extends Error {
     this.title = init.title;
     this.detail = init.detail;
     this.code = init.code;
+    this.traceId = init.traceId;
     this.fieldErrors = init.fieldErrors ?? {};
   }
 
@@ -41,7 +47,8 @@ export class ApiError extends Error {
         status: typeof b.status === 'number' ? b.status : status,
         title: typeof b.title === 'string' ? b.title : undefined,
         detail: typeof b.detail === 'string' ? b.detail : undefined,
-        code: typeof b.code === 'string' ? b.code : undefined,
+        code: typeof b.code === 'string' ? (b.code as ApiErrorCode) : undefined,
+        traceId: typeof b.traceId === 'string' ? b.traceId : undefined,
         fieldErrors: parseFieldErrors(b.errors),
       });
     }

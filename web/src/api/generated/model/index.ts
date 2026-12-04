@@ -7,4 +7,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
+export * from './apiErrorCode';
+export * from './apiProblem';
+export * from './apiProblemErrors';
 export * from './healthResponse';
