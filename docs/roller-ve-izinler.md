@@ -41,16 +41,20 @@ Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **
 | İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Hane/üye bilgilerini görme | 👤 | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ ¹ | ✅ | ✅ | ✅ ¹ | ✅ |
-| Hane ekleme/düzenleme, sorumlu değişimi (TC + telefon) | | | | | | | ✅ | | | ✅ |
-| Excel'den üye içe aktarma | | | | | | | ✅ | | | ✅ |
+| Hane ekleme/düzenleme, sorumlu değişimi (TC + telefon) | | | | | | | ✅ | | | |
+| Excel'den üye içe aktarma | | | | | | | ✅ | | | |
 | Haneyi pasifleştirme | | | | | | | | ✅ | | ✅ |
 | Hane bildirim kanalını değiştirme (Uygulama/SMS) | 👤 | | | | | | ✅ | | | |
-| Kullanıcı ve rol atama | | | | | | | | | | ✅ |
-| Rol izin paketlerini düzenleme | | | | | | | | | | ✅ |
+| Kullanıcı açma/pasifleştirme, mali olmayan rol atama ³ | | | | | | | | | | ✅ |
+| Mali rol atama/kaldırma ³ | | | | | | | | ✅ | | |
+| Rol izin paketlerini düzenleme (mali olmayan izinler) ⁴ | | | | | | | | | | ✅ |
+| Rol izin paketlerinde mali izinleri düzenleme ⁴ | | | | | | | | ✅ | | |
 | İşlem kayıtlarını (audit) görme | | | | | | | | ✅ | | ✅ ² |
 
 ¹ Yalnızca işlem yaparken haneyi seçebilecek kadar bilgi: ad, üye no. TC ve telefon görünmez.
 ² Sistem sahibi yalnızca teknik kayıtları görür (giriş, rol değişikliği vb.).
+³ **Mali rol:** en az bir mali izin içeren rol (rol adına değil, izin içeriğine bakılır). Mali rolleri yalnızca yönetim kurulu atar/kaldırır. Sistem sahibi rolüne sahip bir kullanıcıya mali rol **hiçbir şekilde** atanamaz.
+⁴ Bir rol paketine mali izin eklemek o rolü mali rol yapar; bu yüzden mali izinleri paketlere yalnızca yönetim kurulu ekler/çıkarır. Sistem sahibinin kullandığı bir role mali izin eklenemez.
 
 ### Cari Hesap, Fiyatlar ve Hakediş (Faz 2)
 
@@ -111,6 +115,10 @@ Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **
 ## Alınan Kararlar (2026-12-04)
 
 1. **Rol izin paketlerini sistem sahibi düzenler.** Her değişiklik audit'e düşer; yönetim kurulu bu kayıtları görebilir.
-2. **Sistem sahibi mali verileri göremez.** Yalnızca teknik yönetim yapar; matriste mali izinlerin hiçbiri yoktur. Sunucu, sistem sahibi rolüne mali izin eklenmesini reddeder. (Eski projedeki "mali rol ataması kurul onayına bağlı" kuralı şimdilik alınmadı; sistem sahibinin kişilere mali rol ataması audit ile denetlenir.)
+2. **Sistem sahibi mali verileri göremez.** Yalnızca teknik yönetim yapar; matriste mali izinlerin hiçbiri yoktur. Sunucu, sistem sahibi rolüne mali izin eklenmesini reddeder. Ayrıntı: karar 5.
 3. **Yönetim kurulu veteriner kayıtlarını göremez.** Veterinerin işi kooperatiften ayrıdır; kayıtları yalnızca veteriner ve ilgili hane görür.
 4. **Hakediş:** muhasebe hazırlar, **yönetim kurulu onaylar**, dönem kilitlenir; sonraki düzeltmeler yeni döneme düzeltme kaydı olarak girer.
+5. **Sistem sahibi için sert yasak** *(2026-12-04, reviewer bulgusu sonrası)*: Sistem sahibi rolüne sahip kullanıcıya mali rol atanamaz (kendisi de, başkası da atayamaz). Sistem sahibi mali rol atayamaz; mali rolleri yönetim kurulu atar. İşlem kayıtlarında rol ve kişi adları açıkça görünür.
+6. **Hane ekleme/düzenleme, sorumlu değişimi ve Excel'den üye aktarma yalnızca muhasebede.** Sistem sahibi haneleri görür ama değiştiremez (bir hanenin sorumlusunu değiştirip o hanenin mali verisine ulaşmasın diye).
+7. **Sistem sahibi rolünün izinleri sınırlıdır:** bu role yalnızca matristeki SS sütununda yer alan izinler eklenebilir (beyaz liste); kullanıcı ve rol yönetimi izinleri bu rolden hiçbir zaman çıkarılamaz (sistemin yönetilemez hâle gelmesi engellenir).
+8. **Pasif kullanıcı yalnızca açık "yeniden aktifleştir" işlemiyle açılır;** hane sorumlusu yapma veya Excel aktarımı gibi dolaylı yollar pasif hesabı açmaz, hata verir.
