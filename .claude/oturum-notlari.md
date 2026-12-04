@@ -7,46 +7,93 @@ En yeni oturum en üstte yer alır.
 
 ---
 
-## 2026-12-04 — Oturum 1: Tasarım değerlendirmesi ve yeniden başlangıç
+## ▶ Bir sonraki sohbette İLK İŞ
+
+1. **Kullanıcıyla Faz 1B reviewer sonucunu birlikte incele** (kullanıcının açık isteği: "çıktıya daha sonra bakarız beraber"). Aşağıdaki "Faz 1B reviewer bulguları" bölümünü sade Türkçe anlat.
+2. **Kullanıcı kararları al** (aşağıdaki "Kullanıcıya sorulacaklar" listesi; her biri için önerim yazılı).
+3. Kararlarla birlikte Ö1, Ö2, Ö6 (+ kararlara göre Ö3/Ö4/Ö5/Ö7, küçükler) düzeltmelerini backend-agent'a ver → testleri kendim çalıştır → reviewer kısa turu.
+4. Sonra **Faz 1C (web ekranları)**: giriş akışları (çerez modu), haneler, Excel içe aktarma, kullanıcılar/roller (mali rol → YK), audit görüntüleme, bildirimler. 1B ajanının web notları aşağıda.
+5. Faz 1 bitince dalın tamamı için PR (birleştirme kararı kullanıcıda).
+
+**Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz ayrı dalda. Uzun işlerde ajan 10 dk sessiz kalınca durdurulabiliyor: ajanlara "uzun tek komut çalıştırma, testleri proje proje" de; takılırsa SendMessage ile kaldığı yerden devam ettir.
+
+**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Demo sistem sahibi (yalnızca yerel, sahte): TC `10000000146`, telefon `5550000000`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+
+---
+
+## 2026-12-04/05 — Oturum 1 (devam): Faz 0 birleşti, Faz 1A + 1B
 
 ### Yapılanlar
 
-- CLAUDE.md okundu, proje öncesi tasarım değerlendirmesi yapıldı.
-- Kullanıcı soruları `Soru-Cevap.md`'de cevapladı (dosya `.gitignore`'da, repoya girmez).
-- CLAUDE.md'ye **"Tasarım Kararları"** bölümü eklendi; markdown uyarıları ve "uslü" yazım hatası düzeltildi.
-- Git deposu kullanıcı tarafından başlatıldı, ilk commit yapıldı.
-- Eski proje (github.com/skose241/KoopApp) incelendi. Kullanıcı, mimari eksiklikler nedeniyle o projeyi durdurdu ve bu depoda yeniden başlıyor.
-- Eski projedeki ajan tanımları yeni mimariye uyarlanarak `.claude/agents/` altına eklendi: backend-agent, web-agent, mobile-agent, reviewer-agent (kod yazmaz).
-- Bu oturum notları dosyası oluşturuldu ve CLAUDE.md'ye oturum notları kuralı eklendi.
+**Faz 0** — PR #1 kullanıcı tarafından birleştirildi.
 
-- **Faz 0 (iskelet)** dal `faz-0-iskelet`, **PR #1** açıldı (birleştirme kararı kullanıcıda):
-  - Backend .NET 10 modüler monolit, kendi CQRS, decorator zinciri (Loglama → Yetki → Doğrulama → Audit → Handler; yetki/audit yer tutucu), ProblemDetails + OpenAPI hata şeması, numeric(18,2) + float yasağı, build'de OpenAPI üretimi.
-  - Web Vite + React + AntD + TanStack Query + Orval (hata tipi `ApiError`), Sistem Durumu sayfası.
-  - Docker PostgreSQL 17 `127.0.0.1:5434` (5432 makinede başka PostgreSQL'de); CI tüm dallarda push ile çalışır.
-  - Testler: backend 41/41 birim + 6/6 entegrasyon, web 10/10; CI yeşil. Reviewer iki tur: ilk turun bulguları düzeltildi, ikinci turda kritik/önemli yok.
+**Faz 1** — dal `faz-1-kimlik-hane-yetki` (GitHub'a gönderildi, **PR henüz yok**). Son commit `62fd338`.
+- `docs/roller-ve-izinler.md` kullanıcıyla hazırlandı (10 rol, tüm fazları kapsayan izin matrisi, kararlar 1–10).
+- **1A** (commit'ler `5545e1c`, `c831b92`, `0c3b35b`): hane (üye no) / kişi (TC AES-GCM + HMAC, telefon E.164) / kullanıcı; sorumlu geçmişi ve değişimi; izin kataloğu (belgeyle testle bağlı), çalışma zamanında düzenlenebilir roller, izin önbelleği; yetki decorator'ı (izin bildirmeyen istek reddedilir) + JWT; audit (tek transaction, KVKK, DB trigger ile değiştirilemez, ayrıntılar); Excel üye içe aktarma (önizleme → uygula, dosya güvenliği); 23505→409; bootstrap + demo seed. Reviewer **3 tur**: 1. tur 9 önemli bulgu → düzeltildi; 2. tur 1 kritik (SS mali olmayan rol üzerinden beyaz listeyi aşıyordu) → düzeltildi; 3. tur temiz.
+- **1B** (commit `62fd338`): `/api/auth/` otp/request, otp/verify, login, refresh, logout, change-pin; PIN kuralları; PIN HMAC mühür + PasswordHasher; kilitler (TC+IP 5/15dk, TC 30/saat, 3 dolumda PIN geçersiz) yalnızca tanınmayan cihaza; cihaz belirteci (90 gün, tanınan cihazdan 10 yanlışta düşer); uyarı bildirimi (kanal tercihine göre, saatte 1); numaralandırma koruması (aynı yanıt/süre, OTP isteği DB outbox + BackgroundService); SMS kotası yalnızca gönderilen SMS; ForwardedHeaders yalnızca yapılandırılmış proxy'den; web için httpOnly çerez modu + CSRF önlemleri; uygulama içi bildirim tablosu ve uçları. Production gerçek SMS sağlayıcısı olmadan açılmaz (Faz 9).
+- Testler (kendim çalıştırdım): backend birim **239/239**, entegrasyon **105/105**; web 10/10, typecheck/lint temiz; OpenAPI/Orval güncel.
+- 1B'nin **reviewer turu yapıldı, bulgular henüz düzeltilmedi** (aşağıda).
+
+### Alınan kararlar (bu oturumda)
+- Rol izin paketlerini **sistem sahibi** düzenler; **SS mali veri göremez** (sert yasak: SS'ye mali rol hiçbir yolla atanamaz; SS'nin tüm rollerinin birleşimi beyaz liste içinde; SS rolünden kullanıcı/rol yönetimi izinleri çıkarılamaz).
+- **Mali rol** = en az bir mali izin içeren rol; mali rolleri ve paketlerdeki mali izinleri **yalnızca YK** yönetir. Bugün mali roller: Kasiyer, Muhasebe, Yönetim kurulu, Veteriner. Mali personel iki adımda açılır (SS rolsüz açar, YK atar).
+- **YK veteriner kayıtlarını göremez**; veteriner mali rol olarak kalır.
+- **Hakediş:** muhasebe hazırlar, YK onaylar, dönem kilitlenir.
+- **Hane ekleme/düzenleme, sorumlu değişimi, Excel üye aktarma yalnızca muhasebe.**
+- **Pasif kullanıcı** yalnızca açık "yeniden aktifleştir" ile açılır.
+- **Telefonlar `+90` (E.164)** biçiminde saklanır (CLAUDE.md'de).
+- **Kimlik altyapısı:** kendi kullanıcı modeli + Identity `PasswordHasher` (CLAUDE.md güncellendi).
+- Excel: Mahalle/Mevki alanı eklenmez; "Önceki Dönem Devir Borcu" Faz 2'de muhasebe izniyle ayrı aktarılır. `kooperatif-ornek.xlsx` yapay zekâ üretimi, referans değil.
+- Push iznini her faz için ayrıca sormuyorum (onaylanan "dal + PR" akışının parçası); birleştirme her zaman kullanıcıda.
+
+### Faz 1B reviewer bulguları (düzeltilmedi — kullanıcıyla birlikte bakılacak)
+
+Kritik yok. Build/test temiz (5 koşunun 5'i 105/105; bir koşuda 1 test Npgsql hatasıyla düştü, tekrarlamadı — muhtemel neden Ö6).
+
+- **Ö1 — Kilit yarışı (düzeltilmeli):** "kilidi kontrol et → PIN doğrula → hatayı kaydet" atomik değil. 60 eşzamanlı istekte doğru PIN, 5 hata kilidinin içinde 200 aldı. Öneri: doğrulamadan önce TC advisory kilidi altında yer ayır (hata satırını önce ekle, başarıda sil) ya da başarıdan sonra kilidi yeniden oku.
+- **Ö2 — Bağlantı havuzu tükenmesi / DoS (düzeltilmeli):** her giriş isteği audit transaction'ı + LoginGuard için ikinci bağlantı tutuyor; 300 eşzamanlı istekte 201×500. Öneri: `/api/auth/*` için eşzamanlılık sınırlayıcı (havuzun yarısından az) veya kilit yazımlarını transaction dışına almak.
+- **Ö3 — PIN geçersizleştirme saldırısı (kullanıcı kararı):** yalnızca TC bilen biri tanınmayan cihazlardan ~3 saatte 3×30 yanlış deneme yapıp PIN'i geçersiz kılabiliyor; sahip tanınan cihazından da PIN'siz kalıyor (CLAUDE.md'nin amacına aykırı). Ayrıca sayım "son başarılı girişten beri" olduğundan refresh ile oturum sürdüren kullanıcıda 30 güne kadar birikiyor.
+- **Ö4 — OTP akışını engelleme (kullanıcı kararı):** `otp/verify`'da TC/IP kilidi yok; TC bilen biri yanlış kodlarla her gelen OTP'yi ~1 sn'de yakabilir (ilk giriş ve PIN'imi unuttum fiilen kilitlenir). TC+telefon bilen biri günlük OTP kotasını (5) sessizce tüketebilir.
+- **Ö5 — Refresh yarışı (kullanıcı kararı):** aynı refresh token ile eşzamanlı yenileme (zayıf ağda mobil yeniden deneme, çift sekme) "çalınma" sayılıyor → kullanıcı sessizce çıkarılıyor, her kayıp istek için ayrı "oturum çalınma" bildirimi (seyreltme yok).
+- **Ö6 — Arka plan işi (düzeltilmeli):** `SKIP LOCKED` yok (birden fazla örnekte çift işleme/çift SMS); bir işte SaveChanges hatası "zehirli iş" yaratıp kuyruğu kilitliyor; uyarı SMS'i gönderim hatasında yeniden denenmiyor. Öneri: iş başına yeni scope, `ChangeTracker.Clear()`, hata sayacı, `FOR UPDATE SKIP LOCKED`.
+- **Ö7 — OTP isteğinde IP başına saatte 20 sınırı (kullanıcı kararı):** kooperatif ofisi Wi-Fi'si / operatör ortak IP'si (CGNAT) arkasındaki köylüler 20. istekten sonra SMS alamıyor, yanıt aynı olduğu için fark etmiyor; ilk dağıtım gününde sorun olur.
+- **Küçükler:** K1 IPv6 /64 normalizasyonu yok (adres rotasyonuyla IP kilidi aşılır); K2 production'da `Proxy__KnownNetworks` ayarlanmazsa herkes tek IP görünür (açılışta uyarı/README'de zorunlu); K3 `trusted_devices`, `notifications` temizliği yok, saldırgan rastgele TC'lerle kalıcı audit satırı üretebilir; K4 cihaz tanıma tanımı CLAUDE.md'deki "geçerli refresh token'ı olan cihaz"dan farklı (iptal edilmemiş + son 90 günde görülmüş) — belgede netleştir; K5 Safari'de dev'de Secure çerez; K6 çıkış sonrası access token 15 dk geçerli (README'de belgeli, kabul edilebilir); K7 SMS tercihli hanelere kişi başı günde 3 uyarı SMS'i tetiklenebilir (maliyet).
+- Doğrulanan iyi noktalar: numaralandırma (yanıt/süre farkı ~0.5 ms), çerez/CSRF, production korumaları, oturum iptalleri, gizli değerlerin hiçbir yerde olmaması, eşzamanlı OTP doğrulaması.
+
+### Kullanıcıya sorulacaklar (önerilerimle)
+1. **Ö3 PIN geçersizleştirme:** (a) mevcut davranış; (b) PIN geçersizliği yalnızca son N günde tanınan cihazdan başarılı giriş/refresh yoksa uygulansın + sayım zaman penceresiyle sınırlansın; (c) PIN geçersizliği yerine TC kilidini uzatma + personel yardımıyla sıfırlama. **Önerim: (b)** — CLAUDE.md'deki "hesap sahibi kendi cihazından kilitlenmez" amacını korur.
+2. **Ö4 OTP engelleme:** (a) mevcut; (b) OTP isteyen IP'ye bağla (CGNAT'ta zayıf); (c) yanlış OTP denemesi ayrıca TC+IP kilidiyle sayılsın (başka IP'den gelen yanlışlar kurbanın kodunu yakmasın). **Önerim: (c)** + kota dolunca personelin (muhasebe) OTP kotasını sıfırlayabilmesi.
+3. **Ö5 refresh yarışı:** (a) 10–30 sn tolerans penceresi (aynı token tekrar gelirse çalınma sayma, aynı sonucu döndür); (b) mevcut sert davranış. Her durumda çalınma bildirimi saatte bire seyreltilsin. **Önerim: (a), 30 sn.**
+4. **Ö7 OTP IP sınırı:** sınırı yükselt / ilk dağıtımda yapılandırmayla gevşet / IP yerine TC+telefon bazlı yap. **Önerim:** IP sınırını yüksek tut (örn. 200/saat) + asıl sınırı TC+telefon bazlı yap.
+5. **Hangfire:** 1B ajanı OTP/SMS kuyruğu için Hangfire yerine DB outbox + BackgroundService kullandı (gerekçe: aynı transaction, restart'ta kaybolmaz, ek bağımlılık yok). CLAUDE.md'de Hangfire var; Hangfire Excel/PDF/rapor fazlarında gelecek. **Önerim:** kabul et, CLAUDE.md'ye not düş.
+6. **PIN kuralı:** "19/20 ile başlayan her PIN reddedilir" (CLAUDE.md'deki doğum yılı kuralı) — PIN uzayının %2'si; sorun değil ama kullanıcıya bilgi.
+7. **Çıkış sonrası** access token'ın 15 dk geçerli kalması kabul mü? (Önerim: kabul; PIN değişimi/pasifleştirme/çalınma anında keser.)
+
+### Faz 1C (web) için 1B ajanının notları
+- Orval yeniden üretildi (commit'te güncel).
+- Akış: `otp/request` → `otp/verify` (PIN belirleme) ve `login`; ikisinde de `X-Auth-Mode: cookie` gönder; refresh/logout gövdesiz. Access token bellekte; 401'de bir kez refresh dene.
+- Hata kodları: 401 `unauthorized` (mesajda "PIN'imi unuttum" yönlendirmesi), 429 `too_many_attempts`, 400 `invalid_otp`, PIN kuralı ihlalinde 400 `validation_failed` + `errors.newPin[0]`.
+- Dev: Vite proxy ya da `Auth:AllowedOrigins`'e `http://localhost:5173`.
+- Docker/Caddy: `Proxy__KnownNetworks__0=<caddy ağı CIDR>` verilmeli.
+
+### Açık konular / ileriki fazlar
+- Su: örnek dosyadaki "maks 15 saat" büyük ihtimalle tek seferlik üst sınırın değeri — Faz 8'de netleştir.
+- Faz 6: market ürün açıklamasının ertesi ay silinmesi (depolama şişmesi için düşünülmüştü; önerim: silmeyelim, itirazlarda gerekli; gerekirse arşiv).
+- Eski projedeki diğer kurallar (havuz kapasitesi/dolum süresi, bölge kısıtları, "çiftçi başvurur, çalışan yerleştirir", telefon değişikliğinde 72 saat bekleme) **ilerledikçe** değerlendirilecek.
+- Pasif hanenin sorumlusu kendi hanesini görmeye devam ediyor (bilinçli değil; ileride karar).
+- Web paketi tek parça (~757 kB) — sayfalar arttıkça böl.
+- Rol seed'i var olan rollere yeni izin eklemez → sonraki fazlarda yeni izinleri rollere bilinçli ekleyen migration gerekir.
+
+---
+
+## 2026-12-04 — Oturum 1: Tasarım değerlendirmesi ve yeniden başlangıç
+
+### Yapılanlar
+- CLAUDE.md okundu, tasarım değerlendirmesi yapıldı; kullanıcı soruları `Soru-Cevap.md`'de cevapladı (git-ignore'lu).
+- CLAUDE.md'ye "Tasarım Kararları" bölümü eklendi.
+- Eski proje (github.com/skose241/KoopApp) mimari eksiklikler nedeniyle durduruldu; bu depoda yeniden başlandı. Ajan tanımları uyarlanarak `.claude/agents/` altına eklendi.
+- Yol haritası (`docs/yol-haritasi.md`, Faz 0–10) onaylandı: mobil Faz 5; Hizmet Talep = makine, Tarım Ticaret = gübre/ilaç + depo.
+- Faz 0 (iskelet): backend .NET 10 modüler monolit + kendi CQRS, web Vite/React/AntD/Orval, Docker PostgreSQL, CI. PR #1.
 
 ### Alınan kararlar
-
-- **Merkezi cari hesap defteri:** Tüm modüllerin borç/alacakları buraya; append-only, fiyat snapshot'ı, dönem kapanışı, eksi bakiye devri. Veteriner ayrı.
-- **Hane:** Cari hesabın sahibi; tanımlayıcısı alışveriş uygulamasındaki **üye numarası**. Tek sorumlu kişi; değişimi TC + telefon güncellemesiyle, geçmiş korunarak.
-- **Tek kooperatif;** "Multi" = çok modül. Tüm modüller tamamlanacak.
-- **İzinler:** Herkes kendi hanesini görür, çalışan izinleri bunun üzerine eklenir; izinler sunucu önbelleğinden. Çalışan kendi talebini onaylayabilir (işaretlenir).
-- **Uygulamayı kullanmayan haneler:** Çalışan adına işlem yapar; hane başına bildirim kanalı (Uygulama/SMS).
-- **Süt:** Yalnızca kg; cihaz API'si arayüz arkasında (mock); offline-first toplama.
-- **Veteriner:** Küpe no ile hayvan; TÜRKVET yayın öncesine kaldı.
-- **Rezervasyon:** Su + makine ortak motor; DB seviyesinde çakışma engeli.
-- **Sulama:** Eski projeden yalnızca tek seferlik üst sınır alındı; aylık sınır yok (iki sulama arası süre sınırı yeterli).
-- **Ajanlar:** 4 ajan (backend, web, mobile, reviewer) yeterli; gerekirse sonra eklenecek.
-- **İstek sırası:** Yetki doğrulamadan önce. **Web + API aynı alan adında** (Caddy), production'da CORS yok.
-- **Kilit:** Tanınan cihaz esaslı; kilit kuralları yalnızca tanınmayan cihazlara, tanınmayan cihazdan denemede hesap sahibine uyarı.
-
-### Açık konular / Sıradaki adımlar
-
-- Yol haritası onaylandı (`docs/yol-haritasi.md`, Faz 0–10; mobil Faz 5; Hizmet Talep = makine, Tarım Ticaret = gübre/ilaç + depo).
-- PR #1 kullanıcı birleştirince **Faz 1** (kimlik, hane, yetki) başlar; önce `docs/roller-ve-izinler.md` kullanıcıyla hazırlanır.
-- `kooperatif-ornek.xlsx` (git-ignore'lu) yapay zekâyla üretilmiş; yapısı ipucu olarak kullanılır, **referans kabul edilmez** (kullanıcı). Faz 6: market ürün açıklamasının ertesi ay silinmesi kuralı, depolama şişmesine çözüm olarak düşünülmüştü; o fazda değerlendirilecek.
-- Faz 1 notları: `UseForwardedHeaders` (Caddy arkasında gerçek IP), Serilog istek logunda yola TC konmaz.
-
-**Ortam:** Docker Desktop açık olmalı. Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`.
-- Rol/izin matrisi belgesi hazırlanmalı (eski projedeki `docs/roller-ve-izinler.md` referans alınabilir).
-- Eski projedeki diğer kurallar (havuz kapasitesi/dolum süresi, bölge kısıtları, "çiftçi başvurur, çalışan yerleştirir", Admin'in mali veriye erişememesi, mali rol onayı, telefon değişikliğinde 72 saat bekleme) **ilerledikçe** değerlendirilecek (kullanıcı kararı).
+- Merkezi cari hesap (append-only, fiyat snapshot'ı, dönem kapanışı, eksi bakiye devri; veteriner ayrı). Hane = cari hesabın sahibi (üye no), tek sorumlu. Tek kooperatif. Uygulamayı kullanmayan hanelere SMS. Süt yalnızca kg. Küpe no ile hayvan. Su + makine ortak rezervasyon motoru; su için yalnızca tek seferlik üst sınır. 4 ajan yeterli. Yetki doğrulamadan önce; web + API aynı alan adında. Tanınan cihaz esaslı kilit.
