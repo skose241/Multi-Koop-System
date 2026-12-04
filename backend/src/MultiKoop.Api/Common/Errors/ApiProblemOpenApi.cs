@@ -93,6 +93,13 @@ public static class ApiProblemOpenApi
                 });
             }
 
+            // Hız sınırlı (giriş akışları) uçlar 429 döner; anonim olanlar kimlik bilgisi/oturum hatasında 401 de döner.
+            if (endpointMetadata.OfType<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>().Any())
+            {
+                statuses = statuses.Concat([429]);
+                if (!statuses.Contains(401)) statuses = statuses.Concat([401]);
+            }
+
             operation.Responses ??= new OpenApiResponses();
             foreach (var status in statuses)
             {

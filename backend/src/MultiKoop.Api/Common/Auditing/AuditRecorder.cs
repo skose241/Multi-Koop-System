@@ -82,7 +82,7 @@ public sealed class AuditRecorder(
     /// <summary>Başarısızlık ayrı kayıtla yazılır (iş verisi geri alınmıştır; değişiklik ayrıntısı yoktur). Hata asıl hatayı gizlemez.</summary>
     private async Task WriteFailure(string operation, Exception ex)
     {
-        if (ex is OperationCanceledException) return;
+        if (ex is OperationCanceledException or ISuppressFailureAudit) return;
         try
         {
             postCommit.Drain();

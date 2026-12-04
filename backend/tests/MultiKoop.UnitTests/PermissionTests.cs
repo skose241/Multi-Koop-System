@@ -213,7 +213,7 @@ public class HandlerAccessDeclarationTests
     public void Anonymous_requests_are_only_explicitly_listed_ones()
     {
         var anonymous = RequestTypes().Where(t => AccessRequirements.For(t).Kind == AccessKind.Anonymous).Select(t => t.Name).ToList();
-        Assert.Equal(["GetHealthQuery"], anonymous); // Faz 1B giriş akışları eklenince bu liste bilinçli güncellenir.
+        Assert.Equal(["GetHealthQuery", "LoginCommand", "LogoutCommand", "RefreshTokenCommand", "RequestOtpCommand", "SetPinWithOtpCommand"], anonymous.Order().ToList()); // Faz 1B giriş akışları (bilinçli)
     }
 
     // ---- Decorator davranışı ----

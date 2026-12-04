@@ -80,10 +80,14 @@ public class ErrorSchemaTests
         foreach (var op in path.Value!.AsObject())
         {
             var responses = op.Value!["responses"]!.AsObject();
-            var protectedOp = path.Key != "/api/health";
-            Assert.Equal(protectedOp, responses.ContainsKey("401"));
+            // Anonim uçlar: sağlık ve giriş akışları (change-pin korumalıdır). Anonim giriş uçları 401/429 döner ama bearer güvenliği ve 403 yoktur.
+            var anonymous = path.Key == "/api/health" || (path.Key.StartsWith("/api/auth/") && path.Key != "/api/auth/change-pin");
+            var protectedOp = !anonymous;
             Assert.Equal(protectedOp, responses.ContainsKey("403"));
             Assert.Equal(protectedOp, op.Value!["security"] is not null);
+            if (protectedOp) Assert.True(responses.ContainsKey("401"));
+            if (path.Key == "/api/health") Assert.False(responses.ContainsKey("401"));
+            if (path.Key.StartsWith("/api/auth/")) Assert.True(responses.ContainsKey("429"), path.Key);
         }
         Assert.NotNull(paths["/api/households"]);
         Assert.NotNull(paths["/api/households/import/apply"]);

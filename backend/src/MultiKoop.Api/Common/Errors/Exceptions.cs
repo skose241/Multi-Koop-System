@@ -22,3 +22,6 @@ internal static class ErrorNames
 
     private static string Lower(string s) => s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s[1..];
 }
+
+/// <summary>İşaretleyici: bu hata audit'e "başarısız işlem" kaydı yazmaz (anonim uçlarda tekrarlayan reddin audit'i şişirmesini önler).</summary>
+public interface ISuppressFailureAudit;

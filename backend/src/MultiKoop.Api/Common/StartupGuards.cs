@@ -24,6 +24,24 @@ public static class StartupGuards
                 "'ConnectionStrings__Default' ortam değişkenini (veya ConnectionStrings:Default ayarını) tanımlayın.");
     }
 
+    /// <summary>
+    /// SMS: Development/Testing dışında gerçek bir SMS sağlayıcısı olmadan açılış DURUR (sahte gönderici yalnızca geliştirme/test içindir;
+    /// aksi hâlde OTP'ler kimseye ulaşmaz ve kullanıcılar giriş yapamaz). Gerçek sağlayıcı Faz 9'da eklenir; o zaman
+    /// <c>Sms:Provider</c> o sağlayıcının adına ayarlanır. Şimdilik izin verilen tek değer yoktur.
+    /// </summary>
+    public static void EnsureSmsConfiguration(IConfiguration configuration, IHostEnvironment environment)
+    {
+        if (environment.IsDevelopment() || environment.IsEnvironment("Testing") || IsDocumentGeneration) return;
+        var provider = configuration["Sms:Provider"];
+        if (string.IsNullOrWhiteSpace(provider) || string.Equals(provider, "Console", StringComparison.OrdinalIgnoreCase) || !RealSmsProviders.Contains(provider))
+            throw new InvalidOperationException(
+                $"'{environment.EnvironmentName}' ortamında gerçek bir SMS sağlayıcısı yapılandırılmamış ('Sms:Provider'); sahte (konsol) SMS gönderici yalnızca Development/Testing içindir. " +
+                "Gerçek sağlayıcı (Netgsm/İletiMerkezi) Faz 9'da eklenecek.");
+    }
+
+    /// <summary>Kayıtlı gerçek SMS sağlayıcı adları (Faz 9'da doldurulur).</summary>
+    public static readonly IReadOnlyList<string> RealSmsProviders = [];
+
     /// <summary>Build sırasında OpenAPI üretimi uygulamayı (veritabanına bağlanmadan) başlatır; bu durumda koruma/başlatma işleri atlanır.</summary>
     public static bool IsDocumentGeneration =>
         System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";

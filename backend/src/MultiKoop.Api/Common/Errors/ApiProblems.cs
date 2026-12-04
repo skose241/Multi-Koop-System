@@ -33,6 +33,7 @@ public static class ApiProblems
         StatusCodes.Status404NotFound => ApiErrorCodes.NotFound,
         StatusCodes.Status405MethodNotAllowed => ApiErrorCodes.MethodNotAllowed,
         StatusCodes.Status409Conflict => ApiErrorCodes.Conflict,
+        StatusCodes.Status429TooManyRequests => ApiErrorCodes.TooManyRequests,
         _ => ApiErrorCodes.InternalError,
     };
 
@@ -44,6 +45,7 @@ public static class ApiProblems
         StatusCodes.Status404NotFound => "Kayıt bulunamadı",
         StatusCodes.Status405MethodNotAllowed => "Yöntem desteklenmiyor",
         StatusCodes.Status409Conflict => "Çakışma",
+        StatusCodes.Status429TooManyRequests => "Çok fazla deneme",
         _ => "Beklenmeyen bir hata oluştu",
     };
 

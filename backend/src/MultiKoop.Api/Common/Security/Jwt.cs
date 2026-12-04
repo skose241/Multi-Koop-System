@@ -32,12 +32,17 @@ public sealed class JwtOptions
 /// <summary>Erişim belirteci üretir. Belirteç yalnızca kullanıcı kimliğini (sub) taşır; izinler sunucudan okunur. Faz 1B giriş akışı bunu kullanır.</summary>
 public interface IJwtTokenService
 {
-    string CreateAccessToken(Guid userId, out DateTimeOffset expiresAt);
+    string CreateAccessToken(Guid userId, out DateTimeOffset expiresAt) => CreateAccessToken(userId, 0, out expiresAt);
+
+    /// <summary>"tv" (token version) talebi kullanıcının güncel <c>TokenVersion</c> değeriyle eşleşmezse belirteç reddedilir.</summary>
+    string CreateAccessToken(Guid userId, int tokenVersion, out DateTimeOffset expiresAt);
 }
 
 public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider time) : IJwtTokenService
 {
-    public string CreateAccessToken(Guid userId, out DateTimeOffset expiresAt)
+    public const string TokenVersionClaim = "tv";
+
+    public string CreateAccessToken(Guid userId, int tokenVersion, out DateTimeOffset expiresAt)
     {
         var o = options.Value;
         var now = time.GetUtcNow();
@@ -46,7 +51,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
         {
             Issuer = o.Issuer,
             Audience = o.Audience,
-            Subject = new ClaimsIdentity([new Claim("sub", userId.ToString())]),
+            Subject = new ClaimsIdentity([new Claim("sub", userId.ToString()), new Claim(TokenVersionClaim, tokenVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), ClaimValueTypes.Integer32)]),
             NotBefore = now.UtcDateTime,
             IssuedAt = now.UtcDateTime,
             Expires = expiresAt.UtcDateTime,
@@ -84,6 +89,9 @@ internal sealed class ConfigureJwtBearer(IOptions<JwtOptions> jwt) : IConfigureN
                 var access = await ctx.HttpContext.RequestServices.GetRequiredService<IPermissionCache>()
                     .GetAccess(userId, ctx.HttpContext.RequestAborted);
                 if (access is not { Status: UserStatus.Active }) { ctx.Fail("Kullanıcı etkin değil."); return; }
+                // Kullanıcının oturumları toplu iptal edildiyse (PIN sıfırlama, sorumlu değişimi, pasifleştirme) eski belirteç geçersizdir.
+                var tv = int.TryParse(ctx.Principal!.FindFirstValue(JwtTokenService.TokenVersionClaim), out var parsed) ? parsed : 0;
+                if (tv != access.TokenVersion) { ctx.Fail("Oturum iptal edildi."); return; }
                 ctx.HttpContext.Items[CurrentUser.ItemKey] = access;
             },
         };

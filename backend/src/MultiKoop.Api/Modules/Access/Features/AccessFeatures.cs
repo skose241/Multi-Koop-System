@@ -10,6 +10,8 @@ using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Modules.Access.Domain;
 using MultiKoop.Api.Modules.Access.Permissions;
 using MultiKoop.Api.Modules.Access.Services;
+using MultiKoop.Api.Modules.Auth.Features;
+using MultiKoop.Api.Modules.Auth.Services;
 
 namespace MultiKoop.Api.Modules.Access.Features;
 
@@ -303,7 +305,8 @@ internal sealed class RemoveRoleHandler(
 public sealed record SetUserActiveCommand(Guid UserId, bool Active) : ICommand<UserIdResult>;
 
 internal sealed class SetUserActiveHandler(
-    AppDbContext db, ICurrentUser me, RoleAdministration admin, IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit)
+    AppDbContext db, ICurrentUser me, RoleAdministration admin, IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit,
+    SessionService sessions)
     : ICommandHandler<SetUserActiveCommand, UserIdResult>
 {
     public async Task<UserIdResult> Handle(SetUserActiveCommand c, CancellationToken ct)
@@ -322,8 +325,13 @@ internal sealed class SetUserActiveHandler(
         {
             await admin.EnsureNotLastActiveSystemOwner(user.Id, ct);
             user.Status = UserStatus.Inactive;
+            await sessions.RevokeAll(user, clearPin: true, "deactivated", ct); // PIN geçersiz; oturumlar ve cihaz tanımaları iptal
         }
-        else if (user.Status == UserStatus.Inactive) user.Status = UserStatus.NotActivated; // yeniden OTP ile aktive edilir
+        else if (user.Status == UserStatus.Inactive)
+        {
+            user.Status = UserStatus.NotActivated; // yeniden OTP ile aktive edilir
+            await sessions.RevokeAll(user, clearPin: true, "reactivated", ct); // eski PIN/oturum/cihaz geçerli kalmaz
+        }
         await db.SaveChangesAsync(ct);
         var id = user.Id;
         postCommit.Add(_ => { cache.InvalidateUser(id); return Task.CompletedTask; });
@@ -360,6 +368,10 @@ public static class TechnicalOperations
     [
         nameof(SetRolePermissionsCommand), nameof(AssignRoleCommand), nameof(RemoveRoleCommand),
         nameof(CreateStaffUserCommand), nameof(SetUserActiveCommand), "RolSeed", "IlkSistemSahibiKurulumu",
+        // Faz 1B: giriş akışları ve güvenlik olayları (kilit, PIN geçersizleşmesi, token çalınma tespiti).
+        nameof(RequestOtpCommand), nameof(SetPinWithOtpCommand), nameof(LoginCommand), nameof(RefreshTokenCommand),
+        nameof(LogoutCommand), nameof(ChangePinCommand),
+        SecurityEvents.LockApplied, SecurityEvents.PinInvalidated, SecurityEvents.TokenTheftDetected, SecurityEvents.DeviceDemoted,
     ];
 }
 

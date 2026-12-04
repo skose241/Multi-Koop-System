@@ -21,7 +21,7 @@ public sealed class Person
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-/// <summary>Hesap durumu. PIN/OTP alanları Faz 1B'de eklenir.</summary>
+/// <summary>Hesap durumu: NotActivated = PIN yok (ilk giriş OTP ile), Active, Inactive (giriş ve OTP kapalı).</summary>
 public enum UserStatus { NotActivated, Active, Inactive }
 
 /// <summary>Kişiye bağlı giriş hesabı (giriş tanımlayıcısı kişinin TC'sidir). Kişi başına en fazla bir kullanıcı.</summary>
@@ -32,6 +32,17 @@ public sealed class User
     public Person Person { get; set; } = null!;
     public UserStatus Status { get; set; } = UserStatus.NotActivated;
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>PIN özeti (Identity PasswordHasher + sunucu anahtarıyla mühürlü). Null = geçerli PIN yok (OTP ile belirlenir). Audit'e girmez.</summary>
+    [AuditIgnore] public string? PinHash { get; set; }
+    public DateTimeOffset? PinSetAt { get; set; }
+
+    /// <summary>Son başarılı giriş/PIN belirleme (art arda geniş kilit sayımı bundan sonrasını sayar).</summary>
+    public DateTimeOffset? LastLoginAt { get; set; }
+
+    /// <summary>Erişim belirtecindeki "tv" talebiyle eşleşmelidir; artırılınca eski erişim belirteçleri hemen geçersiz olur.</summary>
+    public int TokenVersion { get; set; }
+
     public List<UserRole> Roles { get; set; } = [];
 }
 

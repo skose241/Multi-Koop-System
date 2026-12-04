@@ -6,7 +6,7 @@ namespace MultiKoop.Api.Common.Security;
 /// <param name="HouseholdId">Aktif sorumlu olduğu hane (yoksa null) — "kendi hanesi" kapsamı buradan gelir.</param>
 /// <param name="Permissions">Rol izinlerinin birleşimi + (hane sorumlusuysa) belgedeki "Hane" sütunu izinleri.</param>
 public sealed record UserAccess(
-    Guid UserId, Guid PersonId, string FullName, UserStatus Status, Guid? HouseholdId, IReadOnlySet<string> Permissions);
+    Guid UserId, Guid PersonId, string FullName, UserStatus Status, Guid? HouseholdId, IReadOnlySet<string> Permissions, int TokenVersion = 0);
 
 /// <summary>Bir izin için isteğin kapsamı.</summary>
 public enum AccessScope { None, Own, All }

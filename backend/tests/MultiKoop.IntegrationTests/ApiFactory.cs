@@ -1,8 +1,15 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using MultiKoop.Api.Common.Sms;
+using MultiKoop.Api.Modules.Auth.Domain;
+using MultiKoop.Api.Modules.Auth.Services;
 using MultiKoop.Api.Common.Persistence;
 using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Modules.Access.Domain;
@@ -13,8 +20,13 @@ using MultiKoop.Api.Modules.Households.Domain;
 namespace MultiKoop.IntegrationTests;
 
 /// <summary>Gerçek PostgreSQL ile çalışan uygulama. JWT'yi test yardımcısı üretir (giriş akışları Faz 1B).</summary>
-public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null) : WebApplicationFactory<Program>
+public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null, Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
+    /// <summary>Gönderilen SMS'leri tutar (gerçek SMS yok).</summary>
+    public CapturingSmsSender Sms { get; } = new();
+    /// <summary>Zamanı ileri alınabilen saat (kilit/oturum süresi testleri).</summary>
+    public MutableTimeProvider Clock { get; } = new();
+
     public static readonly string EncryptionKey = Convert.ToBase64String(Enumerable.Repeat((byte)'e', 32).ToArray());
     public static readonly string HashKey = Convert.ToBase64String(Enumerable.Repeat((byte)'h', 32).ToArray());
     public static readonly string JwtKey = Convert.ToBase64String(Enumerable.Repeat((byte)'j', 32).ToArray());
@@ -25,7 +37,19 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
         builder.UseSetting("ConnectionStrings:Default", DbFactAttribute.ConnectionString ?? "Host=unused");
         builder.UseSetting("Initialization:RunInTesting", "true");
         ApplySecuritySettings(builder);
+        builder.UseSetting("Auth:Worker:Enabled", "false"); // testler işleri açıkça çalıştırır (RunJobs)
+        builder.UseSetting("Auth:RateLimit:PerMinute", "1000000");
+        builder.UseSetting("Auth:Otp:ResendCooldownSeconds", "0");
         foreach (var (k, v) in extraSettings ?? []) builder.UseSetting(k, v);
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ISmsSender>();
+            services.AddSingleton<ISmsSender>(Sms);
+            services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, TestRemoteIpFilter>();
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Clock);
+            configureServices?.Invoke(services);
+        });
     }
 
     /// <summary>Testing ortamında güvenlik anahtarları (JWT imza, TC şifreleme/HMAC) test değerleriyle verilir.</summary>
@@ -47,10 +71,16 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
     public HttpClient ClientFor(Guid userId)
     {
         var client = CreateClient();
-        var token = Services.GetRequiredService<IJwtTokenService>().CreateAccessToken(userId, out _);
+        using var scope = Services.CreateScope();
+        var version = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Where(u => u.Id == userId).Select(u => u.TokenVersion).SingleOrDefault();
+        var token = Services.GetRequiredService<IJwtTokenService>().CreateAccessToken(userId, version, out _);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
+
+    private static int _ipCounter = Random.Shared.Next(1, 100);
+    /// <summary>Her çağrıda benzersiz sahte istemci IP'si (TestServer'da uzak IP yok; X-Test-Remote-Ip ile verilir).</summary>
+    public static string NewIp() { var n = Interlocked.Increment(ref _ipCounter); return $"10.{n / 62500 % 250}.{n / 250 % 250}.{n % 250 + 1}"; }
 
     // ---- Test verisi (her çağrı benzersiz TC/telefon/üye no üretir) ----
     private static readonly Random Rng = new();
@@ -89,4 +119,75 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
         });
 
     public Task<Guid> RoleId(string key) => WithDb((db, _) => db.Roles.Where(r => r.Key == key).Select(r => r.Id).SingleAsync());
+
+    /// <summary>Bekleyen OTP isteklerini / uyarı SMS'lerini işler (arka plan çalışanının yaptığı iş).</summary>
+    public async Task<int> RunJobs()
+    {
+        using var scope = Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IAuthJobProcessor>().ProcessPending(CancellationToken.None);
+    }
+
+    public const string StrongPin = "739402";
+
+    /// <summary>OTP ister, işi çalıştırır, SMS'ten kodu okur (test yardımcısı).</summary>
+    public async Task<string> RequestOtpCode(TestUser u, HttpClient? client = null)
+    {
+        client ??= CreateClient();
+        Sms.Clear();
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/otp/request") { Content = JsonContent.Create(new { nationalId = u.Tc, phone = u.Phone }) };
+        req.Headers.Add("X-Test-Remote-Ip", NewIp());
+        var r = await client.SendAsync(req);
+        r.EnsureSuccessStatusCode();
+        await RunJobs();
+        return Sms.LastCodeFor(PhoneNumber.TryNormalize(u.Phone, out var p) ? p : u.Phone)
+            ?? throw new InvalidOperationException("OTP SMS'i gönderilmedi.");
+    }
+
+    /// <summary>Aktif kullanıcıya OTP akışıyla PIN verir; dönen belirteçler.</summary>
+    public async Task<TokenBody> ActivateWithPin(TestUser u, string pin = StrongPin, HttpClient? client = null)
+    {
+        client ??= CreateClient();
+        var code = await RequestOtpCode(u, client);
+        var r = await client.PostAsJsonAsync("/api/auth/otp/verify", new { nationalId = u.Tc, code, newPin = pin });
+        r.EnsureSuccessStatusCode();
+        return (await r.Content.ReadFromJsonAsync<TokenBody>())!;
+    }
+
+    public sealed record TokenBody(string AccessToken, DateTimeOffset AccessTokenExpiresAt, string? RefreshToken, DateTimeOffset RefreshTokenExpiresAt, string? DeviceToken);
+}
+
+/// <summary>Test TestServer'ında uzak IP olmadığı için X-Test-Remote-Ip başlığıyla simüle eder (ForwardedHeaders'tan ÖNCE çalışır).</summary>
+public sealed class TestRemoteIpFilter : Microsoft.AspNetCore.Hosting.IStartupFilter
+{
+    public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+    {
+        app.Use(async (ctx, nxt) =>
+        {
+            if (ctx.Request.Headers.TryGetValue("X-Test-Remote-Ip", out var v) && System.Net.IPAddress.TryParse(v.ToString(), out var ip))
+                ctx.Connection.RemoteIpAddress = ip;
+            await nxt();
+        });
+        next(app);
+    };
+}
+
+public sealed class CapturingSmsSender : ISmsSender
+{
+    private readonly List<SmsMessage> _messages = [];
+    public IReadOnlyList<SmsMessage> Messages { get { lock (_messages) return _messages.ToList(); } }
+    public void Clear() { lock (_messages) _messages.Clear(); }
+    public Task SendAsync(SmsMessage message, CancellationToken ct) { lock (_messages) _messages.Add(message); return Task.CompletedTask; }
+
+    public string? LastCodeFor(string phoneE164)
+    {
+        var m = Messages.LastOrDefault(x => x.PhoneE164 == phoneE164 && x.Kind == SmsKind.Otp);
+        return m is null ? null : System.Text.RegularExpressions.Regex.Match(m.Text, @"\d{6}").Value;
+    }
+}
+
+public sealed class MutableTimeProvider : TimeProvider
+{
+    private long _offsetTicks;
+    public void Advance(TimeSpan by) => Interlocked.Add(ref _offsetTicks, by.Ticks);
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow().AddTicks(Interlocked.Read(ref _offsetTicks));
 }

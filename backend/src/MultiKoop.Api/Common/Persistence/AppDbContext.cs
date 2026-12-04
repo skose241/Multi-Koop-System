@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using MultiKoop.Api.Common.Auditing;
 using MultiKoop.Api.Modules.Access.Domain;
+using MultiKoop.Api.Modules.Auth.Domain;
 using MultiKoop.Api.Modules.Households.Domain;
+using MultiKoop.Api.Modules.Notifications;
 
 namespace MultiKoop.Api.Common.Persistence;
 
@@ -16,6 +18,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<Household> Households => Set<Household>();
     public DbSet<HouseholdResponsible> HouseholdResponsibles => Set<HouseholdResponsible>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
+    public DbSet<TrustedDevice> TrustedDevices => Set<TrustedDevice>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<LoginFailure> LoginFailures => Set<LoginFailure>();
+    public DbSet<LoginLock> LoginLocks => Set<LoginLock>();
+    public DbSet<OtpRequestJob> OtpRequestJobs => Set<OtpRequestJob>();
+    public DbSet<SmsOutboxItem> SmsOutbox => Set<SmsOutboxItem>();
+    public DbSet<SmsLogEntry> SmsLog => Set<SmsLogEntry>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

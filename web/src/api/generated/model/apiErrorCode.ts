@@ -21,5 +21,8 @@ export const ApiErrorCode = {
   conflict: 'conflict',
   bad_request: 'bad_request',
   method_not_allowed: 'method_not_allowed',
+  too_many_attempts: 'too_many_attempts',
+  too_many_requests: 'too_many_requests',
+  invalid_otp: 'invalid_otp',
   internal_error: 'internal_error',
 } as const;

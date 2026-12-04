@@ -145,7 +145,8 @@ public sealed class ChangeResponsibleValidator : AbstractValidator<ChangeRespons
 }
 
 internal sealed class ChangeResponsibleHandler(
-    AppDbContext db, IPersonRegistry registry, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
+    AppDbContext db, IPersonRegistry registry, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time,
+    Modules.Auth.Services.SessionService sessions)
     : ICommandHandler<ChangeResponsibleCommand, ChangeResponsibleResult>
 {
     public async Task<ChangeResponsibleResult> Handle(ChangeResponsibleCommand c, CancellationToken ct)
@@ -176,6 +177,8 @@ internal sealed class ChangeResponsibleHandler(
             if (oldUser is not null && oldUser.Status != UserStatus.Inactive
                 && !await db.UserRoles.AnyAsync(r => r.UserId == oldUser.Id, ct))
                 oldUser.Status = UserStatus.Inactive;
+            // Eski sorumlunun PIN'i geçersiz, tüm oturumları ve cihaz tanımaları iptal (yeni sorumlu ilk girişi OTP ile yapar).
+            if (oldUser is not null) await sessions.RevokeAll(oldUser, clearPin: true, "responsible_changed", ct);
         }
 
         db.HouseholdResponsibles.Add(new HouseholdResponsible

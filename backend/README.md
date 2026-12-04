@@ -104,3 +104,31 @@ Belge: `docs/roller-ve-izinler.md` (Alınan Kararlar 5-8). Sunucuda zorlanır, t
   2. O kullanıcılardan ihlale yol açan rolü kaldırın: `DELETE FROM user_roles WHERE user_id = '<id>' AND role_id = '<aşan rol id>';` (ya da SS rolünü kaldırın; en az bir aktif SS kalmalı).
   3. Gerekirse rolün fazla izinlerini silin: `DELETE FROM role_permissions WHERE role_id = '<rol id>' AND permission_code IN (...);`
   4. Uygulamayı yeniden başlatın. Bu elle düzeltmeler audit'e yazılmaz; yapan kişi ve gerekçe ayrıca kayıt altına alınmalıdır.
+
+## Giriş akışları (Faz 1B)
+
+Uçlar (`/api/auth/...`, hepsi `[AnonymousAccess]` komutlarıdır; yalnızca `change-pin` oturum ister): `otp/request`, `otp/verify`, `login`, `refresh`, `logout`, `change-pin`. Bildirimler: `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all`. Anonim uçlara IP başına dakikalık hız sınırı uygulanır (`Auth:RateLimit:PerMinute`, 429 `too_many_requests`).
+
+* **PIN:** 6 hane rakam. Reddedilenler: tüm haneler aynı; ardışık artan/azalan (döngüsel dahil: 890123, 321098); tekrarlı desen (121212, 123123, 112233); 19xx/20xx ile başlayan; TC'nin ya da telefonun (5XXXXXXXXX, 05XXXXXXXXX, 905XXXXXXXXX) herhangi 6 haneli parçası (`PinPolicy`). PIN, sunucu HMAC anahtarıyla mühürlenip Identity `PasswordHasher` ile saklanır.
+* **OTP:** 6 hane, hash'li, 5 dk, tek kullanımlık, 5 yanlış denemede yanar, yeni kod eskisini iptal eder. İstek yanıtı her durumda aynıdır; istek yolunda yalnızca `otp_request_jobs` satırı eklenir, eşleştirme/kota/SMS arka plan çalışanındadır (`AuthBackgroundWorker`, veritabanı kuyruğu; Hangfire bu faz için kurulmadı: kuyruk istekle aynı transaction'da yazılır, yeniden başlatmada kaybolmaz, ek şema/bağımlılık gerekmez; Hangfire import/rapor fazlarında gelir). Kota yalnızca `sms_log`a yazılan (gerçekten gönderilen) SMS'leri sayar.
+* **SMS:** `ISmsSender`; yalnızca sahte `ConsoleSmsSender` var. Metin (OTP) yalnızca Development'ta loga yazılır. Development/Testing dışında `Sms:Provider` gerçek sağlayıcı değilse açılış durur (Faz 9'a kadar Production açılmaz).
+* **Cihaz tanıma:** başarılı girişte `deviceToken` (rastgele, yalnızca SHA-256 özeti `trusted_devices`'ta) verilir; giriş isteğinde gönderilir (çerez modunda `mk_device`). Tanınan = aynı kullanıcıya bağlı, iptal edilmemiş, son 90 gün içinde faaliyet görmüş cihaz. Kilitler yalnızca tanınmayan cihazlara uygulanır. Güvenlik ağı: tanınan cihazdan art arda 10 yanlış PIN'de cihaz iptal olur (tanınmayana düşer). Çıkış, PIN değişimi/sıfırlama, çalınma tespiti, sorumlu değişimi, pasifleştirme cihazı iptal eder.
+* **Kilitler:** TC+IP 5 yanlış/15 dk -> o IP 15 dk; TC başına 30 yanlış/60 dk -> TC 60 dk; başarılı giriş olmadan 3 geniş kilit -> PIN geçersiz (yalnızca OTP). Sayaçlar `login_failures`/`login_locks` olay satırlarıdır, TC başına advisory kilit altında ayrı transaction'da yazılır (eşzamanlı denemede kayıp yok). Kilit ve ret yanıtları kayıtlı/kayıtsız TC için aynıdır. Tanınmayan cihaz hatalarında hesap sahibine saatte en fazla bir uyarı (hane SMS tercihliyse SMS, değilse uygulama içi bildirim).
+* **Refresh:** rotasyon; kullanılmış token tekrar gelirse zincir + cihaz iptal, erişim belirteçleri `TokenVersion` ile hemen geçersiz (`TokenTheftDetected` audit). Kayan ömür 30 gün, mutlak 90 gün (`Auth:Refresh`). Çıkış sonrası erişim belirteci doğal süresi (15 dk) dolana kadar geçerlidir (PIN değişimi/sıfırlama/pasifleştirme/sorumlu değişimi/çalınma ise `TokenVersion` ile hemen keser).
+* **Web (çerez modu):** istek `X-Auth-Mode: cookie` başlığı taşırsa refresh/cihaz belirteçleri gövdede dönmez; `HttpOnly; Secure; SameSite=Strict; Path=/api/auth` çerezleriyle taşınır. CSRF: SameSite=Strict + özel başlık zorunluluğu (çapraz kaynaktan ancak CORS ön-uçuşuyla gönderilebilir; Production'da CORS kapalı) + Origin eşleşmesi + `Sec-Fetch-Site: cross-site` reddi. Development'ta Vite (5173) için `Auth:AllowedOrigins`'e kaynak eklenir ya da Vite proxy kullanılır.
+* **Gerçek IP:** `Proxy:KnownProxies` / `Proxy:KnownNetworks` (CIDR) ile yapılandırılan güvenilir vekillerden `X-Forwarded-For` kabul edilir (Docker/Caddy: örn. `Proxy__KnownNetworks__0=172.16.0.0/12`). Yapılandırma yoksa başlıklar tamamen yok sayılır. IP `IClientIp` ile tek yerde okunur ve HMAC özeti saklanır.
+* **Audit:** `LoginCommand`, `RequestOtpCommand`, `SetPinWithOtpCommand`, `RefreshTokenCommand`, `LogoutCommand`, `ChangePinCommand`, `LoginLockApplied`, `PinInvalidated`, `TokenTheftDetected`, `DeviceDemoted` (hepsi `TechnicalOperations`). Kilit yanıtları audit'e yazılmaz (şişme). TC/OTP/PIN/belirteç hiçbir yere yazılmaz.
+
+### Geliştirmede demo sistem sahibiyle giriş
+
+`appsettings.Development.json` `Bootstrap:SystemOwner` TC `10000000146`, telefon `5550000000` ile ilk sistem sahibini açar (PIN yoktur; repoda PIN bulunmaz).
+
+```bash
+dotnet run --project src/MultiKoop.Api --launch-profile http
+curl -X POST http://localhost:5080/api/auth/otp/request -H "Content-Type: application/json" \
+  -d '{"nationalId":"10000000146","phone":"5550000000"}'
+# ~1 sn içinde API konsolunda: "SAHTE SMS [Otp] -> +90555***00: Multi-Koop doğrulama kodunuz: 123456 ..."
+curl -X POST http://localhost:5080/api/auth/otp/verify -H "Content-Type: application/json" \
+  -d '{"nationalId":"10000000146","code":"<konsoldaki kod>","newPin":"<kendi belirlediğiniz kolay olmayan 6 haneli PIN>"}'
+# yanıttaki accessToken ile: Authorization: Bearer <accessToken>; sonraki girişler /api/auth/login (nationalId + pin + deviceToken)
+```

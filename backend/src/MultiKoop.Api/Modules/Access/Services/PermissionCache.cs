@@ -110,7 +110,7 @@ public sealed class UserAccessLoader(IServiceScopeFactory scopes) : IUserAccessL
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var user = await db.Users.AsNoTracking().Where(u => u.Id == userId)
-            .Select(u => new { u.Id, u.PersonId, u.Status, u.Person.FullName }).FirstOrDefaultAsync(ct);
+            .Select(u => new { u.Id, u.PersonId, u.Status, u.Person.FullName, u.TokenVersion }).FirstOrDefaultAsync(ct);
         if (user is null) return null;
 
         var codes = await db.UserRoles.Where(ur => ur.UserId == userId)
@@ -125,6 +125,6 @@ public sealed class UserAccessLoader(IServiceScopeFactory scopes) : IUserAccessL
         if (householdId is not null)
             permissions.UnionWith(PermissionCatalog.HouseholdResponsibleBaseline);
 
-        return new UserAccess(user.Id, user.PersonId, user.FullName, user.Status, householdId, permissions);
+        return new UserAccess(user.Id, user.PersonId, user.FullName, user.Status, householdId, permissions, user.TokenVersion);
     }
 }

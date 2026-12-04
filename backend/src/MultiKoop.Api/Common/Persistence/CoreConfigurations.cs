@@ -28,6 +28,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.ToTable("users");
         b.HasKey(x => x.Id);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+        b.Property(x => x.PinHash).HasMaxLength(200);
         b.HasOne(x => x.Person).WithOne().HasForeignKey<User>(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.PersonId).IsUnique();
         b.HasMany(x => x.Roles).WithOne().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
