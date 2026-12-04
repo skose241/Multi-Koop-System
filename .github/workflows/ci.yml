@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: multikoop_test
+          POSTGRES_USER: multikoop
+          POSTGRES_PASSWORD: multikoop_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U multikoop -d multikoop_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      MULTIKOOP_TEST_DB: Host=localhost;Port=5432;Database=multikoop_test;Username=multikoop;Password=multikoop_ci
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: backend/global.json
+      - name: Restore
+        run: dotnet restore
+      - name: Build
+        run: dotnet build --no-restore -c Release
+      - name: OpenAPI tanımı güncel mi?
+        run: |
+          git diff --exit-code -- openapi/ || {
+            echo "::error::backend/openapi/ güncel değil. Backend'i build edip üretilen dosyayı commit'leyin."
+            exit 1
+          }
+      - name: Test
+        run: dotnet test --no-build -c Release
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Üretilen API kodu güncel mi?
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/api/generated/ || {
+            echo "::error::web/src/api/generated/ güncel değil. 'npm run generate:api' çalıştırıp commit'leyin."
+            exit 1
+          }
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: https://api.example.invalid
