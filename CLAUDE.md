@@ -114,7 +114,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * Kendi CQRS handler yapısı (vertical slice, komut/sorgu ayrımı, Scrutor ile otomatik kayıt)
 * FluentValidation (giriş doğrulama)
 * Scrutor (dependency injection decorator/assembly scanning)
-* ASP.NET Core Identity (kimlik doğrulama altyapısı)
+* Kendi kullanıcı modeli + ASP.NET Core Identity'nin `PasswordHasher`'ı (PIN saklama) *(2026-12-04, kullanıcı kararı — Identity'nin kullanıcı/şifre modeli TC + PIN + OTP akışına ve TC'nin şifreli + HMAC saklanmasına uymadığı için tam Identity kullanılmaz)*
 * JWT + refresh token
 * Hangfire + Hangfire.PostgreSql (arka plan işleri — Excel/PDF import, raporlar, ağır hesaplamalar)
 * Serilog (loglama)
