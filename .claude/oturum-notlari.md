@@ -19,6 +19,12 @@ En yeni oturum en üstte yer alır.
 - Eski projedeki ajan tanımları yeni mimariye uyarlanarak `.claude/agents/` altına eklendi: backend-agent, web-agent, mobile-agent, reviewer-agent (kod yazmaz).
 - Bu oturum notları dosyası oluşturuldu ve CLAUDE.md'ye oturum notları kuralı eklendi.
 
+- **Faz 0 (iskelet)** dal `faz-0-iskelet`, **PR #1** açıldı (birleştirme kararı kullanıcıda):
+  - Backend .NET 10 modüler monolit, kendi CQRS, decorator zinciri (Loglama → Yetki → Doğrulama → Audit → Handler; yetki/audit yer tutucu), ProblemDetails + OpenAPI hata şeması, numeric(18,2) + float yasağı, build'de OpenAPI üretimi.
+  - Web Vite + React + AntD + TanStack Query + Orval (hata tipi `ApiError`), Sistem Durumu sayfası.
+  - Docker PostgreSQL 17 `127.0.0.1:5434` (5432 makinede başka PostgreSQL'de); CI tüm dallarda push ile çalışır.
+  - Testler: backend 41/41 birim + 6/6 entegrasyon, web 10/10; CI yeşil. Reviewer iki tur: ilk turun bulguları düzeltildi, ikinci turda kritik/önemli yok.
+
 ### Alınan kararlar
 
 - **Merkezi cari hesap defteri:** Tüm modüllerin borç/alacakları buraya; append-only, fiyat snapshot'ı, dönem kapanışı, eksi bakiye devri. Veteriner ayrı.
@@ -31,10 +37,15 @@ En yeni oturum en üstte yer alır.
 - **Rezervasyon:** Su + makine ortak motor; DB seviyesinde çakışma engeli.
 - **Sulama:** Eski projeden yalnızca tek seferlik üst sınır alındı; aylık sınır yok (iki sulama arası süre sınırı yeterli).
 - **Ajanlar:** 4 ajan (backend, web, mobile, reviewer) yeterli; gerekirse sonra eklenecek.
+- **İstek sırası:** Yetki doğrulamadan önce. **Web + API aynı alan adında** (Caddy), production'da CORS yok.
 - **Kilit:** Tanınan cihaz esaslı; kilit kuralları yalnızca tanınmayan cihazlara, tanınmayan cihazdan denemede hesap sahibine uyarı.
 
 ### Açık konular / Sıradaki adımlar
 
-- Yol haritası taslağı `docs/yol-haritasi.md`'de (Faz 0–10). Kullanıcı onayı bekleniyor: mobilin Faz 5'te başlaması ve "Hizmet Talep = makine", "Tarım Ticaret = gübre/ilaç + depo" eşleştirmesi. Onaydan sonra Faz 0 (iskelet) başlar.
+- Yol haritası onaylandı (`docs/yol-haritasi.md`, Faz 0–10; mobil Faz 5; Hizmet Talep = makine, Tarım Ticaret = gübre/ilaç + depo).
+- PR #1 kullanıcı birleştirince **Faz 1** (kimlik, hane, yetki) başlar; önce `docs/roller-ve-izinler.md` kullanıcıyla hazırlanır.
+- Faz 1 notları: `UseForwardedHeaders` (Caddy arkasında gerçek IP), Serilog istek logunda yola TC konmaz.
+
+**Ortam:** Docker Desktop açık olmalı. Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`.
 - Rol/izin matrisi belgesi hazırlanmalı (eski projedeki `docs/roller-ve-izinler.md` referans alınabilir).
 - Eski projedeki diğer kurallar (havuz kapasitesi/dolum süresi, bölge kısıtları, "çiftçi başvurur, çalışan yerleştirir", Admin'in mali veriye erişememesi, mali rol onayı, telefon değişikliğinde 72 saat bekleme) **ilerledikçe** değerlendirilecek (kullanıcı kararı).
