@@ -1,2 +1,19 @@
 Soru-Cevap.md
 .claude/settings.local.json
+
+# İşletim sistemi / editör
+.vs/
+.idea/
+.vscode/
+*.user
+Thumbs.db
+.DS_Store
+
+# Ortam ve gizli değerler
+.env
+.env.*
+!.env.example
+
+# Gerçek kişisel veri içeren dosyalar repoya girmez
+*.xlsx
+!**/test-data/**/*.xlsx
