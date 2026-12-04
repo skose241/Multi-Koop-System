@@ -35,6 +35,6 @@ En yeni oturum en üstte yer alır.
 
 ### Açık konular / Sıradaki adımlar
 
-- Yol haritası (faz planı) çıkarılmalı: önce kimlik doğrulama + hane/kişi + roller + cari hesap.
+- Yol haritası taslağı `docs/yol-haritasi.md`'de (Faz 0–10). Kullanıcı onayı bekleniyor: mobilin Faz 5'te başlaması ve "Hizmet Talep = makine", "Tarım Ticaret = gübre/ilaç + depo" eşleştirmesi. Onaydan sonra Faz 0 (iskelet) başlar.
 - Rol/izin matrisi belgesi hazırlanmalı (eski projedeki `docs/roller-ve-izinler.md` referans alınabilir).
 - Eski projedeki diğer kurallar (havuz kapasitesi/dolum süresi, bölge kısıtları, "çiftçi başvurur, çalışan yerleştirir", Admin'in mali veriye erişememesi, mali rol onayı, telefon değişikliğinde 72 saat bekleme) **ilerledikçe** değerlendirilecek (kullanıcı kararı).
