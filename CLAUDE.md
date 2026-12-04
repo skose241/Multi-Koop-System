@@ -1,6 +1,15 @@
 # Köy Kooperatifi Projesi
 
+> **Oturum notları kuralı (Claude için):**
+>
+> * Her sohbetin başında `.claude/oturum-notlari.md` dosyasını oku ve kaldığımız yeri oradan hatırla.
+> * Kullanıcı sohbeti kapatacağını söylediğinde ("kapatıyorum", "bitirelim", "özet al" vb.), o oturumun özetini bu dosyanın **en üstüne** (önceki oturumların üstüne) ekle.
+> * Özet Türkçe ve sade olmalı; başlıklar: Yapılanlar, Alınan kararlar, Açık konular / Sıradaki adımlar. PIN/şifre gibi gizli değerler notlara yazılmaz.
+>
+> **Ajanlar:** `.claude/agents/` altında backend-agent, web-agent, mobile-agent ve reviewer-agent (kod yazmaz) tanımlıdır. Ajan işini bitirince build/testler ana oturumda tekrar çalıştırılır, ardından reviewer-agent incelemesi yapılır.
+
 ## Kavramlar
+
 * Veteriner Uygulaması
 * Alışveriş Uygulaması
 * Süt Takip Uygulaması
@@ -10,7 +19,7 @@
 * Tarım Ticaret Modülü
 
 > **(!) Uygulama** yazanlar, şu anda farklı kaynaklardan da olsa elde var olan ve kullanılan özellikler.  
-> **(!) Modül** yazanlar ise mevcutta dijital yollarla olmayıp defter/çağrı uslü kullanılan özellikler.
+> **(!) Modül** yazanlar ise mevcutta dijital yollarla olmayıp defter/çağrı usulü kullanılan özellikler.
 
 ---
 
@@ -77,6 +86,7 @@
 ## Sistem Bildirim Türü
 
 Projede 2 farklı bildirim türü olacaktır:
+
 * **SMS Bildirimi:** Sisteme ilk girişte ve şifremi unuttum seçeneğinde tek seferlik kod/onaylanan rezervasyonun bilgilendirmesi (zaman-saat)
 * **Uygulama İçi Bildirim:** Günlük sisteme girilen süt kaydı/tüm onay-red bildirimleri
 
@@ -90,6 +100,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * **Toplanan süt:** `kg`
 
 ### Veteriner Modülü
+
 * Bakım parası + ilaç bedeli
 
 ---
@@ -97,6 +108,7 @@ Projede 2 farklı bildirim türü olacaktır:
 ## Teknoloji Paketi
 
 ### Backend
+
 * ASP.NET Core Web API — .NET 10 (LTS)
 * EF Core (ORM)
 * Kendi CQRS handler yapısı (vertical slice, komut/sorgu ayrımı, Scrutor ile otomatik kayıt)
@@ -113,9 +125,11 @@ Projede 2 farklı bildirim türü olacaktır:
 * xUnit (test; Testcontainers ileriye bırakıldı, kritik hesaplamalar DB'den bağımsız saf sınıflarda test edilir)
 
 ### Veritabanı
+
 * PostgreSQL
 
 ### Web Frontend (Kooperatif Paneli)
+
 * React + TypeScript
 * Vite (build tool)
 * Ant Design (UI kütüphanesi)
@@ -124,6 +138,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * `react-i18next` (çoklu dil altyapısı, ileride gerekirse)
 
 ### Mobil (Çiftçi + Çalışan Uygulaması)
+
 * React Native + Expo
 * React Native Paper (UI — Material Design/Android uyumlu)
 * React Navigation
@@ -134,19 +149,23 @@ Projede 2 farklı bildirim türü olacaktır:
 * `react-native-gifted-charts` (fiyat grafiği)
 
 ### Web + Mobil Ortak
+
 * Orval (OpenAPI'den TypeScript tipi, Zod şeması ve TanStack Query hook üretimi)
 
 ### Altyapı / Hosting
+
 * Docker + Docker Compose (API + PostgreSQL, tek sunucuda; gerekirse Redis)
 * Caddy (reverse proxy + HTTPS)
 * Günlük yedekleme: `pg_dump` + sunucu dışına kopyalama
 * Hostinger KVM VPS, Türkiye lokasyonu (geliştirme ve ilk yayın); kalite netleşirse Natro/Turhost gibi yerli kurumsal sağlayıcıya geçiş değerlendirilecek
 
 ### Bildirim
+
 * **SMS:** Bir aggregator (Netgsm, İletiMerkezi vb.) üzerinden, BTK onaylı başlık (sender ID)
 * **Uygulama içi bildirim:** Günlük süt miktarı, fiyat değişimi gibi sık tekrarlanan bilgilendirmeler için (`expo-notifications` ile)
 
 ### Kimlik Doğrulama
+
 * Üyelik kayıtları Excel'den import edilip TC no + telefon no eşleşmesiyle ilk giriş; tek seferlik OTP (SMS) sonrası kullanıcı kendi şifresini belirler; sonraki girişlerde şifre + "şifremi unuttum" durumunda tekrar OTP
 * Giriş sonrası oturum JWT + refresh token ile sürdürülür
 * Giriş tanımlayıcısı TC kimlik no'dur (personel dahil herkes); telefon yalnızca OTP'nin gideceği yerdir
@@ -155,6 +174,7 @@ Projede 2 farklı bildirim türü olacaktır:
   * TC+IP birlikte (aynı TC'ye aynı IP'den 5 yanlış denemede 15 dk IP kilidi)
   * TC başına geniş sınır (1 saatte 30 yanlış denemede 1 saat TC kilidi; bu sınır art arda 3 kez dolarsa PIN geçersiz olur, yalnızca OTP ile yeni PIN belirlenir)
 * SMS (OTP) kotası yalnızca gerçekten gönderilen SMS'leri sayar; kota dolunca yanıt değişmez, SMS sessizce gönderilmez
+
 ---
 
 ## Tasarım Kararları
@@ -162,12 +182,14 @@ Projede 2 farklı bildirim türü olacaktır:
 > Ön tasarım değerlendirmesi sonucunda alınan kararlar (2026-12-04).
 
 ### Kapsam ve Mimari
+
 * Proje **tek kooperatife** özgüdür; çoklu kiracı (tenant) yapısı yoktur. "Multi" ifadesi, kooperatiflerde bulunan modüllerin birçoğunu aynı anda barındırmayı ifade eder.
 * Tüm modüller eksiksiz tamamlanacaktır. Geliştirme sırası bağımlılığa göredir: önce kimlik doğrulama + hane/kişi + roller + cari hesap, ardından diğer modüller.
 * Modüler monolit: modüller tek API projesinde ayrı klasör/namespace olarak tutulur.
 * Para ve miktar alanlarında her yerde `decimal` / `numeric` kullanılır; `float` kullanılmaz.
 
 ### Cari Hesap (Ledger)
+
 * Tüm modüllerin ürettiği borç/alacaklar merkezi bir **cari hesap defterine** yazılır.
 * Kayıtlar yalnızca eklenir (append-only); düzeltme ters kayıt ile yapılır.
 * Her kayıtta: hane, tutar, kaynak modül + kaynak kayıt, birim (çuval/paket/saat/kg), miktar, **işlem anındaki birim fiyat (snapshot)**, işlemi yapan kişi, adına yapılan hane bulunur.
@@ -177,50 +199,61 @@ Projede 2 farklı bildirim türü olacaktır:
 * Sistemdeki kayıtlar yasal fatura değil **işlem dökümüdür**; yasal faturalama mevcut muhasebe programında kalır.
 
 ### Hane, Kişi ve Kullanıcı
+
 * **Hane:** Kooperatifle iş yapan aile birimi. Cari hesap, süt kayıtları, hayvanlar, siparişler ve rezervasyonlar haneye bağlıdır.
 * Her hanenin sisteme giren **tek bir sorumlusu** vardır (TC + telefon).
 * Sorumlu değişimi kullanıcı listesinden TC + telefon güncellemesiyle yapılır. Hanenin geçmişi ve bakiyesi korunur; sorumluluk geçmişi tarih aralıklarıyla saklanır, geçmiş kayıtlarda işlemi yapan kişi kaybolmaz. Değişimde eski PIN geçersiz olur, yeni sorumlu ilk girişi OTP ile yapar.
 
 ### Roller ve İzinler
+
 * Çalışanlar aynı zamanda çiftçi olabilir. Her kullanıcı **kendi hanesinin** kayıtlarını görür ve kendi adına işlem yapar; çalışan rolüne atanan izinler bunun üzerine eklenir.
 * İzinler JWT'ye gömülmez, **sunucu önbelleğinden** okunur; izin değiştiğinde ilgili kullanıcının önbelleği temizlenir.
 * Çalışanlar çiftçiler adına işlem yapabilir. Her komutta işlemi yapan kullanıcı ve adına yapılan hane ayrı ayrı kaydedilir (CQRS pipeline'ında audit decorator ile).
 * Çalışan **kendi talebini onaylayabilir**; bu kayıtlar "kendi talebini onayladı" olarak işaretlenir ve yönetim kurulu bunları filtreleyebilir.
 
 ### Uygulamayı Kullanmayan Çiftçiler
+
 * Bazı çiftçiler sisteme girmeyip çalışanları (ör. muhasebe) arayarak işlem talep eder; işlemi çalışan onlar adına yapar.
 * Her hanede bir **bildirim kanalı** tercihi bulunur: *Uygulama* veya *SMS*. SMS tercihli hanelere onay/red sonuçları SMS ile gönderilir. SMS kotası bu mesajları da kapsar.
 
 ### Süt Takip
+
 * Süt yalnızca **kg** üzerinden fiyatlanır; kalite analizi yapılmaz.
 * Ölçüm cihazının API üzerinden veri paylaştığı varsayılır. Cihaz bir arayüz arkasında soyutlanır (`IMilkReadingSource` vb.); prototipte sahte (mock) uygulama kullanılır.
 * Elle giriş ve düzeltme her zaman mümkündür. Okunan değer, düzeltilen değer, düzelten kişi ve gerekçe ayrı ayrı saklanır.
 * Toplayıcı uygulaması offline-first çalışır (`expo-sqlite`); her kayıt istemcide üretilen UUID ile idempotent gönderilir.
 
 ### Veteriner
+
 * Hayvanlar **küpe numarası** ile tanımlanır.
 * TÜRKVET entegrasyonu yayın öncesine bırakılmıştır; test sürecinde yokmuş gibi çalışılır, ileride bağlanabilmesi için arayüz bırakılır.
 
 ### Rezervasyon (Su + Makine)
+
 * Su ve makine rezervasyonu **ortak bir kaynak rezervasyon motorunu** kullanır: kaynak, zaman aralığı, durum (beklemede/onaylı/red/iptal), kurallar (üst sınır, iki randevu arası minimum süre).
 * Çakışmalar PostgreSQL `tstzrange` + exclusion constraint ile veritabanı seviyesinde engellenir.
 * Kaynağa özel kurallar: su için havuz durumu, makine için operatör müsaitliği.
+* **Su için sınırlar:** Tek seferlik **üst sınır** vardır (bir rezervasyonda en fazla kaç saat, aralıksız kullanım). **Aylık toplam sınır yoktur**; kullanım sıklığını iki rezervasyon arasındaki minimum süre sınırlar. Bu değerler sabit kodlanmaz, kooperatif tarafından ayarlanır.
 
 ### Diğer Modüller
+
 * Fiyatlar `ValidFrom` ile versiyonlanır; fiyat grafiği bu geçmişten üretilir.
 * Depo: fiziksel stok ile rezerve stok ayrı tutulur; 3 günde teslim alınmayan sipariş Hangfire periyodik işiyle iptal edilir ve stok güncellenir; kritik stok eşiği uyarı üretir.
 * Yem siparişi: kooperatifin belirlediği aralıklar, açılış/kapanış tarihli **sipariş dönemi** olarak modellenir.
 * Avans: talep → onay → kasiyer ödemesi ayrı durumlardır; kasa hareketleri günlük kasa sayımıyla tutarlı olmalıdır.
 
 ### Kimlik Doğrulama Ekleri
+
 * TC kimlik no şifreli saklanır; arama için ayrıca HMAC hash tutulur. KVKK gereklilikleri (aydınlatma metni, açık rıza, log saklama süresi) planlanır.
 * Push bildirim içeriğine kişisel veri konmaz.
 
 ### Cihaz Tanıma ve Kilit
+
 * Denemenin hesap sahibinden gelip gelmediği IP ile değil **tanınan cihaz** ile belirlenir (geçerli refresh token'ı olan, daha önce başarılı giriş yapılmış cihaz).
 * Kilit kuralları yalnızca **tanınmayan cihazlardan** gelen denemelere uygulanır; hesap sahibi kendi tanınan cihazından kilitlenmez.
 * Tanınmayan cihazdan başarısız denemelerde hesap sahibine uyarı bildirimi gönderilir.
 
 ### Üye Numarası
+
 * Her hanenin mevcut alışveriş uygulamasındaki **üye numarası** hane tanımlayıcısıdır (tekil).
 * Excel import eşleştirmesi üye numarası üzerinden yapılır.
