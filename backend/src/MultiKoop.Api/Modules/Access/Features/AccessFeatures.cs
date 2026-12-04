@@ -130,6 +130,14 @@ internal sealed class SetRolePermissionsHandler(
                 "Bu rolü kullanan kullanıcılar arasında sistem sahibi rolüne sahip olanlar var; role mali izin eklenemez.",
                 StatusCodes.Status409Conflict);
 
+        // Karar 9: SS'li bir kullanıcının taşıdığı role beyaz liste dışı (mali olmayan) izin de eklenemez.
+        var outside = RoleRules.OutsideWhitelist(wanted);
+        if (outside.Count > 0 && !RoleRules.IsSystemOwnerRole(role) && await admin.AnyHolderIsSystemOwner(role.Id, ct))
+            throw new ApiException(ApiErrorCodes.Conflict,
+                $"'{role.Name}' rolünü sistem sahibi rolüne sahip kullanıcılar da kullanıyor; sistem sahibi izin listesi dışındaki izinler eklenemez ({string.Join(", ", outside)}). " +
+                "Önce bu rolü sistem sahibi kullanıcılardan kaldırın ya da bu izinleri ayrı bir rolde, sistem sahibi olmayan kullanıcılara verin.",
+                StatusCodes.Status409Conflict);
+
         role.Permissions.RemoveAll(p => !wanted.Contains(p.PermissionCode));
         foreach (var code in wanted.Where(w => role.Permissions.All(p => p.PermissionCode != w)))
             role.Permissions.Add(new RolePermission { RoleId = role.Id, PermissionCode = code });
@@ -199,7 +207,7 @@ public sealed class CreateStaffUserValidator : AbstractValidator<CreateStaffUser
 }
 
 internal sealed class CreateStaffUserHandler(
-    AppDbContext db, IPersonRegistry registry, RoleAdministration admin, IAuditContext audit,
+    AppDbContext db, IPersonRegistry registry, RoleAdministration admin, ICurrentUser me, IAuditContext audit,
     IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time)
     : ICommandHandler<CreateStaffUserCommand, UserIdResult>
 {
@@ -210,6 +218,8 @@ internal sealed class CreateStaffUserHandler(
         var roles = await admin.LoadRoles(roleIds, ct);
         if (roles.Count != roleIds.Count) throw AccessErrors.RoleNotFound();
         audit.Details = new AuditDetails { Roles = roles.Select(r => r.ToAudit()).ToList(), Summary = "Personel kullanıcısı açıldı." };
+        if (roles.Any(r => r.IsFinancial) && !me.HasPermission(Perm.Users.FinancialRolesManage))
+            throw RoleAdministration.Forbidden("Mali rolü olan personel iki adımda açılır: önce kullanıcıyı rolsüz (ya da mali olmayan rollerle) açın, ardından mali rolü yönetim kurulu atasın.");
         foreach (var role in roles) admin.EnsureCanAssign(role);
 
         var person = await registry.FindOrCreate(c.FullName, c.NationalId, c.Phone, ct);

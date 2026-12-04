@@ -241,7 +241,7 @@ public class ImportInactiveUserTests
 /// </summary>
 public class AuditBypassArchitectureTests
 {
-    private static readonly string[] Forbidden = ["ExecuteUpdate", "ExecuteDelete", "ExecuteSql", "FromSql", "SqlQuery"];
+    private static readonly string[] Forbidden = ["ExecuteUpdate", "ExecuteDelete", "ExecuteSql", "FromSql", "SqlQuery", "NpgsqlCommand", "CreateCommand", "DbCommand"];
 
     private static string SrcDir()
     {
@@ -281,5 +281,33 @@ public class AuditBypassArchitectureTests
         Assert.DoesNotContain("UPDATE", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("INSERT", text, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public class SystemOwnerUnionRuleTests
+{
+    private static RoleInfo Owner() => new(Guid.NewGuid(), "system-owner", "SS", true, false, RoleSeed.SystemOwnerAllowedPermissions.ToList());
+    private static RoleInfo Plain(params string[] codes) => new(Guid.NewGuid(), "x", "Sucu", false, RoleRules.IsFinancialRole(codes), codes);
+
+    [Fact]
+    public void System_owner_cannot_combine_with_role_that_exceeds_whitelist_even_when_not_financial()
+    {
+        var ex = Assert.Throws<ApiException>(() => RoleRules.EnsureCompatible([Owner(), Plain(Perm.Households.Manage, Perm.Water.Approve)]));
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Contains(Perm.Households.Manage, ex.Message);
+        Assert.Contains(Perm.Water.Approve, ex.Message);
+    }
+
+    [Fact]
+    public void Union_inside_whitelist_is_fine_and_non_owners_are_unrestricted()
+    {
+        RoleRules.EnsureCompatible([Owner(), Plain(Perm.Prices.View, Perm.Users.Manage)]);
+        RoleRules.EnsureCompatible([Plain(Perm.Households.Manage, Perm.Milk.CorrectAny), Plain(Perm.Water.Approve)]);
+    }
+
+    [Fact]
+    public void OutsideWhitelist_lists_only_known_codes_outside()
+    {
+        Assert.Equal([Perm.Audit.View, Perm.Households.Import], RoleRules.OutsideWhitelist([Perm.Households.Import, Perm.Audit.View, Perm.Users.Manage, "Yok.Kod"]));
     }
 }

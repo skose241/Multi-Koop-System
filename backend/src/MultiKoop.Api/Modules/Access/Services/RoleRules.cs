@@ -9,8 +9,9 @@ using MultiKoop.Api.Modules.Access.Permissions;
 namespace MultiKoop.Api.Modules.Access.Services;
 
 /// <summary>Kural denetimi için rolün özeti. <see cref="IsFinancial"/> ad'a değil İÇERİĞE bakar (çalışma zamanında hesaplanır).</summary>
-public sealed record RoleInfo(Guid Id, string Key, string Name, bool IsSystemOwner, bool IsFinancial)
+public sealed record RoleInfo(Guid Id, string Key, string Name, bool IsSystemOwner, bool IsFinancial, IReadOnlyCollection<string>? PermissionCodes = null)
 {
+    public IReadOnlyCollection<string> Codes => PermissionCodes ?? [];
     public AuditRoleRef ToAudit() => new(Id, Key, Name, IsFinancial);
 }
 
@@ -26,7 +27,7 @@ public static class RoleRules
     public static bool IsFinancialRole(IEnumerable<string> permissionCodes) => permissionCodes.Any(PermissionCatalog.IsFinancial);
 
     public static RoleInfo Describe(Role role, IEnumerable<string> permissionCodes) =>
-        new(role.Id, role.Key, role.Name, IsSystemOwnerRole(role), IsFinancialRole(permissionCodes));
+        new(role.Id, role.Key, role.Name, IsSystemOwnerRole(role), IsFinancialRole(permissionCodes), permissionCodes.ToList());
 
     /// <summary>
     /// Rol paketi kuralları: kodlar katalogda olmalı; sistem sahibi rolüne mali izin eklenemez ve yalnızca beyaz listedeki
@@ -66,11 +67,24 @@ public static class RoleRules
     /// </summary>
     public static void EnsureCompatible(IReadOnlyCollection<RoleInfo> userRoles)
     {
-        if (userRoles.Any(r => r.IsSystemOwner) && userRoles.Any(r => r.IsFinancial))
+        if (!userRoles.Any(r => r.IsSystemOwner)) return;
+        if (userRoles.Any(r => r.IsFinancial))
             throw new ApiException(ApiErrorCodes.Conflict,
                 "Sistem sahibi rolüne sahip bir kullanıcıya mali rol atanamaz; mali rolü olan kullanıcıya da sistem sahibi rolü verilemez.",
                 StatusCodes.Status409Conflict);
+
+        // Karar 9: SS'li kullanıcının TÜM rollerinin izin birleşimi beyaz listenin içinde kalmalı.
+        var outside = OutsideWhitelist(userRoles.SelectMany(r => r.Codes));
+        if (outside.Count > 0)
+            throw new ApiException(ApiErrorCodes.Conflict,
+                "Sistem sahibi rolüne sahip bir kullanıcının rollerinin toplamı sistem sahibi izin listesini aşamaz; " +
+                $"şu izinler listenin dışında: {string.Join(", ", outside)}. Bu izinleri içeren rol bu kullanıcıya atanamaz.",
+                StatusCodes.Status409Conflict);
     }
+
+    /// <summary>Katalogdaki, SS beyaz listesinin DIŞINDA kalan izin kodları (sıralı, tekil).</summary>
+    public static List<string> OutsideWhitelist(IEnumerable<string> codes) =>
+        codes.Where(c => PermissionCatalog.Exists(c) && !RoleSeed.SystemOwnerAllowedPermissions.Contains(c)).Distinct().Order(StringComparer.Ordinal).ToList();
 }
 
 /// <summary>

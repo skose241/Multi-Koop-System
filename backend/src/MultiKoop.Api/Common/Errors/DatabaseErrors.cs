@@ -19,7 +19,8 @@ public static class DatabaseErrors
         ("household_responsibles_active_household", "Bu hane için zaten aktif bir sorumlu var."),
         ("household_responsibles_active_person", "Bu kişi başka bir hanenin sorumlusu."),
         ("users_person_id", "Bu kişinin zaten bir kullanıcı hesabı var."),
-        ("roles_", "Aynı adlı ya da anahtarlı bir rol zaten var."),
+        ("ix_roles_key", "Aynı anahtarlı bir rol zaten var."),
+        ("ix_roles_name", "Aynı adlı bir rol zaten var."),
     ];
 
     private const string Fallback = "Kayıt çakışması: aynı bilgilerle başka bir kayıt zaten var. İşlemi yenileyip tekrar deneyin.";

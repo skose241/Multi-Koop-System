@@ -104,11 +104,21 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
         var rolePerms = await db.RolePermissions.Select(p => new { p.RoleId, p.PermissionCode }).ToListAsync(ct);
         var financialRoleIds = rolePerms.Where(p => PermissionCatalog.IsFinancial(p.PermissionCode)).Select(p => p.RoleId).ToHashSet();
         var userRoles = await db.UserRoles.Select(ur => new { ur.UserId, ur.RoleId }).ToListAsync(ct);
-        var both = userRoles.GroupBy(ur => ur.UserId)
-            .Count(g => g.Any(x => ownerIds.Contains(x.RoleId)) && g.Any(x => financialRoleIds.Contains(x.RoleId)));
+        var codesByRole = rolePerms.GroupBy(p => p.RoleId).ToDictionary(g => g.Key, g => g.Select(p => p.PermissionCode).ToList());
+        var ownerUsers = userRoles.GroupBy(ur => ur.UserId).Where(g => g.Any(x => ownerIds.Contains(x.RoleId))).ToList();
+
+        var both = ownerUsers.Count(g => g.Any(x => financialRoleIds.Contains(x.RoleId)));
         if (both > 0)
             throw new InvalidOperationException(
-                $"{both} kullanıcıda hem sistem sahibi rolü hem mali rol var (belge: Alınan Kararlar 5). Veritabanındaki kullanıcı rollerini düzeltin.");
+                $"{both} kullanıcıda hem sistem sahibi rolü hem mali rol var (belge: Alınan Kararlar 5). " +
+                "Kurtarma: veritabanında bu kullanıcıların mali rol kaydını (user_roles) kaldırın ya da sistem sahibi rolünü kaldırın; ayrıntı README'de.");
+
+        // Karar 9: SS'li her kullanıcının rol birleşimi beyaz listenin içinde olmalı.
+        var overflow = ownerUsers.Count(g => RoleRules.OutsideWhitelist(g.SelectMany(x => codesByRole.GetValueOrDefault(x.RoleId) ?? [])).Count > 0);
+        if (overflow > 0)
+            throw new InvalidOperationException(
+                $"{overflow} sistem sahibi kullanıcının rollerinin toplamı sistem sahibi izin listesini aşıyor (belge: Alınan Kararlar 9). " +
+                "Kurtarma: bu kullanıcılardan beyaz liste dışı izin taşıyan rolleri (user_roles) kaldırın ya da o rollerden fazla izinleri (role_permissions) silin; ayrıntı README'de.");
 
         var unknown = rolePerms.Select(p => p.PermissionCode).Distinct();
         foreach (var code in unknown.Where(c => !PermissionCatalog.Exists(c)))

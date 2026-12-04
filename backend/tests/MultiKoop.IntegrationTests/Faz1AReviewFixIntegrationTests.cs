@@ -432,3 +432,104 @@ public sealed class Faz1AReviewFixIntegrationTests : IAsyncLifetime
         }
     }
 }
+
+/// <summary>Karar 9: SS'li kullanıcının rol birleşimi beyaz listeyi aşamaz (reviewer'ın ikinci tur senaryosu).</summary>
+public sealed class SystemOwnerUnionIntegrationTests : IAsyncLifetime
+{
+    private ApiFactory _f = null!;
+    public Task InitializeAsync()
+    {
+        if (string.IsNullOrWhiteSpace(DbFactAttribute.ConnectionString)) return Task.CompletedTask;
+        _f = new ApiFactory();
+        _f.CreateClient();
+        return Task.CompletedTask;
+    }
+    public async Task DisposeAsync() { if (_f is not null) await _f.DisposeAsync(); }
+
+    private async Task<(Guid Id, string Key)> Role(params string[] permissions)
+    {
+        var key = "t-" + Guid.NewGuid().ToString("N")[..12];
+        var id = await _f.WithDb(async (db, _) =>
+        {
+            var role = new Role
+            {
+                Id = Guid.CreateVersion7(), Key = key, Name = "Test " + key, CreatedAt = DateTimeOffset.UtcNow,
+                Permissions = permissions.Select(p => new RolePermission { PermissionCode = p }).ToList(),
+            };
+            db.Roles.Add(role);
+            await db.SaveChangesAsync();
+            return role.Id;
+        });
+        return (id, key);
+    }
+
+    private static readonly string[] Overflow = [Perm.Households.Manage, Perm.Households.Import, Perm.Audit.View, Perm.Milk.CorrectAny];
+
+    [DbFact]
+    public async Task Owner_cannot_escape_whitelist_by_adding_permissions_to_a_role_then_assigning_it_to_self()
+    {
+        var (roleId, _) = await Role(Perm.Water.Approve);
+        var me = await _f.CreateUser([Ss]);
+        var owner = _f.ClientFor(me.UserId);
+
+        // Sucu'da SS'li kullanıcı yokken paket serbest (mali olmayan izinler SS'in alanı); atama aşamada reddedilir.
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/roles/{roleId}/permissions", new { permissions = Overflow })).StatusCode);
+        var assign = await owner.PostAsync($"/api/users/{me.UserId}/roles/{roleId}", null);
+        Assert.Equal(HttpStatusCode.Conflict, assign.StatusCode);
+        Assert.Contains("izin listesi", await assign.Content.ReadAsStringAsync());
+        var perms = (await AccessTests.Json(await owner.GetAsync("/api/me"))).GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).ToList();
+        Assert.DoesNotContain(Perm.Households.Manage, perms);
+    }
+
+    [DbFact]
+    public async Task Owner_cannot_add_out_of_whitelist_permission_to_a_role_it_already_holds_and_message_is_clear()
+    {
+        var (roleId, key) = await Role(Perm.Prices.View);
+        var me = await _f.CreateUser([Ss, key]);   // rol başkalarında da var
+        var other = await _f.CreateUser([key]);
+        var owner = _f.ClientFor(me.UserId);
+
+        var r = await owner.PutAsJsonAsync($"/api/roles/{roleId}/permissions", new { permissions = new[] { Perm.Prices.View, Perm.Households.Manage } });
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.Contains("sistem sahibi", body);
+        Assert.Contains(Perm.Households.Manage, body);
+        Assert.DoesNotContain(Perm.Households.Manage, await _f.WithDb((db, _) => db.RolePermissions.Where(p => p.RoleId == roleId).Select(p => p.PermissionCode).ToListAsync()));
+
+        // aynı paket, SS'li kullanıcısı olmayan rolde serbest
+        var (freeRole, _) = await Role(Perm.Water.Approve);
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/roles/{freeRole}/permissions", new { permissions = Overflow })).StatusCode);
+        Assert.NotEqual(Guid.Empty, other.UserId);
+    }
+
+    [DbFact]
+    public async Task Create_staff_user_cannot_give_owner_overflow_role_and_financial_role_message_explains_two_steps()
+    {
+        var owner = _f.ClientFor((await _f.CreateUser([Ss])).UserId);
+        var body = new { fullName = "Yeni Mali", nationalId = ApiFactory.NewTc(), phone = ApiFactory.NewPhone(), roleIds = new[] { await _f.RoleId("accounting") } };
+        var r = await owner.PostAsJsonAsync("/api/users", body);
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+        Assert.Contains("iki adımda", await r.Content.ReadAsStringAsync());
+
+        // SS rolüyle birlikte aşan rol (mali olmayan): 409
+        var (overflow, _) = await Role(Perm.Households.Manage);
+        var r2 = await owner.PostAsJsonAsync("/api/users", new { fullName = "Yeni SS", nationalId = ApiFactory.NewTc(), phone = ApiFactory.NewPhone(), roleIds = new[] { await _f.RoleId(Ss), overflow } });
+        Assert.Equal(HttpStatusCode.Conflict, r2.StatusCode);
+    }
+
+    [DbFact]
+    public async Task Startup_fails_when_owner_role_union_exceeds_whitelist()
+    {
+        var (_, key) = await Role(Perm.Households.Manage);
+        var u = await _f.CreateUser([Ss, key]);
+        try
+        {
+            await using var broken = new ApiFactory();
+            var ex = Assert.ThrowsAny<Exception>(() => broken.CreateClient());
+            Assert.Contains("izin listesini aşıyor", ex.ToString());
+        }
+        finally { await _f.WithDb(async (db, _) => { await db.UserRoles.Where(x => x.UserId == u.UserId).ExecuteDeleteAsync(); }); }
+    }
+
+    private const string Ss = "system-owner";
+}

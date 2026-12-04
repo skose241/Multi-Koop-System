@@ -94,3 +94,13 @@ Belge: `docs/roller-ve-izinler.md` (Alınan Kararlar 5-8). Sunucuda zorlanır, t
 * Anahtarlar: şifreleme ve HMAC anahtarı farklı olmalı; `KeyVersion` > 1 ise önceki tüm sürümler `RetiredKeys`'te olmalı; Production'da `appsettings.Development.json` anahtarları kullanılırsa açılış durur.
 
 **Bilinen davranış (bu fazda değişmedi):** Pasif bir hanenin aktif sorumlusu, hane pasif olsa da "kendi hanesi" (👤) izinlerini korur; hane durumu izin hesabına katılmaz.
+
+### Sistem sahibi rol birleşimi (Karar 9), mali personel (Karar 10) ve açılış kurtarma
+
+* SS rolüne sahip bir kullanıcının **tüm rollerinin izin birleşimi** SS beyaz listesinin (belgedeki SS sütunu) içinde kalmalıdır. Atamada (`AssignRole`, `CreateStaffUser`) aşan rol 409 ile reddedilir; SS'li bir kullanıcının taşıdığı role beyaz liste dışı izin eklenmesi de 409'dur (mesaj hangi izinlerin dışarıda olduğunu ve çözüm yolunu söyler). SS'li kullanıcısı olmayan bir rolün paketi serbestçe düzenlenir. `Faz1A_SsBeyazListe` migration'ı mevcut veritabanlarında SS rolünü beyaz listeye göre budar (liste `RoleSeed.SystemOwnerAllowedPermissions` sabitinden üretilir).
+* **Mali rolü olan personel iki adımda açılır:** sistem sahibi personeli rolsüz (ya da mali olmayan rollerle) açar, yönetim kurulu mali rolü atar. `CreateStaffUser` mali rol içeren istekte bu yönde 403 mesajı verir. Veteriner mali rol olarak kalır.
+* **Açılış durursa (`VerifyInvariants`)**: "hem sistem sahibi hem mali rol" ya da "SS'li kullanıcının rol birleşimi beyaz liste dışı" ise uygulama hata mesajıyla açılmaz (kişisel veri yazmaz, yalnızca sayı). Kurtarma (sahip rolüyle, DB üzerinde):
+  1. Hangi kullanıcıların ihlal ettiğini bulun (`user_roles` ile SS rolü ve mali/aşan rol kesişimi).
+  2. O kullanıcılardan ihlale yol açan rolü kaldırın: `DELETE FROM user_roles WHERE user_id = '<id>' AND role_id = '<aşan rol id>';` (ya da SS rolünü kaldırın; en az bir aktif SS kalmalı).
+  3. Gerekirse rolün fazla izinlerini silin: `DELETE FROM role_permissions WHERE role_id = '<rol id>' AND permission_code IN (...);`
+  4. Uygulamayı yeniden başlatın. Bu elle düzeltmeler audit'e yazılmaz; yapan kişi ve gerekçe ayrıca kayıt altına alınmalıdır.
