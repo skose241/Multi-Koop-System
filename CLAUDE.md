@@ -202,6 +202,10 @@ Projede 2 farklı bildirim türü olacaktır:
 * Veteriner kayıtları bu deftere girmez; ayrı tutulur ve süt kazancından kesilmez.
 * Hakediş hesabı DB'den bağımsız saf sınıfta yazılır ve test edilir.
 * Sistemdeki kayıtlar yasal fatura değil **işlem dökümüdür**; yasal faturalama mevcut muhasebe programında kalır.
+* **Hakediş dönemi** süt firmasının ödeme dönemine göredir (ör. ayın 15'inden ertesi ayın 14'üne); dönem başlangıç günü sabit kodlanmaz, kooperatif tarafından ayarlanır. *(2026-12-08, kullanıcı kararı)*
+* Stopaj, Bağ-Kur, borsa payı gibi **yasal kesintiler bu sistemde hesaplanmaz**; mevcut muhasebe programında kalır. Hakediş = süt alacağı − modül kesintileri.
+* Dönem kapanışında **ödenmemiş veya kısmen ödenmiş artı bakiye de** (eksi bakiye gibi) devir kaydıyla sonraki döneme aktarılır; kısmi ödeme mümkündür.
+* **Süt kg fiyatı herkese tek fiyattır**, `ValidFrom` ile versiyonlanır; haneye özel fiyat yoktur.
 
 ### Hane, Kişi ve Kullanıcı
 
