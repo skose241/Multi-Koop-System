@@ -150,6 +150,38 @@ public sealed class PricesIntegrationTests : LedgerTestBase
     }
 
     [DbFact]
+    public async Task Voided_versions_are_returned_in_history_only_to_price_managers_with_reason_and_actor()
+    {
+        var farmer = await Farmer();
+        var item = await NewItem();
+        await InsertEffective(item, 90m);
+        var future = await AddVersion(item, 100m, 3);
+        await AddVersion(item, 130m, 9);
+        await Ok(await As(Muh).PostAsJsonAsync($"/api/prices/versions/{future}/void", new { reason = "Yanlış tutar" }));
+
+        var managed = await Ok(await As(Muh).GetAsync($"/api/prices/items/{item}/history"));
+        var versions = managed.GetProperty("versions").EnumerateArray().ToList();
+        Assert.Equal([90m, 100m, 130m], versions.Select(v => v.GetProperty("price").GetDecimal()).ToList());
+        var voided = versions.Single(v => v.GetProperty("id").GetGuid() == future);
+        Assert.Equal(System.Text.Json.JsonValueKind.String, voided.GetProperty("voidedAt").ValueKind);
+        Assert.Equal("Yanlış tutar", voided.GetProperty("voidReason").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(voided.GetProperty("voidedByName").GetString()));
+        Assert.All(versions.Where(v => v.GetProperty("id").GetGuid() != future), v => Assert.Equal(System.Text.Json.JsonValueKind.Null, v.GetProperty("voidedAt").ValueKind));
+        // iptal edilen güncel/sonraki fiyat hesabına girmez
+        Assert.Equal(130m, managed.GetProperty("item").GetProperty("nextPrice").GetDecimal());
+
+        // diğer kullanıcılar (çiftçi, kasiyer, yönetim kurulu, sistem sahibi) iptal edilen sürümü hiç görmez
+        foreach (var who in new[] { farmer, Cashier, Board, Ss })
+        {
+            var json = await Ok(await As(who).GetAsync($"/api/prices/items/{item}/history"));
+            Assert.Equal([90m, 130m], json.GetProperty("versions").EnumerateArray().Select(v => v.GetProperty("price").GetDecimal()).ToList());
+            Assert.DoesNotContain("Yanlış tutar", json.GetRawText());
+        }
+        var at = Uri.EscapeDataString(TurkeyTime.StartOfDay(TurkeyTime.ToLocalDate(F.Clock.GetUtcNow()).AddDays(4)).ToString("O"));
+        Assert.Equal(90m, (await Ok(await As(Muh).GetAsync($"/api/prices/items/{item}/price-at?at={at}"))).GetProperty("price").GetDecimal());
+    }
+
+    [DbFact]
     public async Task An_effective_version_cannot_be_voided_and_the_trigger_only_allows_the_narrow_void_exception()
     {
         var item = await NewItem();
@@ -208,6 +240,21 @@ public sealed class PricesIntegrationTests : LedgerTestBase
         Assert.DoesNotContain("Test Kişi", body);
         Assert.DoesNotContain(farmer.Tc, body);
         Assert.DoesNotContain(farmer.Phone, body);
+    }
+
+    [DbFact]
+    public async Task Price_notification_shows_as_many_decimals_as_needed_not_rounded_to_two()
+    {
+        var farmer = await Farmer();
+        var item = await NewItem();
+        await Ok(await As(Muh).PostAsJsonAsync($"/api/prices/items/{item}/versions", new { price = 1.2345m, validFrom = Tomorrow() }));
+        var item2 = await NewItem();
+        await Ok(await As(Muh).PostAsJsonAsync($"/api/prices/items/{item2}/versions", new { price = 1200m, validFrom = Tomorrow() }));
+        var notes = await Ok(await As(farmer).GetAsync("/api/notifications?unreadOnly=true&pageSize=50"));
+        var bodies = notes.GetProperty("items").EnumerateArray().Where(x => x.GetProperty("type").GetString() == NotificationTypes.PriceChanged)
+            .Select(x => x.GetProperty("body").GetString()!).ToList();
+        Assert.Contains(bodies, b => b.Contains("1,2345 TL"));
+        Assert.Contains(bodies, b => b.Contains("1.200,00 TL"));
     }
 
     [DbFact]

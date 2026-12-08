@@ -81,7 +81,7 @@ export default function UsersPage() {
         }}
       />
       {error && (
-        <Alert type="error" showIcon message={describeError(error)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={describeError(error)} style={{ marginBottom: 16 }} />
       )}
       <Table<UserDto>
         rowKey="id"

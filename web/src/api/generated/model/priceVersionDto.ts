@@ -16,4 +16,10 @@ export interface PriceVersionDto {
   note: string | null;
   /** @nullable */
   createdByName: string | null;
+  /** @nullable */
+  voidedAt?: string | null;
+  /** @nullable */
+  voidReason?: string | null;
+  /** @nullable */
+  voidedByName?: string | null;
 }

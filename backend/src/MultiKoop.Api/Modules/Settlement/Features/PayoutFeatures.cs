@@ -45,7 +45,8 @@ internal sealed class RecordPayoutHandler(AppDbContext db, ILedger ledger, IPeri
         if (!await db.Households.AnyAsync(h => h.Id == c.HouseholdId, ct))
             throw new ApiException(ApiErrorCodes.NotFound, "Hane bulunamadı.", StatusCodes.Status404NotFound);
         // Kilit sırası (AdvisoryLocks): dönem oluşturma -> hanenin ödeme kilidi -> kayıt anahtarı.
-        var period = await periods.EnsureForDate(TurkeyTime.ToLocalDate(time.GetUtcNow()), ct);
+        var now = time.GetUtcNow(); // tek an: dönem hazırlama ve ödeme kaydı aynı değeri kullanır (gece yarısı sınırında kilit sırası bozulmaz)
+        var period = await periods.EnsureForDate(TurkeyTime.ToLocalDate(now), ct);
         await AdvisoryLocks.Acquire(db, AdvisoryLocks.KeyFor($"payout|{c.HouseholdId}"), ct); // aynı hanenin ödemeleri/ters kayıtları sırayla (aşım kontrolü yarışmasın)
 
         var requestId = c.RequestId ?? Guid.NewGuid();
@@ -61,7 +62,7 @@ internal sealed class RecordPayoutHandler(AppDbContext db, ILedger ledger, IPeri
 
         var result = await ledger.Append(new LedgerAppendRequest(c.HouseholdId, LedgerDirection.Debit, LedgerCategory.Payout, c.Amount,
             LedgerSources.Settlement, requestId, 0, null, null, null,
-            string.IsNullOrWhiteSpace(c.Description) ? "Çiftçiye ödeme" : c.Description.Trim(), null, c.Method), ct);
+            string.IsNullOrWhiteSpace(c.Description) ? "Çiftçiye ödeme" : c.Description.Trim(), now, c.Method), ct);
         var remaining = SettlementCalculator.CalculateOne(c.HouseholdId, await LedgerAggregates.ForPeriod(db, period.Id, c.HouseholdId, ct)).ClosingBalance;
         return new PayoutResultDto(result.EntryId, result.AlreadyExisted, remaining);
     }

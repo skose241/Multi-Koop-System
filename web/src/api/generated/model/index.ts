@@ -30,6 +30,7 @@ export * from './createHouseholdRequest';
 export * from './createPriceItemRequest';
 export * from './createStaffUserRequest';
 export * from './getHouseholdStatementParams';
+export * from './getPeriodSettingsParams';
 export * from './getPriceAtParams';
 export * from './getPriceHistoryParams';
 export * from './getSettlementParams';

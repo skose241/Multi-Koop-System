@@ -105,6 +105,8 @@ public sealed class Faz2ReviewFixIntegrationTests : LedgerTestBase
             $"UPDATE settlement_periods SET end_date = end_date - 1 WHERE id = '{p1.Id}'",
             $"UPDATE settlement_periods SET start_date = start_date + 1 WHERE id = '{open.Id}'", // açık dönemin tarihi de değişmez
             $"DELETE FROM settlement_periods WHERE id = '{p1.Id}'",
+            $"UPDATE settlement_periods SET closed_at = now() WHERE id = '{p1.Id}'",          // Closed->Closed: hiçbir kolon değişmez
+            $"UPDATE settlement_periods SET closed_by_user_id = NULL WHERE id = '{p1.Id}'",
         })
         {
             var ex = await Assert.ThrowsAnyAsync<Exception>(() => F.WithDb((db, _) => db.Database.ExecuteSqlRawAsync(sql)));
@@ -115,6 +117,9 @@ public sealed class Faz2ReviewFixIntegrationTests : LedgerTestBase
         var after = await Periods();
         Assert.Equal(PeriodStatus.Closed, after.Single(p => p.Id == p1.Id).Status);
         Assert.Equal(p1.EndDate, after.Single(p => p.Id == p1.Id).EndDate);
+        Assert.NotNull(after.Single(p => p.Id == p1.Id).ClosedAt);
+        Assert.Equal(Board.UserId, after.Single(p => p.Id == p1.Id).ClosedByUserId);
+        // Açık dönemin kapanışı (Open->Closed) ve onayın kendisi çalışmaya devam eder (yukarıdaki Approve başarılı).
     }
 
     // ---- K5: dosya özeti sözleşmesi ----
@@ -137,6 +142,49 @@ public sealed class Faz2ReviewFixIntegrationTests : LedgerTestBase
 
         Assert.Equal(HttpStatusCode.OK, (await As(Muh).PostAsync("/api/ledger/opening-balances/import/apply", OpeningUpload(bytes, hash: hash.ToUpperInvariant()))).StatusCode);
         Assert.Equal(-100m, await Balance(a.HouseholdId!.Value));
+    }
+
+    // ---- Dönem ayarı önizlemesi ----
+    [DbFact]
+    public async Task Settings_preview_start_day_computes_the_next_period_without_saving()
+    {
+        var today = TurkeyTime.ToLocalDate(F.Clock.GetUtcNow());
+        var baseline = await Ok(await As(Board).GetAsync("/api/settlement/settings"));
+        var storedDay = baseline.GetProperty("startDay").GetInt32();
+
+        var preview = await Ok(await As(Board).GetAsync("/api/settlement/settings?previewStartDay=20"));
+        var (s, e) = MultiKoop.Api.Modules.Ledger.Services.PeriodCalendar.Containing(today, 20);
+        Assert.Equal((s.ToString("yyyy-MM-dd"), e.ToString("yyyy-MM-dd")), (preview.GetProperty("nextPeriodStart").GetString(), preview.GetProperty("nextPeriodEnd").GetString()));
+        Assert.Equal(20, preview.GetProperty("previewStartDay").GetInt32());
+        // mevcut alanlar kayıtlı ayara göre kalır ve hiçbir şey kaydedilmez
+        Assert.Equal(storedDay, preview.GetProperty("startDay").GetInt32());
+        Assert.Equal(baseline.GetProperty("isDefault").GetBoolean(), preview.GetProperty("isDefault").GetBoolean());
+        Assert.Equal(0, await F.WithDb((db, _) => db.PeriodSettings.CountAsync(x => x.StartDay == 20)));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, baseline.GetProperty("previewStartDay").ValueKind);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Board).GetAsync("/api/settlement/settings?previewStartDay=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Board).GetAsync("/api/settlement/settings?previewStartDay=29")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(await Farmer()).GetAsync("/api/settlement/settings?previewStartDay=5")).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Settings_preview_with_existing_periods_continues_after_the_last_period_without_side_effects()
+    {
+        var h = await Farmer();
+        await Milk(h.HouseholdId!.Value, 10m, 10m);
+        var p1 = (await Periods()).Single();
+        var before = await Periods();
+
+        var preview = await Ok(await As(Board).GetAsync("/api/settlement/settings?previewStartDay=20"));
+        var (s, e) = MultiKoop.Api.Modules.Ledger.Services.PeriodCalendar.After(p1.EndDate, 20);
+        Assert.Equal((s.ToString("yyyy-MM-dd"), e.ToString("yyyy-MM-dd")), (preview.GetProperty("nextPeriodStart").GetString(), preview.GetProperty("nextPeriodEnd").GetString()));
+        Assert.Equal(p1.EndDate.AddDays(1), s);
+        // yan etki yok: ayar kaydı ve dönem listesi değişmedi
+        Assert.Equal(0, await F.WithDb((db, _) => db.PeriodSettings.CountAsync(x => x.StartDay == 20)));
+        var after = await Periods();
+        Assert.Equal(before.Select(p => (p.Id, p.StartDate, p.EndDate, p.Status)), after.Select(p => (p.Id, p.StartDate, p.EndDate, p.Status)));
+        var plain = await Ok(await As(Board).GetAsync("/api/settlement/settings"));
+        Assert.Equal(plain.GetProperty("startDay").GetInt32(), preview.GetProperty("startDay").GetInt32());
     }
 
     private static byte[] OpeningWorkbook(string memberNo, decimal amount)

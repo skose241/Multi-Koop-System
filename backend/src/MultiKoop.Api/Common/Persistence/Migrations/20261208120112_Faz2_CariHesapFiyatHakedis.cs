@@ -384,8 +384,12 @@ BEGIN
         END IF;
         RETURN OLD;
     END IF;
-    IF OLD.status = 'Closed' AND NEW.status <> 'Closed' THEN
-        RAISE EXCEPTION 'Kapanmış dönem yeniden açılamaz.' USING ERRCODE = 'MKP07';
+    IF OLD.status = 'Closed' THEN
+        -- Kapalı dönemde hiçbir kolon değişmez (Closed->Closed dahil: closed_at, closed_by_user_id vb.).
+        IF NEW IS DISTINCT FROM OLD THEN
+            RAISE EXCEPTION 'Kapanmış dönem değiştirilemez.' USING ERRCODE = 'MKP07';
+        END IF;
+        RETURN NEW;
     END IF;
     IF NEW.start_date <> OLD.start_date OR NEW.end_date <> OLD.end_date THEN
         RAISE EXCEPTION 'Dönem tarih aralığı değiştirilemez.' USING ERRCODE = 'MKP07';

@@ -63,9 +63,9 @@ function CreateStaffForm({ onClose }: { onClose: () => void }) {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Mali roller (kasiyer, muhasebe, yönetim kurulu, veteriner) burada verilemez; kullanıcı rolsüz açılır ve mali rolü yönetim kurulu atar."
+        title="Mali roller (kasiyer, muhasebe, yönetim kurulu, veteriner) burada verilemez; kullanıcı rolsüz açılır ve mali rolü yönetim kurulu atar."
       />
-      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
       <Form<Values>
         form={form}
         layout="vertical"

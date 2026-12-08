@@ -31,9 +31,17 @@ export const ListPeriodsResponseItem = zod.object({
 export const ListPeriodsResponse = zod.array(ListPeriodsResponseItem)
 
 /**
- * @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi.
+ * @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır.
  */
+export const getPeriodSettingsQueryPreviewStartDayRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+
+
+export const GetPeriodSettingsQueryParams = zod.object({
+  "previewStartDay": zod.union([zod.int(),zod.stringFormat('int32', getPeriodSettingsQueryPreviewStartDayRegExpTwo)]).optional()
+})
+
 export const getPeriodSettingsResponseStartDayRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getPeriodSettingsResponsePreviewStartDayRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 
 
 export const GetPeriodSettingsResponse = zod.object({
@@ -48,7 +56,8 @@ export const GetPeriodSettingsResponse = zod.object({
   "closedAt": zod.iso.datetime({"offset":true}).nullable()
 })]),
   "nextPeriodStart": zod.iso.date(),
-  "nextPeriodEnd": zod.iso.date()
+  "nextPeriodEnd": zod.iso.date(),
+  "previewStartDay": zod.union([zod.int(),zod.stringFormat('int32', getPeriodSettingsResponsePreviewStartDayRegExpTwo)]).nullish()
 })
 
 /**
@@ -62,6 +71,7 @@ export const SetPeriodStartDayBody = zod.object({
 })
 
 export const setPeriodStartDayResponseStartDayRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const setPeriodStartDayResponsePreviewStartDayRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 
 
 export const SetPeriodStartDayResponse = zod.object({
@@ -76,7 +86,8 @@ export const SetPeriodStartDayResponse = zod.object({
   "closedAt": zod.iso.datetime({"offset":true}).nullable()
 })]),
   "nextPeriodStart": zod.iso.date(),
-  "nextPeriodEnd": zod.iso.date()
+  "nextPeriodEnd": zod.iso.date(),
+  "previewStartDay": zod.union([zod.int(),zod.stringFormat('int32', setPeriodStartDayResponsePreviewStartDayRegExpTwo)]).nullish()
 })
 
 /**

@@ -11,7 +11,8 @@ En yeni oturum en üstte yer alır.
 
 1. **Faz 1B reviewer düzeltmeleri tamamlandı** (2026-12-08, commit `1934bf7`, dal GitHub'a gönderildi). Kullanıcı tüm sorularda önerileri kabul etti; CLAUDE.md güncellendi. Reviewer kısa turu: temiz (önemli bulgu düzeltildi).
 2. **Faz 1C (web ekranları) tamamlandı** (2026-12-08): giriş akışları, haneler, Excel içe aktarma, kullanıcılar/roller, audit (sunucu süzgeçleri + işlem türleri ucu), bildirimler; reviewer turu + düzeltmeler yapıldı. Production'da `Auth__AllowedOrigins__0` zorunlu (yoksa açılmaz), `Proxy__KnownNetworks` gerekli (uyarı). Refresh'te oturum yalnızca 401/403'te biter.
-3. **Faz 1 PR'ı açıldı** — birleştirme kararı kullanıcıda. Ekranlar tarayıcıda gerçek backend'le henüz elle denenmedi; kullanıcıyla birlikte denenebilir. Sonra Faz 2 (cari hesap ve fiyatlar).
+3. **Faz 1 PR'ı (#2) açık** — birleştirme kararı kullanıcıda. Kullanıcı ekranları elle denedi, "güzel çalışıyor".
+4. **Faz 2 (cari hesap, fiyatlar, hakediş) tamamlandı** (2026-12-08), dal `faz-2-cari-hesap` (Faz 1 dalının üzerinde; #2 birleşince main'e taşınacak). Backend + web, iki reviewer turu + kısa tur temiz. Kararlar CLAUDE.md'de. Ekranlar tarayıcıda henüz elle denenmedi (fiyat grafiği gerçek çizimi testte yok). Sıradaki: Faz 3 (süt takip).
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz ayrı dalda. Uzun işlerde ajan 10 dk sessiz kalınca durdurulabiliyor: ajanlara "uzun tek komut çalıştırma, testleri proje proje" de; takılırsa SendMessage ile kaldığı yerden devam ettir.
 

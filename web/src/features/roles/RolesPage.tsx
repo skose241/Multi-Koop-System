@@ -14,7 +14,7 @@ export default function RolesPage() {
   return (
     <Card title="Roller ve izin paketleri">
       {error && (
-        <Alert type="error" showIcon message={describeError(error)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={describeError(error)} style={{ marginBottom: 16 }} />
       )}
       <Table<RoleDetailDto>
         rowKey="id"

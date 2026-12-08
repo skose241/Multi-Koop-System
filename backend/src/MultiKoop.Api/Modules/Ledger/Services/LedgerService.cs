@@ -66,7 +66,9 @@ internal sealed class LedgerService(
         RequireTransaction();
         LedgerRequestRules.Validate(request);
         // Kilit sırası (AdvisoryLocks): dönem oluşturma kilidi anahtar kilidinden ÖNCE alınır.
-        await periods.EnsureForDate(TurkeyTime.ToLocalDate(OccurredAtOf(request)), ct);
+        // İşlem zamanı BİR kez belirlenir ve AddOne'a aynen geçer (gece yarısı sınırında ikinci bir EnsureForDate farklı dönem kilidi isteyemez).
+        request = request with { OccurredAt = OccurredAtOf(request) };
+        await periods.EnsureForDate(TurkeyTime.ToLocalDate(request.OccurredAt!.Value), ct);
         await AdvisoryLocks.Acquire(db, AdvisoryLocks.KeyFor(KeyText(request)), ct);
         var result = await AddOne(request, new HashSet<string>(), ct);
         await Save(ct);
@@ -94,7 +96,8 @@ internal sealed class LedgerService(
         // (ödemenin bakiye kontrolü ters kaydı görür).
         var householdId = await db.LedgerEntries.AsNoTracking().Where(e => e.Id == entryId).Select(e => (Guid?)e.HouseholdId).FirstOrDefaultAsync(ct)
             ?? throw new ApiException(ApiErrorCodes.NotFound, "Cari hesap kaydı bulunamadı.", StatusCodes.Status404NotFound);
-        await periods.EnsureForDate(TurkeyTime.ToLocalDate(time.GetUtcNow()), ct);
+        var now = time.GetUtcNow(); // tek an: dönem hazırlama ve ters kaydın zamanı aynı değerdir
+        var period = await periods.EnsureForDate(TurkeyTime.ToLocalDate(now), ct);
         await AdvisoryLocks.Acquire(db, AdvisoryLocks.KeyFor($"payout|{householdId}"), ct);
         await AdvisoryLocks.Acquire(db, AdvisoryLocks.KeyFor($"reverse|{entryId}"), ct);
 
@@ -108,8 +111,6 @@ internal sealed class LedgerService(
         if (await db.LedgerEntries.AnyAsync(e => e.ReversesEntryId == entryId, ct))
             throw new ApiException(ApiErrorCodes.Conflict, "Bu kayıt zaten ters çevrilmiş.", StatusCodes.Status409Conflict);
 
-        var now = time.GetUtcNow();
-        var period = await periods.EnsureForDate(TurkeyTime.ToLocalDate(now), ct);
         if (period.Status != PeriodStatus.Open) throw PeriodClosed();
 
         var entry = new LedgerEntry

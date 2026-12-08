@@ -4,3 +4,13 @@ body,
   height: 100%;
   margin: 0;
 }
+
+.ledger-row-linked > td {
+  background: #fffbe6 !important;
+}
+.ledger-row-reversed td {
+  color: #8c8c8c;
+}
+.ledger-row-reversed .ledger-amount {
+  text-decoration: line-through;
+}

@@ -28,6 +28,7 @@ import type {
 import type {
   ApiProblem,
   ApproveSettlementRequest,
+  GetPeriodSettingsParams,
   GetSettlementParams,
   PayoutResultDto,
   PeriodListItemDto,
@@ -255,20 +256,27 @@ export type getPeriodSettingsResponseError = (getPeriodSettingsResponse400 | get
   headers: Headers;
 };
 
-export const getGetPeriodSettingsUrl = () => {
+export const getGetPeriodSettingsUrl = (params?: GetPeriodSettingsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/settlement/settings`
+  return stringifiedParams.length > 0 ? `/api/settlement/settings?${stringifiedParams}` : `/api/settlement/settings`
 }
 
 /**
- * @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi.
+ * @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır.
  */
-export const getPeriodSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getPeriodSettingsResponseSuccess> => {
+export const getPeriodSettings = async (params?: GetPeriodSettingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<getPeriodSettingsResponseSuccess> => {
 
-  return apiFetch<getPeriodSettingsResponseSuccess>(getGetPeriodSettingsUrl(),
+  return apiFetch<getPeriodSettingsResponseSuccess>(getGetPeriodSettingsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -281,23 +289,23 @@ export const getPeriodSettings = async ( options?: Parameters<typeof apiFetch>[1
 
 
 
-export const getGetPeriodSettingsQueryKey = () => {
+export const getGetPeriodSettingsQueryKey = (params?: GetPeriodSettingsParams,) => {
     return [
-    `/api/settlement/settings`
+    `/api/settlement/settings`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetPeriodSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getPeriodSettings>>, TError = ErrorType<ApiProblem>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetPeriodSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getPeriodSettings>>, TError = ErrorType<ApiProblem>>(params?: GetPeriodSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetPeriodSettingsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetPeriodSettingsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPeriodSettings>>> = ({ signal }) => getPeriodSettings({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPeriodSettings>>> = ({ signal }) => getPeriodSettings(params, { signal, ...requestOptions });
 
 
 
@@ -310,9 +318,9 @@ export type GetPeriodSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type GetPeriodSettingsQueryError = ErrorType<ApiProblem>
 
 
-/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi. */
+/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır. */
 export function useGetPeriodSettings<TData = Awaited<ReturnType<typeof getPeriodSettings>>, TError = ErrorType<ApiProblem>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>> & Pick<
+ params: undefined |  GetPeriodSettingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getPeriodSettings>>,
           TError,
@@ -321,9 +329,9 @@ export function useGetPeriodSettings<TData = Awaited<ReturnType<typeof getPeriod
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi. */
+/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır. */
 export function useGetPeriodSettings<TData = Awaited<ReturnType<typeof getPeriodSettings>>, TError = ErrorType<ApiProblem>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>> & Pick<
+ params?: GetPeriodSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getPeriodSettings>>,
           TError,
@@ -332,18 +340,18 @@ export function useGetPeriodSettings<TData = Awaited<ReturnType<typeof getPeriod
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi. */
+/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır. */
 export function useGetPeriodSettings<TData = Awaited<ReturnType<typeof getPeriodSettings>>, TError = ErrorType<ApiProblem>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params?: GetPeriodSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi. */
+/** @summary Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır. */
 export function useGetPeriodSettings<TData = Awaited<ReturnType<typeof getPeriodSettings>>, TError = ErrorType<ApiProblem>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ params?: GetPeriodSettingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPeriodSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetPeriodSettingsQueryOptions(options)
+  const queryOptions = getGetPeriodSettingsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

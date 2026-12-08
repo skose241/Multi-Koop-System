@@ -70,9 +70,9 @@ function ChangeResponsibleForm({
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Hanenin geçmişi ve bakiyesi korunur. Eski sorumlunun PIN'i ve oturumları geçersiz olur; yeni sorumlu ilk girişini SMS kodu (OTP) ile yapar."
+        title="Hanenin geçmişi ve bakiyesi korunur. Eski sorumlunun PIN'i ve oturumları geçersiz olur; yeni sorumlu ilk girişini SMS kodu (OTP) ile yapar."
       />
-      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
       <Form<Values>
         form={form}
         layout="vertical"

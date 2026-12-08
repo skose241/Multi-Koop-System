@@ -3694,8 +3694,22 @@
         "tags": [
           "Hakedis"
         ],
-        "summary": "Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi.",
+        "summary": "Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır.",
         "operationId": "GetPeriodSettings",
+        "parameters": [
+          {
+            "name": "previewStartDay",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6663,6 +6677,15 @@
           "nextPeriodEnd": {
             "type": "string",
             "format": "date"
+          },
+          "previewStartDay": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6883,6 +6906,25 @@
             ]
           },
           "createdByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "voidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "voidReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "voidedByName": {
             "type": [
               "null",
               "string"

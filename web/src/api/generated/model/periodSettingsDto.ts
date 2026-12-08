@@ -17,4 +17,9 @@ export interface PeriodSettingsDto {
   currentPeriod: null | PeriodDto;
   nextPeriodStart: string;
   nextPeriodEnd: string;
+  /**
+     * @nullable
+     * @pattern ^-?(?:0|[1-9]\d*)$
+     */
+  previewStartDay?: number | string | null;
 }

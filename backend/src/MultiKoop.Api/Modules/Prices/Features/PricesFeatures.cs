@@ -18,7 +18,10 @@ public sealed record PriceItemDto(
     Guid Id, string Code, string Name, LedgerUnit Unit, string Module,
     decimal? CurrentPrice, DateTimeOffset? CurrentValidFrom, decimal? NextPrice, DateTimeOffset? NextValidFrom);
 
-public sealed record PriceVersionDto(Guid Id, DateTimeOffset ValidFrom, decimal Price, string? Note, string? CreatedByName);
+/// <param name="VoidedAt">İptal zamanı; yalnızca <c>Prices.Manage</c> sahibine döner (diğerlerine iptal edilen sürüm hiç dönmez). İptal edilenler grafikte ve fiyat sorgularında yok sayılır.</param>
+public sealed record PriceVersionDto(
+    Guid Id, DateTimeOffset ValidFrom, decimal Price, string? Note, string? CreatedByName,
+    DateTimeOffset? VoidedAt = null, string? VoidReason = null, string? VoidedByName = null);
 
 /// <summary>Fiyat geçmişi (grafik için eskiden yeniye). <see cref="Versions"/> basamaklı fiyat noktalarıdır: her nokta bir sonrakine kadar geçerlidir.</summary>
 public sealed record PriceHistoryDto(PriceItemDto Item, IReadOnlyList<PriceVersionDto> Versions);
@@ -65,13 +68,14 @@ internal sealed class ListPriceItemsHandler(AppDbContext db, TimeProvider time) 
 [AuthenticatedOnly] // giriş yapmış HERKES (rolü/hanesi olmayan personel dahil); izin kontrolü yok
 public sealed record GetPriceHistoryQuery(Guid ItemId, DateTimeOffset? From, DateTimeOffset? To) : IQuery<PriceHistoryDto>;
 
-internal sealed class GetPriceHistoryHandler(AppDbContext db, TimeProvider time) : IQueryHandler<GetPriceHistoryQuery, PriceHistoryDto>
+internal sealed class GetPriceHistoryHandler(AppDbContext db, ICurrentUser user, TimeProvider time) : IQueryHandler<GetPriceHistoryQuery, PriceHistoryDto>
 {
     public async Task<PriceHistoryDto> Handle(GetPriceHistoryQuery q, CancellationToken ct)
     {
         var item = await db.PriceItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == q.ItemId, ct)
             ?? throw new ApiException(ApiErrorCodes.NotFound, "Fiyat kalemi bulunamadı.", StatusCodes.Status404NotFound);
-        var all = await db.PriceVersions.AsNoTracking().Where(v => v.PriceItemId == q.ItemId && v.VoidedAt == null).OrderBy(v => v.ValidFrom).ToListAsync(ct);
+        var stored = await db.PriceVersions.AsNoTracking().Where(v => v.PriceItemId == q.ItemId).OrderBy(v => v.ValidFrom).ToListAsync(ct);
+        var all = stored.Where(v => v.VoidedAt == null).ToList();
         IEnumerable<PriceVersion> versions = all;
         if (q.To is { } to) versions = versions.Where(v => v.ValidFrom <= to);
         if (q.From is { } from)
@@ -80,11 +84,16 @@ internal sealed class GetPriceHistoryHandler(AppDbContext db, TimeProvider time)
             versions = versions.Where(v => v.ValidFrom >= from || v.Id == startPoint?.Id);
         }
         var list = versions.ToList();
-        var userIds = list.Where(v => v.CreatedByUserId != null).Select(v => v.CreatedByUserId!.Value).Distinct().ToList();
+        // İptal edilenler yalnızca fiyat yönetimi iznine sahip kullanıcıya döner (grafik/price-at hesabına girmez; istemci voidedAt ile ayırır).
+        if (user.HasPermission(Perm.Prices.Manage))
+            list = list.Concat(stored.Where(v => v.VoidedAt != null && (q.From is null || v.ValidFrom >= q.From) && (q.To is null || v.ValidFrom <= q.To)))
+                .OrderBy(v => v.ValidFrom).ThenBy(v => v.CreatedAt).ToList();
+        var userIds = list.SelectMany(v => new[] { v.CreatedByUserId, v.VoidedByUserId }).Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
         var dto = (await PriceMapping.Project(db, [item], time.GetUtcNow(), ct))[0];
         return new PriceHistoryDto(dto, list.Select(v => new PriceVersionDto(v.Id, v.ValidFrom, v.Price, v.Note,
-            v.CreatedByUserId is { } u ? names.GetValueOrDefault(u) : null)).ToList());
+            v.CreatedByUserId is { } u ? names.GetValueOrDefault(u) : null,
+            v.VoidedAt, v.VoidReason, v.VoidedByUserId is { } vu ? names.GetValueOrDefault(vu) : null)).ToList());
     }
 }
 
@@ -175,7 +184,7 @@ internal sealed class SetPriceHandler(AppDbContext db, ICurrentUser user, TimePr
 
         // Uygulama içi bildirim (kişisel veri yok; push'ta da aynı metin kullanılır).
         var tr = CultureInfo.GetCultureInfo("tr-TR");
-        var body = $"{item.Name} fiyatı {c.ValidFrom.ToString("d MMMM yyyy", tr)} tarihinden itibaren {c.Price.ToString("N2", tr)} TL/{PriceMapping.UnitLabel(item.Unit)}.";
+        var body = $"{item.Name} fiyatı {c.ValidFrom.ToString("d MMMM yyyy", tr)} tarihinden itibaren {c.Price.ToString("#,##0.00##", tr)} TL/{PriceMapping.UnitLabel(item.Unit)}.";
         var recipients = await db.Users.AsNoTracking().Where(u => u.Status == UserStatus.Active).Select(u => u.Id).ToListAsync(ct);
         foreach (var userId in recipients)
             db.Notifications.Add(new Notification { Id = Guid.CreateVersion7(), UserId = userId, Type = NotificationTypes.PriceChanged, Title = "Fiyat güncellendi", Body = body, CreatedAt = now });

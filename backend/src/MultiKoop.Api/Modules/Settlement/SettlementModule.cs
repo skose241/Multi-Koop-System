@@ -18,8 +18,8 @@ public static class SettlementModule
             .WithName("ListPeriods").WithSummary("Hakediş dönemleri (yeniden eskiye) ve hakediş durumları.")
             .Produces<IReadOnlyList<PeriodListItemDto>>();
 
-        g.MapGet("settings", (IDispatcher d, CancellationToken ct) => d.Query(new GetPeriodSettingsQuery(), ct))
-            .WithName("GetPeriodSettings").WithSummary("Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi.").Produces<PeriodSettingsDto>();
+        g.MapGet("settings", (IDispatcher d, int? previewStartDay, CancellationToken ct) => d.Query(new GetPeriodSettingsQuery(previewStartDay), ct))
+            .WithName("GetPeriodSettings").WithSummary("Dönem başlangıç günü ayarı ve sonraki dönemin önizlemesi; previewStartDay (1-28) verilirse sonraki dönem o günle, kaydedilmeden hesaplanır.").Produces<PeriodSettingsDto>();
 
         g.MapPut("settings", (IDispatcher d, SetPeriodStartDayRequest r, CancellationToken ct) => d.Send(new SetPeriodStartDayCommand(r.StartDay), ct))
             .WithName("SetPeriodStartDay").WithSummary("Dönem başlangıç gününü (1-28) belirler; yalnızca gelecekte oluşacak dönemleri etkiler (yönetim kurulu).")

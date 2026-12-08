@@ -77,7 +77,10 @@ export const GetPriceHistoryResponse = zod.object({
   "validFrom": zod.iso.datetime({"offset":true}),
   "price": zod.union([zod.number(),zod.stringFormat('double', getPriceHistoryResponseVersionsItemPriceRegExpTwo)]),
   "note": zod.string().nullable(),
-  "createdByName": zod.string().nullable()
+  "createdByName": zod.string().nullable(),
+  "voidedAt": zod.iso.datetime({"offset":true}).nullish(),
+  "voidReason": zod.string().nullish(),
+  "voidedByName": zod.string().nullish()
 }))
 })
 

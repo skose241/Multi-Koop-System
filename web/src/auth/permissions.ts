@@ -15,9 +15,22 @@ export const P = {
   RolesFinancialPermissionsManage: 'Roles.FinancialPermissions.Manage',
   AuditView: 'Audit.View',
   AuditViewTechnical: 'Audit.View.Technical',
+  LedgerView: 'Ledger.View',
+  LedgerViewOwn: 'Ledger.View.Own',
+  LedgerOpeningBalanceImport: 'Ledger.OpeningBalance.Import',
+  LedgerEntryReverse: 'Ledger.Entry.Reverse',
+  PricesManage: 'Prices.Manage',
+  SettlementPrepare: 'Settlement.Prepare',
+  SettlementApprove: 'Settlement.Approve',
+  SettlementPayoutRecord: 'Settlement.Payout.Record',
+  SettlementPeriodSettingsManage: 'Settlement.PeriodSettings.Manage',
 } as const;
 
 export const HOUSEHOLD_VIEW_ANY = [P.HouseholdsView, P.HouseholdsViewBasic, P.HouseholdsViewOwn];
 export const USERS_ANY = [P.UsersManage, P.UsersFinancialRolesManage];
 export const ROLES_ANY = [P.RolesManage, P.RolesFinancialPermissionsManage];
 export const AUDIT_ANY = [P.AuditView, P.AuditViewTechnical];
+
+export const LEDGER_VIEW_ANY = [P.LedgerView, P.LedgerViewOwn];
+/** Dönem listesi ve hakediş görünümü (sunucudaki izin kümesiyle aynı). */
+export const SETTLEMENT_VIEW_ANY = [P.LedgerView, P.SettlementPrepare, P.SettlementApprove];

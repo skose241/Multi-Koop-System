@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useListMyNotifications } from '../../api/generated/endpoints/bildirimler/bildirimler';
 import { formatDateTime, toNumber } from '../../lib/format';
+import { NotificationLink, NotificationTypeTag } from './notificationTypes';
 import { useMarkNotificationReadAction } from './useNotificationActions';
 
 const POLL_MS = 60_000;
@@ -33,13 +34,19 @@ export function NotificationBell() {
               onClick={() => !n.isRead && markRead.mutate({ id: n.id })}
             >
               <List.Item.Meta
-                title={<Typography.Text strong={!n.isRead}>{n.title}</Typography.Text>}
+                title={
+                  <>
+                    <NotificationTypeTag type={n.type} />
+                    <Typography.Text strong={!n.isRead}>{n.title}</Typography.Text>
+                  </>
+                }
                 description={
                   <>
                     <div>{n.body}</div>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {formatDateTime(n.createdAt)}
-                    </Typography.Text>
+                    </Typography.Text>{' '}
+                    <NotificationLink type={n.type} onClick={() => setOpen(false)} />
                   </>
                 }
               />

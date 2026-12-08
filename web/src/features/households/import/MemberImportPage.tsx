@@ -132,7 +132,7 @@ export default function MemberImportPage() {
           </p>
           <p>Excel dosyasını buraya sürükleyin veya seçmek için tıklayın</p>
         </Upload.Dragger>
-        {error && <Alert type="error" showIcon message={error} style={{ marginTop: 16 }} />}
+        {error && <Alert type="error" showIcon title={error} style={{ marginTop: 16 }} />}
       </Card>
 
       {preview.isPending && <Card loading />}
@@ -168,7 +168,7 @@ export default function MemberImportPage() {
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
-              message="Hatalı satırlar var; aktarım yapılamaz. Dosyayı düzeltip yeniden yükleyin."
+              title="Hatalı satırlar var; aktarım yapılamaz. Dosyayı düzeltip yeniden yükleyin."
             />
           )}
           <Table<ImportRowPreviewDto>

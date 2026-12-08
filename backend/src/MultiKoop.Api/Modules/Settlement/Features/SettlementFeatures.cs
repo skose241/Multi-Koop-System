@@ -19,7 +19,9 @@ public sealed record PeriodListItemDto(PeriodDto Period, bool HasEnded, bool IsC
 
 /// <param name="IsDefault">Kooperatif henüz ayar girmedi; yapılandırmadaki varsayılan kullanılıyor.</param>
 /// <param name="NextPeriodStart">Henüz oluşmamış bir sonraki dönemin (bugünkü ayara göre) başlangıcı: ayar değişikliği bunu etkiler, mevcut dönemleri etkilemez.</param>
-public sealed record PeriodSettingsDto(int StartDay, bool IsDefault, DateTimeOffset? UpdatedAt, PeriodDto? CurrentPeriod, DateOnly NextPeriodStart, DateOnly NextPeriodEnd);
+/// <param name="NextPeriodStart">Sonraki (henüz oluşmamış) dönemin başı; <c>previewStartDay</c> verilmişse o gün için hesaplanır (kaydedilmez).</param>
+/// <param name="PreviewStartDay">Önizleme için istenen başlangıç günü; verilmediyse null (diğer alanlar kayıtlı ayara göredir).</param>
+public sealed record PeriodSettingsDto(int StartDay, bool IsDefault, DateTimeOffset? UpdatedAt, PeriodDto? CurrentPeriod, DateOnly NextPeriodStart, DateOnly NextPeriodEnd, int? PreviewStartDay = null);
 
 public sealed record SettlementTotalsDto(
     int HouseholdCount, decimal CarryIn, decimal MilkEarnings, decimal Deductions, decimal Payouts, decimal ClosingBalance,
@@ -87,24 +89,32 @@ internal sealed class ListPeriodsHandler(AppDbContext db, TimeProvider time) : I
 
 internal static class PeriodSettingsMapping
 {
-    public static async Task<PeriodSettingsDto> Build(AppDbContext db, IPeriodService periods, TimeProvider time, CancellationToken ct)
+    public static async Task<PeriodSettingsDto> Build(AppDbContext db, IPeriodService periods, TimeProvider time, CancellationToken ct, int? previewStartDay = null)
     {
         var stored = await db.PeriodSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var startDay = await periods.GetStartDay(ct);
         var today = TurkeyTime.ToLocalDate(time.GetUtcNow());
         var current = await periods.FindForDate(today, ct);
         var last = await db.SettlementPeriods.AsNoTracking().OrderByDescending(p => p.EndDate).FirstOrDefaultAsync(ct);
-        var (start, end) = last is null ? PeriodCalendar.Containing(today, startDay) : PeriodCalendar.After(last.EndDate, startDay);
-        return new PeriodSettingsDto(startDay, stored is null, stored?.UpdatedAt, current is null ? null : LedgerAccess.ToDto(current), start, end);
+        var calcDay = previewStartDay ?? startDay; // önizleme: kaydetmeden yalnızca sonraki dönem hesabı
+        var (start, end) = last is null ? PeriodCalendar.Containing(today, calcDay) : PeriodCalendar.After(last.EndDate, calcDay);
+        return new PeriodSettingsDto(startDay, stored is null, stored?.UpdatedAt, current is null ? null : LedgerAccess.ToDto(current), start, end, previewStartDay);
     }
 }
 
 [RequirePermission(Perm.Ledger.View, Perm.Settlement.Prepare, Perm.Settlement.Approve, Perm.Settlement.PeriodSettingsManage)]
-public sealed record GetPeriodSettingsQuery : IQuery<PeriodSettingsDto>;
+public sealed record GetPeriodSettingsQuery(int? PreviewStartDay = null) : IQuery<PeriodSettingsDto>;
+
+internal sealed class GetPeriodSettingsValidator : AbstractValidator<GetPeriodSettingsQuery>
+{
+    public GetPeriodSettingsValidator() =>
+        RuleFor(x => x.PreviewStartDay).InclusiveBetween(PeriodCalendar.MinStartDay, PeriodCalendar.MaxStartDay)
+            .When(x => x.PreviewStartDay is not null).WithMessage("Başlangıç günü 1 ile 28 arasında olmalı.");
+}
 
 internal sealed class GetPeriodSettingsHandler(AppDbContext db, IPeriodService periods, TimeProvider time) : IQueryHandler<GetPeriodSettingsQuery, PeriodSettingsDto>
 {
-    public Task<PeriodSettingsDto> Handle(GetPeriodSettingsQuery q, CancellationToken ct) => PeriodSettingsMapping.Build(db, periods, time, ct);
+    public Task<PeriodSettingsDto> Handle(GetPeriodSettingsQuery q, CancellationToken ct) => PeriodSettingsMapping.Build(db, periods, time, ct, q.PreviewStartDay);
 }
 
 /// <summary>
