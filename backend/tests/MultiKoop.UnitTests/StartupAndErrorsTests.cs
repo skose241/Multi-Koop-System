@@ -41,6 +41,25 @@ public class StartupAndErrorsTests
     public void Connection_string_guard_passes_when_allowed(string env, string? conn) =>
         StartupGuards.EnsureConnectionString(Config(conn), new Env(env));
 
+    private static IConfiguration Origins(params string[] origins) => new ConfigurationBuilder()
+        .AddInMemoryCollection(origins.Select((o, i) => new KeyValuePair<string, string?>($"Auth:AllowedOrigins:{i}", o))).Build();
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void Production_requires_allowed_origins_for_cookie_mode(string env)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => StartupGuards.EnsureAuthOrigins(Origins(), new Env(env)));
+        Assert.Contains("Auth__AllowedOrigins__0", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => StartupGuards.EnsureAuthOrigins(Origins("geçersiz"), new Env(env)));
+        StartupGuards.EnsureAuthOrigins(Origins("https://koop.example.com"), new Env(env));
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    public void Dev_and_testing_do_not_require_allowed_origins(string env) => StartupGuards.EnsureAuthOrigins(Origins(), new Env(env));
+
     private sealed class ThrowingProblemService : IProblemDetailsService
     {
         public ValueTask WriteAsync(ProblemDetailsContext context) => throw new InvalidOperationException("yazılmamalı");

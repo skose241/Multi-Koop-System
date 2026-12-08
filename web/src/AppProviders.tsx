@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import 'dayjs/locale/tr';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { AuthProvider } from './auth/AuthContext';
 
 dayjs.locale('tr');
 
@@ -11,7 +12,9 @@ export function AppProviders({ client, children }: { client: QueryClient; childr
   return (
     <ConfigProvider locale={trTR}>
       <AntApp>
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        <QueryClientProvider client={client}>
+          <AuthProvider>{children}</AuthProvider>
+        </QueryClientProvider>
       </AntApp>
     </ConfigProvider>
   );

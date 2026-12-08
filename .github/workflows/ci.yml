@@ -83,4 +83,4 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_API_BASE_URL: https://api.example.invalid
+          VITE_API_BASE_URL: ''

@@ -45,7 +45,18 @@ src/MultiKoop.Api/
   Modules/<Modül>/      <Modül>Module.cs + Features/<İşlem>/ (komut/sorgu, handler, validator, endpoint)
 ```
 
-Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yalnızca komut) -> Handler. Yetki ve Audit şimdilik geçişlidir (Faz 1'de doldurulacak). Ayrıntı `CqrsServiceCollectionExtensions` içindeki yorumdadır. Loglar istek değerlerini içermez (KVKK).
+Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yalnızca komut) -> Handler. Ayrıntı `CqrsServiceCollectionExtensions` içindeki yorumdadır. Loglar istek değerlerini içermez (KVKK).
+
+## Yetki ve audit (Faz 1A)
+
+* Her komut/sorgu tipi erişimini bildirmek zorundadır: `[RequirePermission(a, b)]` (listedekilerden biri yeter), `[AuthenticatedOnly]` veya `[AnonymousAccess]`. **Bildirimi olmayan istek 403 ile reddedilir**; tüm istek tiplerini tarayan birim test bunu korur. Kimlik yoksa 401 (`unauthorized`), izin yoksa 403 (`forbidden`). Rol adıyla kontrol yapılmaz.
+* İzin kataloğu: `Modules/Access/Permissions/PermissionCatalog.cs` (`docs/roller-ve-izinler.md` ile birebir; birim test belgeyi okuyup karşılaştırır). Kapsam: `X` = tüm haneler (✅), `X.Own` = yalnızca kendi hanesi (👤; aktif hane sorumlusuna rolsüz verilir), `X.Basic`/`X.Technical` = dipnotlu sınırlı görünüm. Handler'lar `ICurrentUser.ScopeFor(allKod, ownKod)` ile kapsamı uygular.
+* İzinler `IPermissionCache` (IMemoryCache) üzerinden okunur; rol izni / kullanıcı rolü / durum / sorumluluk değişince etkilenen kullanıcılar **commit sonrası** temizlenir (`IPostCommitActions`).
+* JWT doğrulaması: `Jwt` yapılandırması; belirteç yalnızca `sub` taşır, kullanıcı etkin değilse istek 401. Belirteç üretimi `IJwtTokenService` (Faz 1B giriş akışı kullanacak; testler de bunu kullanır).
+* Audit: komutlar `AuditRecorder` ile tek transaction'da çalışır; `audit_logs` tablosu PostgreSQL trigger'ıyla değiştirilemez/silinemez. `[PersonalData]` alanlar için yalnızca "değişti", `[AuditIgnore]` alanlar (TC, özet) hiç yazılmaz. Başarısız komut geri alınır, başarısızlık ayrı kayıtla (`success=false`) yazılır.
+* Açılış (`StartupInitializer`): (Development) migration -> eksik rolleri seed (var olan rol ezilmez) -> sistem sahibi mali izin kontrolü (ihlalde açılış durur) -> `Bootstrap:SystemOwner` ile ilk sistem sahibi -> (yalnızca Development, `Seed:Demo:Enabled`) demo veri. Testing ortamında yalnızca `Initialization:RunInTesting=true` ise çalışır.
+* Gizli yapılandırma: `NationalId:EncryptionKey`, `NationalId:HashKey`, `Jwt:SigningKey` (base64, 32 bayt). Development değerleri `appsettings.Development.json` içindedir; Production'da yoksa açılış durur. Telefonlar E.164 (`+905XXXXXXXXX`) saklanır (`PhoneNumber` yardımcısı).
+* Excel içe aktarma sınırları `Import` bölümünden (`MaxFileBytes`, `MaxUncompressedBytes`, `MaxRows`, `EnforceNationalIdChecksum`).
 
 ## Yeni feature ekleme
 
@@ -56,3 +67,94 @@ Decorator sırası (dıştan içe): Loglama -> Yetki -> Doğrulama -> Audit (yal
 1. `Modules/<Modül>/<Modül>Module.cs`: `Add<Modül>Module(IServiceCollection)` ve `Map<Modül>Endpoints(IEndpointRouteBuilder)`.
 2. `Program.cs`'e iki satır: `builder.Services.Add<Modül>Module();` ve `app.Map<Modül>Endpoints();`.
 3. Varlık yapılandırmaları (`IEntityTypeConfiguration<>`) assembly'den otomatik yüklenir; sonra migration ekleyin.
+
+## Production veritabanı rolleri ve audit koruması
+
+`audit_logs` tablosu PostgreSQL trigger'ıyla değiştirilemez; ancak tablo sahibi trigger'ı kaldırabilir. Bu yüzden Production'da yetkiler ayrılır:
+
+* **Uygulama rolü** (`ConnectionStrings__Default`): yalnızca DML (`SELECT/INSERT/UPDATE/DELETE`) yetkili; tablo sahibi DEĞİL, şema/DDL yetkisi yok. `audit_logs` üzerinde ayrıca:
+  ```sql
+  REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM multikoop_app;  -- yalnızca SELECT, INSERT kalır
+  ```
+* **Migration (sahip) rolü**: ayrı bir rol/bağlantı (tablo sahibi); yalnızca dağıtım adımında kullanılır (`dotnet ef migrations script --idempotent` çıktısı ya da `dotnet ef database update`). Uygulama çalışırken bu role bağlanılmaz.
+* **Production'da migration `Down` çalıştırılmaz.** Geri dönüş gerekirse düzeltici (ileri yönlü) migration yazılır; `Down` yalnızca geliştirmede kullanılır.
+* Audit'i atlayan veri değiştirme (`ExecuteUpdate`/`ExecuteDelete`/ham SQL) yasaktır; `AuditBypassArchitectureTests` kaynağı tarar (tek istisna `AdvisoryLocks.cs`: `pg_advisory_xact_lock`). `ConnectionStrings__Default` içine `Include Error Detail` EKLENMEZ (kısıt hatası ayrıntısı kişisel veri taşıyabilir).
+
+## Rol, mali rol ve sistem sahibi kuralları (Faz 1A düzeltmeleri)
+
+Belge: `docs/roller-ve-izinler.md` (Alınan Kararlar 5-8). Sunucuda zorlanır, testle korunur:
+
+* **Mali rol** = en az bir mali (`IsFinancial`) izin içeren rol; ad değil içerik belirler, çalışma zamanında hesaplanır (`RoleDto.isFinancial`). Mali rolü yalnızca `Users.FinancialRoles.Manage` (yönetim kurulu) atar/kaldırır; mali olmayan rolü `Users.Manage` (sistem sahibi). Rol paketinde mali izin ekleme/çıkarma `Roles.FinancialPermissions.Manage` (YK), mali olmayan izinler `Roles.Manage` (SS) gerektirir.
+* **Sistem sahibi rolüne sahip kullanıcıya mali rol atanamaz, mali rolü olan kullanıcıya sistem sahibi rolü verilemez** (kim yaparsa yapsın; atamada ve rol paketi düzenlemede 409). Sistem sahibi rolüne yalnızca belgedeki SS sütunu izinleri eklenebilir (beyaz liste); `Users.Manage` ve `Roles.Manage` çıkarılamaz.
+* Son **aktif** sistem sahibinin rolü kaldırılamaz / hesabı pasifleştirilemez (PostgreSQL advisory kilidiyle serileştirilir).
+* Yönetim kurulu, mali rol atamak için kullanıcıları (ad, maskeli TC, roller; **telefon yok**), rolleri ve izin kataloğunu görebilir.
+* Pasif kullanıcı yalnızca `ReactivateUser` ile açılır; hane sorumlusu yapma, personel açma ve Excel aktarımı pasif hesapta 409 verir.
+* Eşzamanlı isteklerde tekillik ihlali (PostgreSQL `23505`) 500 değil 409 `conflict` olur (genel Türkçe mesaj; kişisel veri yok).
+* Audit kayıtlarında rol işlemlerinin ayrıntısı (`details`: rol adı/anahtarı, mali rol işareti, hedef kullanıcı kimliği, eklenen/çıkarılan izin kodları) bulunur. Kişi adı kayda YAZILMAZ (değişmez kayıt düzeltilemez/silinemez; KVKK); `actorName`/`targetUserName` okunurken güncel kişi kaydından çözülür.
+* Anahtarlar: şifreleme ve HMAC anahtarı farklı olmalı; `KeyVersion` > 1 ise önceki tüm sürümler `RetiredKeys`'te olmalı; Production'da `appsettings.Development.json` anahtarları kullanılırsa açılış durur.
+
+**Bilinen davranış (bu fazda değişmedi):** Pasif bir hanenin aktif sorumlusu, hane pasif olsa da "kendi hanesi" (👤) izinlerini korur; hane durumu izin hesabına katılmaz.
+
+### Sistem sahibi rol birleşimi (Karar 9), mali personel (Karar 10) ve açılış kurtarma
+
+* SS rolüne sahip bir kullanıcının **tüm rollerinin izin birleşimi** SS beyaz listesinin (belgedeki SS sütunu) içinde kalmalıdır. Atamada (`AssignRole`, `CreateStaffUser`) aşan rol 409 ile reddedilir; SS'li bir kullanıcının taşıdığı role beyaz liste dışı izin eklenmesi de 409'dur (mesaj hangi izinlerin dışarıda olduğunu ve çözüm yolunu söyler). SS'li kullanıcısı olmayan bir rolün paketi serbestçe düzenlenir. `Faz1A_SsBeyazListe` migration'ı mevcut veritabanlarında SS rolünü beyaz listeye göre budar (liste `RoleSeed.SystemOwnerAllowedPermissions` sabitinden üretilir).
+* **Mali rolü olan personel iki adımda açılır:** sistem sahibi personeli rolsüz (ya da mali olmayan rollerle) açar, yönetim kurulu mali rolü atar. `CreateStaffUser` mali rol içeren istekte bu yönde 403 mesajı verir. Veteriner mali rol olarak kalır.
+* **Açılış durursa (`VerifyInvariants`)**: "hem sistem sahibi hem mali rol" ya da "SS'li kullanıcının rol birleşimi beyaz liste dışı" ise uygulama hata mesajıyla açılmaz (kişisel veri yazmaz, yalnızca sayı). Kurtarma (sahip rolüyle, DB üzerinde):
+  1. Hangi kullanıcıların ihlal ettiğini bulun (`user_roles` ile SS rolü ve mali/aşan rol kesişimi).
+  2. O kullanıcılardan ihlale yol açan rolü kaldırın: `DELETE FROM user_roles WHERE user_id = '<id>' AND role_id = '<aşan rol id>';` (ya da SS rolünü kaldırın; en az bir aktif SS kalmalı).
+  3. Gerekirse rolün fazla izinlerini silin: `DELETE FROM role_permissions WHERE role_id = '<rol id>' AND permission_code IN (...);`
+  4. Uygulamayı yeniden başlatın. Bu elle düzeltmeler audit'e yazılmaz; yapan kişi ve gerekçe ayrıca kayıt altına alınmalıdır.
+
+## Giriş akışları (Faz 1B)
+
+Uçlar (`/api/auth/...`, hepsi `[AnonymousAccess]` komutlarıdır; yalnızca `change-pin` oturum ister): `otp/request`, `otp/verify`, `login`, `refresh`, `logout`, `change-pin`. Bildirimler: `GET /api/notifications`, `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all`. Anonim uçlara IP başına dakikalık hız sınırı (`Auth:RateLimit:PerMinute`, IPv6 /64'e göre) ve **eşzamanlılık sınırı** uygulanır (aşağıda); ikisi de 429 `too_many_requests`. Personel için: `POST /api/households/{id}/otp-quota/reset` (izin `Households.OtpQuota.Reset`, yalnızca muhasebe).
+
+* **PIN:** 6 hane rakam. Reddedilenler: tüm haneler aynı; ardışık artan/azalan (döngüsel dahil: 890123, 321098); tekrarlı desen (121212, 123123, 112233); 19xx/20xx ile başlayan; TC'nin ya da telefonun (5XXXXXXXXX, 05XXXXXXXXX, 905XXXXXXXXX) herhangi 6 haneli parçası (`PinPolicy`). PIN, sunucu HMAC anahtarıyla mühürlenip Identity `PasswordHasher` ile saklanır.
+* **OTP:** 6 hane, hash'li, 5 dk, tek kullanımlık, yeni kod eskisini iptal eder. **Yanlış kod sayacı TC+IP başınadır** (varsayılan 15 dk'da 5 yanlış -> o TC için o IP'den OTP doğrulama 15 dk kilitlenir; kayıtlı/kayıtsız TC için aynı 429 yanıtı). Başka bir IP'den gelen yanlış denemeler kurbanın geçerli kodunu YAKMAZ; kodun kendi sayacı yalnızca dağıtık kaba kuvvete karşı geniş üst sınırdır (`Auth:Otp:MaxWrongAttemptsPerCode`, varsayılan 50 = %0,005 tahmin olasılığı). İstek yanıtı her durumda aynıdır; istek yolunda yalnızca `otp_request_jobs` satırı eklenir, eşleştirme/kota/SMS arka plan çalışanındadır (`AuthBackgroundWorker`, veritabanı kuyruğu; Hangfire bu faz için kurulmadı: kuyruk istekle aynı transaction'da yazılır, yeniden başlatmada kaybolmaz, ek şema/bağımlılık gerekmez; Hangfire import/rapor fazlarında gelir). Kota yalnızca `sms_log`a yazılan (gerçekten gönderilen) SMS'leri sayar. **İstek sınırları:** IP başına saatte 200 (`Auth:Otp:MaxQueuedPerIpPerHour`; ofis/CGNAT ortak IP'si köylüleri engellemesin) ve asıl sınır TC+telefon çifti başına saatte 10 (`MaxQueuedPerPersonPerHour`); sınır aşılsa da yanıt ve yapılan iş aynıdır. **Kota sıfırlama:** muhasebe hanenin sorumlusunun günlük OTP kotasını sıfırlayabilir (`otp_quota_resets`; `sms_log` silinmez, kota yalnızca sıfırlamadan sonrasını sayar; takılı OTP doğrulama kilidi de kalkar; audit: `ResetOtpQuotaCommand`, kim/hangi hane).
+* **Arka plan işleri:** OTP/uyarı SMS kuyruğu `FOR UPDATE SKIP LOCKED` ile alınır (`QueueClaims`; birden çok API örneği aynı işi iki kez almaz), her iş kendi DI kapsamında/transaction'ında işlenir. Hata: iş geri alınır, `attempts` artar, `next_attempt_at` ile bekletilir; `Auth:Worker:MaxAttempts` (5) dolunca `failed_at` işaretlenir ve kuyruk onu bir daha almaz (zehirli iş kuyruğu kilitlemez). Uyarı SMS'i gönderim hatasında bu şekilde yeniden denenir (OTP SMS'i denenmez: kullanıcı yeni kod ister). Periyodik temizlik (saatte bir, `audit_logs`a dokunmaz): işlenmiş/başarısız kuyruk satırları, eski deneme/kilit kayıtları, iptal edilmiş ya da tanıma süresini aşmış cihazlar (`Auth:Retention:TrustedDeviceDays`), okunmuş bildirimler 90 gün / tümü 180 gün.
+* **SMS:** `ISmsSender`; yalnızca sahte `ConsoleSmsSender` var. Metin (OTP) yalnızca Development'ta loga yazılır. Development/Testing dışında `Sms:Provider` gerçek sağlayıcı değilse açılış durur (Faz 9'a kadar Production açılmaz).
+* **Cihaz tanıma:** başarılı girişte `deviceToken` (rastgele, yalnızca SHA-256 özeti `trusted_devices`'ta) verilir; giriş isteğinde gönderilir (çerez modunda `mk_device`). **Tanınan cihaz tanımı (CLAUDE.md'deki "geçerli refresh token'ı olan cihaz"ın uygulaması):** aynı kullanıcıya bağlı, **iptal edilmemiş** ve **son 90 günde (`Auth:Refresh:DeviceRecognitionDays`) başarılı giriş ya da refresh görmüş** cihaz (`trusted_devices.last_seen_at` her başarılı girişte ve her refresh'te yenilenir; refresh zincirinin mutlak ömrü de 90 gündür, yani sıradan kullanımda ikisi aynıdır). Kilitler yalnızca tanınmayan cihazlara uygulanır. Güvenlik ağı: tanınan cihazdan art arda 10 yanlış PIN'de cihaz iptal olur (tanınmayana düşer). Çıkış, PIN değişimi/sıfırlama, çalınma tespiti, sorumlu değişimi, pasifleştirme cihazı iptal eder.
+* **Kilitler:** TC+IP 5 yanlış/15 dk -> o IP 15 dk; TC başına 30 yanlış/60 dk -> TC 60 dk; **son 24 saatte (`Lock:WideLockCountWindowHours`) 3 geniş kilit -> PIN geçersiz (yalnızca OTP), ANCAK hesap sahibi son 30 günde (`Lock:OwnerActiveDays`) tanınan cihazından başarılı giriş/refresh yaptıysa PIN geçersizleşmez** (TC kilidi yine uygulanır; tanınan cihaz zaten kilitten muaftır). IPv6 adresleri /64 önekine indirgenir. **Atomiklik:** önce TC advisory kilidi altında kilit/sınır kontrolü + "bekleyen" deneme satırı eklenir (yer ayırma), sonra PIN doğrulanır; başarıda satır silinir, başarısızlıkta onaylanır ve kilit/uyarı kararları verilir; böylece eşzamanlı isteklerin en çok sınır kadarı doğrulamaya ulaşır. Sayaçlar `login_failures`/`login_locks` olay satırlarıdır, TC başına advisory kilit altında ayrı transaction'da yazılır (eşzamanlı denemede kayıp yok). Kilit ve ret yanıtları kayıtlı/kayıtsız TC için aynıdır. Tanınmayan cihaz hatalarında hesap sahibine saatte en fazla bir uyarı (hane SMS tercihliyse SMS, değilse uygulama içi bildirim).
+* **Refresh:** rotasyon; kullanılmış token tekrar gelirse zincir + cihaz iptal, erişim belirteçleri `TokenVersion` ile hemen geçersiz (`TokenTheftDetected` audit). Kayan ömür 30 gün, mutlak 90 gün (`Auth:Refresh`). **Tolerans:** rotasyonla kullanılmış belirteç `Auth:Refresh:ReuseToleranceSeconds` (30 sn) içinde yeniden gelirse (eşzamanlı yenileme, zayıf ağda yeniden deneme, çift sekme) çalınma sayılmaz; aynı zincirde eşdeğer geçerli yeni belirteç verilir (en çok `MaxReplaysInTolerance`=3 kardeş; ilk yanıtın belirteci yalnızca özetle saklandığından aynısı verilemez). Tolerans dışı yeniden kullanım çalınmadır. Çalınma bildirimi kullanıcı başına saatte en fazla bir. Çıkış sonrası erişim belirteci doğal süresi (15 dk) dolana kadar geçerlidir (PIN değişimi/sıfırlama/pasifleştirme/sorumlu değişimi/çalınma ise `TokenVersion` ile hemen keser).
+* **Web (çerez modu):** istek `X-Auth-Mode: cookie` başlığı taşırsa refresh/cihaz belirteçleri gövdede dönmez; `HttpOnly; Secure; SameSite=Strict; Path=/api/auth` çerezleriyle taşınır. CSRF: SameSite=Strict + özel başlık zorunluluğu (çapraz kaynaktan ancak CORS ön-uçuşuyla gönderilebilir; Production'da CORS kapalı) + Origin eşleşmesi + `Sec-Fetch-Site: cross-site` reddi. Development'ta Vite (5173) için `Auth:AllowedOrigins`'e kaynak eklenir ya da Vite proxy kullanılır.
+* **Gerçek IP:** `Proxy:KnownProxies` / `Proxy:KnownNetworks` (CIDR) ile yapılandırılan güvenilir vekillerden `X-Forwarded-For` kabul edilir (Docker/Caddy: örn. `Proxy__KnownNetworks__0=172.16.0.0/12`). Yapılandırma yoksa başlıklar tamamen yok sayılır. **Production'da bu ayar ZORUNLUDUR:** yoksa tüm istemciler Caddy'nin tek IP'si görünür (TC+IP kilidi ve hız sınırı herkesi birlikte etkiler); açılışta Warning düzeyinde açık uyarı loglanır. IP `IClientIp` ile tek yerde okunur ve HMAC özeti saklanır.
+* **Audit:** `LoginCommand`, `RequestOtpCommand`, `SetPinWithOtpCommand`, `RefreshTokenCommand`, `LogoutCommand`, `ChangePinCommand`, `LoginLockApplied`, `PinInvalidated`, `TokenTheftDetected`, `DeviceDemoted` (hepsi `TechnicalOperations`). Kilit yanıtları audit'e yazılmaz (şişme). TC/OTP/PIN/belirteç hiçbir yere yazılmaz.
+
+### Eşzamanlılık sınırı ve bağlantı havuzu
+
+Her giriş isteği audit transaction'ı için bir, kilit/sayaç yazımı için kısa süreli ikinci bir bağlantı tutar (en çok 2). `/api/auth/*` için küresel `ConcurrencyLimiter`: `Auth:RateLimit:MaxConcurrent` (varsayılan **32**) eşzamanlı istek, `QueueLimit` (varsayılan 100) bekleyen; fazlası 429 `too_many_requests`. **MaxConcurrent, Npgsql havuz boyutunun (varsayılan `Maximum Pool Size=100`) yarısından az olmalıdır;** havuzu küçültürseniz bunu da düşürün. Kilit yazımları ayrı kapsamda kalır (audit transaction'ı geri alınsa da sayaç kalmalı).
+
+### Production dağıtım ön koşulları ve yayın öncesi duman testi
+
+İki ayar **zorunludur** (Caddy arkasında):
+
+* `Proxy__KnownNetworks__0=<Caddy ağı CIDR>` (örn. `172.16.0.0/12`): gerçek istemci IP'si ve istek şeması (https) için. Eksikse açılışta Warning loglanır (IP kilitleri herkesi birlikte etkiler).
+* `Auth__AllowedOrigins__0=https://<alan-adı>`: web çerez modu Origin doğrulaması için (Caddy arkasında şema `http` göründüğünde tarayıcının `https` Origin'i aksi hâlde reddedilir). **Eksikse Production/Staging açılışı hata vererek durur.**
+
+Yayın öncesi duman testi: (1) açılış logunda proxy uyarısı yok; (2) panelden `otp/request` -> `otp/verify` ve `login` (çerez modu) 200 döner, `mk_refresh` çerezi `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`; (3) `refresh` ve `logout` gövdesiz çalışır; (4) yanlış PIN ile 5 deneme sonrası 429 ve loglarda/`login_locks`te gerçek (proxy'nin değil) istemci IP'sinin ayrı hash'i; (5) başka bir kaynaktan (`Origin: https://baska.example`) çerez modu POST'u 403 alır; (6) `GET /api/audit-logs` yalnızca yetkili kullanıcıda 200.
+
+### Bilinen kalan riskler (kabul edildi)
+
+* Muhasebenin OTP kota sıfırlaması, TC+telefon başına saatlik 10 istek sınırını (`otp_request_jobs`) sıfırlamaz: TC+telefonu bilen biri mağdurun OTP isteklerini bir saat düşürebilir.
+* Dağıtık OTP yakma: kodun toplam yanlış deneme üst sınırı 50'dir; çok sayıda IP'si olan saldırgan (≥10 IP) bir kodu yakabilir (maliyeti yüksek; yeni kod istenir).
+* Eşzamanlılık sınırlayıcı tek bölümlüdür (`/api/auth/*` hepsi aynı havuzu paylaşır): yoğun bir saldırı meşru girişleri de 429'a düşürebilir.
+* Rol seed'i/migration ile eklenen izin (`Households.OtpQuota.Reset`) veritabanına yazılır, ancak izin önbelleği bellekte tutulduğundan migration sonrası **uygulamanın yeniden başlatılması gerekir**.
+* Uyarı SMS'i: günde 1 sınırı yalnızca "tanınmayan cihaz" uyarısı içindir; kritik uyarılar (PIN geçersiz, oturum çalınma şüphesi) bu kotadan muaftır (çalınma saatte 1 ile seyreltilir).
+
+### Yeni yapılandırma anahtarları (Faz 1B reviewer düzeltmeleri)
+
+`Auth:RateLimit:MaxConcurrent`=32, `QueueLimit`=100 · `Auth:Lock:WideLockCountWindowHours`=24, `OwnerActiveDays`=30, `OtpIpMaxFailures`=5, `OtpIpWindowMinutes`=15, `OtpIpLockMinutes`=15 · `Auth:Otp:MaxWrongAttemptsPerCode`=50 (eski `MaxWrongAttempts` kalktı), `MaxQueuedPerIpPerHour`=200, `MaxQueuedPerPersonPerHour`=10, `MaxAlertSmsPerPersonPerDay`=1 (SMS tercihli kişiye günde en çok 1 uyarı SMS'i; fazlası uygulama içi bildirim) · `Auth:Refresh:ReuseToleranceSeconds`=30, `MaxReplaysInTolerance`=3 · `Auth:Worker:MaxAttempts`=5, `RetryBackoffSeconds`=30 · `Auth:Retention:TrustedDeviceDays`=30, `LockDays`=7, `ReadNotificationDays`=90, `AnyNotificationDays`=180.
+
+### Geliştirmede demo sistem sahibiyle giriş
+
+`appsettings.Development.json` `Bootstrap:SystemOwner` TC `10000000146`, telefon `5550000000` ile ilk sistem sahibini açar (PIN yoktur; repoda PIN bulunmaz).
+
+```bash
+dotnet run --project src/MultiKoop.Api --launch-profile http
+curl -X POST http://localhost:5080/api/auth/otp/request -H "Content-Type: application/json" \
+  -d '{"nationalId":"10000000146","phone":"5550000000"}'
+# ~1 sn içinde API konsolunda: "SAHTE SMS [Otp] -> +90555***00: Multi-Koop doğrulama kodunuz: 123456 ..."
+curl -X POST http://localhost:5080/api/auth/otp/verify -H "Content-Type: application/json" \
+  -d '{"nationalId":"10000000146","code":"<konsoldaki kod>","newPin":"<kendi belirlediğiniz kolay olmayan 6 haneli PIN>"}'
+# yanıttaki accessToken ile: Authorization: Bearer <accessToken>; sonraki girişler /api/auth/login (nationalId + pin + deviceToken)
+```

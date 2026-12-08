@@ -3,12 +3,21 @@ using MultiKoop.Api.Common;
 using MultiKoop.Api.Common.Cqrs;
 using MultiKoop.Api.Common.Errors;
 using MultiKoop.Api.Common.Persistence;
+using MultiKoop.Api.Common.Security;
+using MultiKoop.Api.Common.Startup;
+using MultiKoop.Api.Modules.Access;
+using MultiKoop.Api.Modules.Auth;
+using MultiKoop.Api.Modules.Notifications;
+using MultiKoop.Api.Modules.Households;
 using MultiKoop.Api.Modules.System;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
 StartupGuards.EnsureConnectionString(builder.Configuration, builder.Environment);
+StartupGuards.EnsureSecurityConfiguration(builder.Configuration, builder.Environment);
+StartupGuards.EnsureSmsConfiguration(builder.Configuration, builder.Environment);
+StartupGuards.EnsureAuthOrigins(builder.Configuration, builder.Environment);
 
 builder.Host.UseSerilog((ctx, services, cfg) => cfg
     .ReadFrom.Configuration(ctx.Configuration)
@@ -18,6 +27,10 @@ builder.Services.AddDbContext<AppDbContext>(o => o
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
     .UseSnakeCaseNamingConvention());
 
+builder.Services.AddSecurity(builder.Configuration);
+// Gerçek istemci IP'si: yalnızca yapılandırılmış güvenilir vekillerden (Proxy:KnownProxies / Proxy:KnownNetworks) X-Forwarded-* kabul edilir.
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o => ForwardedHeadersSetup.Configure(o, builder.Configuration));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddCqrs(typeof(Program).Assembly);
 builder.Services.AddApiErrors();
 builder.Services.AddOpenApi(o => o.AddApiProblemSchema());
@@ -29,22 +42,37 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddCors(o => o.AddPolicy("Development", p => p
         .WithOrigins("http://localhost:5173")
         .AllowAnyHeader()
-        .AllowAnyMethod()));
+        .AllowAnyMethod()
+        .AllowCredentials())); // web geliştirmede çerez modu (refresh çerezi) için
 }
 
 // Modüller (yeni modül = bir satır).
 builder.Services.AddSystemModule();
+builder.Services.AddAccessModule();
+builder.Services.AddHouseholdsModule(builder.Configuration);
+builder.Services.AddAuthModule(builder.Configuration, builder.Environment);
 
-if (builder.Environment.IsDevelopment())
-    builder.Services.AddHostedService<DevelopmentMigrationRunner>();
+// Açılış: migration (Development/Testing), rol seed, değişmez kontrolü, ilk sistem sahibi, demo veri (yalnızca Development).
+builder.Services.AddHostedService<StartupInitializer>();
 
 var app = builder.Build();
 
+// K2: Production'da güvenilir vekil yoksa gerçek istemci IP'si okunamaz (herkes tek IP görünür): açık uyarı.
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing") && !StartupGuards.IsDocumentGeneration
+    && !ForwardedHeadersSetup.IsConfigured(app.Configuration))
+    app.Logger.LogWarning("{Message}", ForwardedHeadersSetup.UnconfiguredWarning);
+
+app.UseForwardedHeaders(); // en başta: sonraki her bileşen (hız sınırı, kilitler, log) gerçek IP'yi görür
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
     ex is OperationCanceledException && ctx.RequestAborted.IsCancellationRequested
         ? Serilog.Events.LogEventLevel.Information // istemci iptali hata değildir
+        : ex is not null && DatabaseErrors.IsUniqueViolation(ex)
+            ? Serilog.Events.LogEventLevel.Warning // eşzamanlı tekillik çakışması: 409, hata değil
         : ex is not null || ctx.Response.StatusCode >= 500
             ? Serilog.Events.LogEventLevel.Error
             : Serilog.Events.LogEventLevel.Information);
@@ -56,6 +84,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapSystemEndpoints();
+app.MapAccessEndpoints();
+app.MapHouseholdsEndpoints();
+app.MapAuthEndpoints();
+app.MapNotificationsEndpoints();
 
 app.Run();
 

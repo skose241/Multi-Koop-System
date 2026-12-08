@@ -16,6 +16,7 @@ public class HealthTests
         {
             b.UseEnvironment("Testing");
             b.UseSetting("ConnectionStrings:Default", connectionString);
+            ApiFactory.ApplySecuritySettings(b);
         });
 
     [DbFact]
