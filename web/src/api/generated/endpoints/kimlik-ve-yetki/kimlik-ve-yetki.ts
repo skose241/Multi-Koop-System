@@ -27,6 +27,7 @@ import type {
 
 import type {
   ApiProblem,
+  AuditOperationDto,
   CreateStaffUserRequest,
   ListAuditLogsParams,
   ListUsersParams,
@@ -1424,6 +1425,143 @@ export function useListAuditLogs<TData = Awaited<ReturnType<typeof listAuditLogs
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListAuditLogsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listAuditOperationsResponse200 = {
+  data: AuditOperationDto[]
+  status: 200
+}
+
+export type listAuditOperationsResponse400 = {
+  data: ApiProblem
+  status: 400
+}
+
+export type listAuditOperationsResponse401 = {
+  data: ApiProblem
+  status: 401
+}
+
+export type listAuditOperationsResponse403 = {
+  data: ApiProblem
+  status: 403
+}
+
+export type listAuditOperationsResponse404 = {
+  data: ApiProblem
+  status: 404
+}
+
+export type listAuditOperationsResponse500 = {
+  data: ApiProblem
+  status: 500
+}
+
+export type listAuditOperationsResponseSuccess = (listAuditOperationsResponse200) & {
+  headers: Headers;
+};
+export type listAuditOperationsResponseError = (listAuditOperationsResponse400 | listAuditOperationsResponse401 | listAuditOperationsResponse403 | listAuditOperationsResponse404 | listAuditOperationsResponse500) & {
+  headers: Headers;
+};
+
+export const getListAuditOperationsUrl = () => {
+
+
+
+
+  return `/api/audit-logs/operations`
+}
+
+/**
+ * @summary Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler).
+ */
+export const listAuditOperations = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listAuditOperationsResponseSuccess> => {
+
+  return apiFetch<listAuditOperationsResponseSuccess>(getListAuditOperationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAuditOperationsQueryKey = () => {
+    return [
+    `/api/audit-logs/operations`
+    ] as const;
+    }
+
+
+export const getListAuditOperationsQueryOptions = <TData = Awaited<ReturnType<typeof listAuditOperations>>, TError = ErrorType<ApiProblem>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditOperations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAuditOperationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditOperations>>> = ({ signal }) => listAuditOperations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAuditOperations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListAuditOperationsQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditOperations>>>
+export type ListAuditOperationsQueryError = ErrorType<ApiProblem>
+
+
+/** @summary Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler). */
+export function useListAuditOperations<TData = Awaited<ReturnType<typeof listAuditOperations>>, TError = ErrorType<ApiProblem>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditOperations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditOperations>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditOperations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler). */
+export function useListAuditOperations<TData = Awaited<ReturnType<typeof listAuditOperations>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditOperations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditOperations>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditOperations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler). */
+export function useListAuditOperations<TData = Awaited<ReturnType<typeof listAuditOperations>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditOperations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler). */
+export function useListAuditOperations<TData = Awaited<ReturnType<typeof listAuditOperations>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAuditOperations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListAuditOperationsQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -269,3 +269,34 @@ public class HandlerAccessDeclarationTests
         Assert.Equal(1, await Run(new Open(), new FakeUser(), out _));
     }
 }
+
+public class AuditOperationLabelTests
+{
+    [Fact]
+    public void Every_command_type_and_technical_operation_has_a_turkish_label()
+    {
+        var commands = typeof(MultiKoop.Api.Modules.Access.Features.AuditOperationLabels).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(MultiKoop.Api.Common.Cqrs.ICommand<>)))
+            .Select(t => t.Name).ToList();
+        Assert.NotEmpty(commands);
+        var missing = commands.Where(c => !MultiKoop.Api.Modules.Access.Features.AuditOperationLabels.All.ContainsKey(c)).ToList();
+        Assert.True(missing.Count == 0, "Etiketsiz komut(lar): " + string.Join(", ", missing) + " (AuditOperationLabels'a ekleyin).");
+        var unlabeledTechnical = MultiKoop.Api.Modules.Access.Features.TechnicalOperations.Names
+            .Where(n => !MultiKoop.Api.Modules.Access.Features.AuditOperationLabels.All.ContainsKey(n)).ToList();
+        Assert.True(unlabeledTechnical.Count == 0, "Etiketsiz teknik işlem(ler): " + string.Join(", ", unlabeledTechnical));
+        Assert.All(MultiKoop.Api.Modules.Access.Features.AuditOperationLabels.All.Values, l => Assert.False(string.IsNullOrWhiteSpace(l)));
+    }
+
+    [Fact]
+    public void Hand_written_system_and_security_operation_names_are_labelled_too()
+    {
+        var labels = MultiKoop.Api.Modules.Access.Features.AuditOperationLabels.All;
+        Assert.All(MultiKoop.Api.Modules.Access.Features.SystemAuditOperations.All, n => Assert.True(labels.ContainsKey(n), n));
+        Assert.All(MultiKoop.Api.Modules.Auth.Services.SecurityEvents.All, n => Assert.True(labels.ContainsKey(n), n));
+        // Sabitlerin hepsi All listesinde (yeni sabit eklenip listeye unutulmasın)
+        var consts = typeof(MultiKoop.Api.Modules.Access.Features.SystemAuditOperations).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToList();
+        Assert.Equal(consts.Order(), MultiKoop.Api.Modules.Access.Features.SystemAuditOperations.All.Order());
+        var secConsts = typeof(MultiKoop.Api.Modules.Auth.Services.SecurityEvents).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToList();
+        Assert.Equal(secConsts.Order(), MultiKoop.Api.Modules.Auth.Services.SecurityEvents.All.Order());
+    }
+}

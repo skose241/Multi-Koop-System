@@ -124,6 +124,15 @@ Uçlar (`/api/auth/...`, hepsi `[AnonymousAccess]` komutlarıdır; yalnızca `ch
 
 Her giriş isteği audit transaction'ı için bir, kilit/sayaç yazımı için kısa süreli ikinci bir bağlantı tutar (en çok 2). `/api/auth/*` için küresel `ConcurrencyLimiter`: `Auth:RateLimit:MaxConcurrent` (varsayılan **32**) eşzamanlı istek, `QueueLimit` (varsayılan 100) bekleyen; fazlası 429 `too_many_requests`. **MaxConcurrent, Npgsql havuz boyutunun (varsayılan `Maximum Pool Size=100`) yarısından az olmalıdır;** havuzu küçültürseniz bunu da düşürün. Kilit yazımları ayrı kapsamda kalır (audit transaction'ı geri alınsa da sayaç kalmalı).
 
+### Production dağıtım ön koşulları ve yayın öncesi duman testi
+
+İki ayar **zorunludur** (Caddy arkasında):
+
+* `Proxy__KnownNetworks__0=<Caddy ağı CIDR>` (örn. `172.16.0.0/12`): gerçek istemci IP'si ve istek şeması (https) için. Eksikse açılışta Warning loglanır (IP kilitleri herkesi birlikte etkiler).
+* `Auth__AllowedOrigins__0=https://<alan-adı>`: web çerez modu Origin doğrulaması için (Caddy arkasında şema `http` göründüğünde tarayıcının `https` Origin'i aksi hâlde reddedilir). **Eksikse Production/Staging açılışı hata vererek durur.**
+
+Yayın öncesi duman testi: (1) açılış logunda proxy uyarısı yok; (2) panelden `otp/request` -> `otp/verify` ve `login` (çerez modu) 200 döner, `mk_refresh` çerezi `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`; (3) `refresh` ve `logout` gövdesiz çalışır; (4) yanlış PIN ile 5 deneme sonrası 429 ve loglarda/`login_locks`te gerçek (proxy'nin değil) istemci IP'sinin ayrı hash'i; (5) başka bir kaynaktan (`Origin: https://baska.example`) çerez modu POST'u 403 alır; (6) `GET /api/audit-logs` yalnızca yetkili kullanıcıda 200.
+
 ### Bilinen kalan riskler (kabul edildi)
 
 * Muhasebenin OTP kota sıfırlaması, TC+telefon başına saatlik 10 istek sınırını (`otp_request_jobs`) sıfırlamaz: TC+telefonu bilen biri mağdurun OTP isteklerini bir saat düşürebilir.

@@ -15,6 +15,7 @@ export * from './auditChangeDto';
 export * from './auditDetails';
 export * from './auditFieldChangeDto';
 export * from './auditLogDto';
+export * from './auditOperationDto';
 export * from './auditRoleRef';
 export * from './authTokensDto';
 export * from './changeNotificationChannelRequest';

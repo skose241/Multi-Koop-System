@@ -11,6 +11,9 @@ export type ListAuditLogsParams = {
   operation?: string;
   householdId?: string;
   selfApprovalOnly?: boolean;
+  actorUserId?: string;
+  from?: string;
+  to?: string;
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   page?: number | string;
   /** @pattern ^-?(?:0|[1-9]\d*)$ */

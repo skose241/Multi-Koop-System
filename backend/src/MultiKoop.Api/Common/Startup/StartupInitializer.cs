@@ -38,12 +38,12 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync(ct);
         }
 
-        await SystemOperation.Run(services, "RolSeed", "kurulum: eksik rollerin eklenmesi", SeedRoles, ct);
+        await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.RoleSeed, "kurulum: eksik rollerin eklenmesi", SeedRoles, ct);
         await VerifyInvariants(ct);
         await BootstrapSystemOwner(ct);
 
         if (env.IsDevelopment() && config.GetValue<bool>("Seed:Demo:Enabled"))
-            await SystemOperation.Run(services, "DemoSeed", "yalnızca Development: demo veri", DemoSeed.Run, ct);
+            await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoSeed, "yalnızca Development: demo veri", DemoSeed.Run, ct);
     }
 
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
@@ -145,7 +145,7 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
         if (!NationalId.IsValid(tc) || !PhoneNumber.TryNormalize(phone, out _))
             throw new InvalidOperationException("'Bootstrap:SystemOwner' TC veya telefon geçersiz.");
 
-        await SystemOperation.Run(services, "IlkSistemSahibiKurulumu", "kurulum yapılandırmasıyla", async sp =>
+        await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.FirstSystemOwner, "kurulum yapılandırmasıyla", async sp =>
         {
             var db = sp.GetRequiredService<AppDbContext>();
             var registry = sp.GetRequiredService<IPersonRegistry>();

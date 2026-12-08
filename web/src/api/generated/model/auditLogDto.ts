@@ -29,4 +29,10 @@ export interface AuditLogDto {
   /** @nullable */
   targetUserName: string | null;
   changes: AuditChangeDto[];
+  /** @nullable */
+  operationLabel?: string | null;
+  /** @nullable */
+  onBehalfOfHouseholdMemberNo?: string | null;
+  /** @nullable */
+  onBehalfOfHouseholdName?: string | null;
 }

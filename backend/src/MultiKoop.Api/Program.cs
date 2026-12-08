@@ -17,6 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 StartupGuards.EnsureConnectionString(builder.Configuration, builder.Environment);
 StartupGuards.EnsureSecurityConfiguration(builder.Configuration, builder.Environment);
 StartupGuards.EnsureSmsConfiguration(builder.Configuration, builder.Environment);
+StartupGuards.EnsureAuthOrigins(builder.Configuration, builder.Environment);
 
 builder.Host.UseSerilog((ctx, services, cfg) => cfg
     .ReadFrom.Configuration(ctx.Configuration)

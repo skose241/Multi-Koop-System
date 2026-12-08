@@ -170,6 +170,9 @@ export const ListAuditLogsQueryParams = zod.object({
   "operation": zod.string().optional(),
   "householdId": zod.uuid().optional(),
   "selfApprovalOnly": zod.boolean().optional(),
+  "actorUserId": zod.uuid().optional(),
+  "from": zod.iso.datetime({"offset":true}).optional(),
+  "to": zod.iso.datetime({"offset":true}).optional(),
   "page": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsQueryPageRegExpTwo)]).optional(),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsQueryPageSizeRegExpTwo)]).optional()
 })
@@ -217,10 +220,22 @@ export const ListAuditLogsResponse = zod.object({
   "new": zod.union([zod.null(),zod.unknown()])
 })),
   "personalFieldsChanged": zod.array(zod.string())
-}))
+})),
+  "operationLabel": zod.string().nullish(),
+  "onBehalfOfHouseholdMemberNo": zod.string().nullish(),
+  "onBehalfOfHouseholdName": zod.string().nullish()
 })),
   "page": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsResponsePageRegExpTwo)]),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsResponsePageSizeRegExpTwo)]),
   "totalCount": zod.union([zod.int(),zod.stringFormat('int32', listAuditLogsResponseTotalCountRegExpTwo)])
 })
+
+/**
+ * @summary Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler).
+ */
+export const ListAuditOperationsResponseItem = zod.object({
+  "code": zod.string(),
+  "label": zod.string()
+})
+export const ListAuditOperationsResponse = zod.array(ListAuditOperationsResponseItem)
 

@@ -9,11 +9,9 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Kullanıcıyla Faz 1B reviewer sonucunu birlikte incele** (kullanıcının açık isteği: "çıktıya daha sonra bakarız beraber"). Aşağıdaki "Faz 1B reviewer bulguları" bölümünü sade Türkçe anlat.
-2. **Kullanıcı kararları al** (aşağıdaki "Kullanıcıya sorulacaklar" listesi; her biri için önerim yazılı).
-3. Kararlarla birlikte Ö1, Ö2, Ö6 (+ kararlara göre Ö3/Ö4/Ö5/Ö7, küçükler) düzeltmelerini backend-agent'a ver → testleri kendim çalıştır → reviewer kısa turu.
-4. Sonra **Faz 1C (web ekranları)**: giriş akışları (çerez modu), haneler, Excel içe aktarma, kullanıcılar/roller (mali rol → YK), audit görüntüleme, bildirimler. 1B ajanının web notları aşağıda.
-5. Faz 1 bitince dalın tamamı için PR (birleştirme kararı kullanıcıda).
+1. **Faz 1B reviewer düzeltmeleri tamamlandı** (2026-12-08, commit `1934bf7`, dal GitHub'a gönderildi). Kullanıcı tüm sorularda önerileri kabul etti; CLAUDE.md güncellendi. Reviewer kısa turu: temiz (önemli bulgu düzeltildi).
+2. **Faz 1C (web ekranları) tamamlandı** (2026-12-08): giriş akışları, haneler, Excel içe aktarma, kullanıcılar/roller, audit (sunucu süzgeçleri + işlem türleri ucu), bildirimler; reviewer turu + düzeltmeler yapıldı. Production'da `Auth__AllowedOrigins__0` zorunlu (yoksa açılmaz), `Proxy__KnownNetworks` gerekli (uyarı). Refresh'te oturum yalnızca 401/403'te biter.
+3. **Faz 1 PR'ı açıldı** — birleştirme kararı kullanıcıda. Ekranlar tarayıcıda gerçek backend'le henüz elle denenmedi; kullanıcıyla birlikte denenebilir. Sonra Faz 2 (cari hesap ve fiyatlar).
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz ayrı dalda. Uzun işlerde ajan 10 dk sessiz kalınca durdurulabiliyor: ajanlara "uzun tek komut çalıştırma, testleri proje proje" de; takılırsa SendMessage ile kaldığı yerden devam ettir.
 

@@ -101,7 +101,8 @@ internal sealed class SetRolePermissionsHandler(
         var role = await db.Roles.Include(r => r.Permissions).FirstOrDefaultAsync(r => r.Id == c.RoleId, ct)
             ?? throw AccessErrors.RoleNotFound();
         var wanted = c.Permissions.Distinct(StringComparer.Ordinal).ToList();
-        var old = role.Permissions.Select(p => p.PermissionCode).ToHashSet(StringComparer.Ordinal);
+        // Katalogda olmayan (eski/ileri sürüm) kodlar listede gizli olduğundan istemci bunları göndermez; "tamamen değiştir" onları SİLMEZ (korunur).
+        var old = role.Permissions.Select(p => p.PermissionCode).Where(PermissionCatalog.Exists).ToHashSet(StringComparer.Ordinal);
         var added = wanted.Where(w => !old.Contains(w)).Order(StringComparer.Ordinal).ToList();
         var removed = old.Where(o => !wanted.Contains(o)).Order(StringComparer.Ordinal).ToList();
         var wasFinancial = RoleRules.IsFinancialRole(old);
@@ -140,7 +141,7 @@ internal sealed class SetRolePermissionsHandler(
                 "Önce bu rolü sistem sahibi kullanıcılardan kaldırın ya da bu izinleri ayrı bir rolde, sistem sahibi olmayan kullanıcılara verin.",
                 StatusCodes.Status409Conflict);
 
-        role.Permissions.RemoveAll(p => !wanted.Contains(p.PermissionCode));
+        role.Permissions.RemoveAll(p => PermissionCatalog.Exists(p.PermissionCode) && !wanted.Contains(p.PermissionCode));
         foreach (var code in wanted.Where(w => role.Permissions.All(p => p.PermissionCode != w)))
             role.Permissions.Add(new RolePermission { RoleId = role.Id, PermissionCode = code });
         await db.SaveChangesAsync(ct);
@@ -352,14 +353,81 @@ public sealed record AuditChangeDto(
 public sealed record AuditLogDto(
     Guid Id, DateTimeOffset OccurredAt, Guid? ActorUserId, string? ActorName, Guid? OnBehalfOfHouseholdId, string Operation,
     bool Success, string? ErrorCode, bool IsSelfApproval, string? Note,
-    AuditDetails? Details, string? TargetUserName, IReadOnlyList<AuditChangeDto> Changes);
+    AuditDetails? Details, string? TargetUserName, IReadOnlyList<AuditChangeDto> Changes,
+    string? OperationLabel = null, string? OnBehalfOfHouseholdMemberNo = null, string? OnBehalfOfHouseholdName = null);
+
+public sealed record AuditOperationDto(string Code, string Label);
 
 /// <summary>
 /// Audit kayıtlarını görme: Audit.View tümünü; Audit.View.Technical yalnızca teknik kayıtları (<see cref="TechnicalOperations"/>) görür.
 /// </summary>
 [RequirePermission(Perm.Audit.View, Perm.Audit.ViewTechnical)]
-public sealed record ListAuditLogsQuery(string? Operation, Guid? HouseholdId, bool? SelfApprovalOnly, int Page = 1, int PageSize = 20)
+public sealed record ListAuditLogsQuery(
+    string? Operation, Guid? HouseholdId, bool? SelfApprovalOnly, int Page = 1, int PageSize = 20,
+    Guid? ActorUserId = null, DateTimeOffset? From = null, DateTimeOffset? To = null)
     : IQuery<PagedResult<AuditLogDto>>;
+
+/// <summary>Çağıranın görebildiği işlem türleri (kod + Türkçe etiket). Sistem sahibi yalnızca teknik işlemleri görür.</summary>
+[RequirePermission(Perm.Audit.View, Perm.Audit.ViewTechnical)]
+public sealed record ListAuditOperationsQuery : IQuery<IReadOnlyList<AuditOperationDto>>;
+
+internal sealed class ListAuditOperationsHandler(ICurrentUser user) : IQueryHandler<ListAuditOperationsQuery, IReadOnlyList<AuditOperationDto>>
+{
+    public Task<IReadOnlyList<AuditOperationDto>> Handle(ListAuditOperationsQuery q, CancellationToken ct)
+    {
+        var all = user.HasPermission(Perm.Audit.View);
+        var items = AuditOperationLabels.All
+            .Where(kv => all || TechnicalOperations.Names.Contains(kv.Key))
+            .Select(kv => new AuditOperationDto(kv.Key, kv.Value)).OrderBy(x => x.Label, StringComparer.Create(new global::System.Globalization.CultureInfo("tr-TR"), true)).ToList();
+        return Task.FromResult<IReadOnlyList<AuditOperationDto>>(items);
+    }
+}
+
+/// <summary>Komut olmayan, elle yazılan sistem (kurulum) audit işlem adları: TEK yer. Etiketli olmaları birim testle korunur.</summary>
+public static class SystemAuditOperations
+{
+    public const string RoleSeed = "RolSeed";
+    public const string FirstSystemOwner = "IlkSistemSahibiKurulumu";
+    public const string DemoSeed = "DemoSeed";
+    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed];
+}
+
+/// <summary>Audit işlem türü etiketleri (TEK yer). Her komut tipi ve sistem/güvenlik olayı burada etiketlenmelidir (birim test korur).</summary>
+public static class AuditOperationLabels
+{
+    public static readonly IReadOnlyDictionary<string, string> All = new Dictionary<string, string>
+    {
+        [nameof(MultiKoop.Api.Modules.Households.Features.CreateHouseholdCommand)] = "Hane oluşturma",
+        [nameof(MultiKoop.Api.Modules.Households.Features.UpdateHouseholdCommand)] = "Hane düzenleme",
+        [nameof(MultiKoop.Api.Modules.Households.Features.ChangeResponsibleCommand)] = "Hane sorumlusu değişimi",
+        [nameof(MultiKoop.Api.Modules.Households.Features.ChangeNotificationChannelCommand)] = "Bildirim kanalı değişimi",
+        [nameof(MultiKoop.Api.Modules.Households.Features.SetHouseholdStatusCommand)] = "Hane pasifleştirme/aktifleştirme",
+        [nameof(MultiKoop.Api.Modules.Households.Features.ApplyMemberImportCommand)] = "Excel üye içe aktarma",
+        [nameof(AssignRoleCommand)] = "Rol atama",
+        [nameof(RemoveRoleCommand)] = "Rol kaldırma",
+        [nameof(SetRolePermissionsCommand)] = "Rol izin paketi değişikliği",
+        [nameof(CreateStaffUserCommand)] = "Personel kullanıcı açma",
+        [nameof(SetUserActiveCommand)] = "Kullanıcı pasifleştirme/aktifleştirme",
+        [nameof(RequestOtpCommand)] = "OTP isteği",
+        [nameof(SetPinWithOtpCommand)] = "OTP ile PIN belirleme",
+        [nameof(LoginCommand)] = "Giriş",
+        [nameof(RefreshTokenCommand)] = "Oturum yenileme",
+        [nameof(LogoutCommand)] = "Çıkış",
+        [nameof(ChangePinCommand)] = "PIN değiştirme",
+        [nameof(ResetOtpQuotaCommand)] = "OTP kotası sıfırlama",
+        [nameof(MultiKoop.Api.Modules.Notifications.MarkNotificationReadCommand)] = "Bildirim okundu işaretleme",
+        [nameof(MultiKoop.Api.Modules.Notifications.MarkAllNotificationsReadCommand)] = "Tüm bildirimleri okundu işaretleme",
+        [SystemAuditOperations.RoleSeed] = "Kurulum: rol ekleme",
+        [SystemAuditOperations.FirstSystemOwner] = "Kurulum: ilk sistem sahibi",
+        [SystemAuditOperations.DemoSeed] = "Kurulum: demo veri",
+        [SecurityEvents.LockApplied] = "Giriş kilidi uygulandı",
+        [SecurityEvents.PinInvalidated] = "PIN geçersiz kılındı",
+        [SecurityEvents.TokenTheftDetected] = "Oturum çalınma şüphesi",
+        [SecurityEvents.DeviceDemoted] = "Cihaz tanıması düşürüldü",
+    };
+
+    public static string LabelFor(string operation) => All.GetValueOrDefault(operation, operation);
+}
 
 public static class TechnicalOperations
 {
@@ -367,10 +435,10 @@ public static class TechnicalOperations
     public static readonly string[] Names =
     [
         nameof(SetRolePermissionsCommand), nameof(AssignRoleCommand), nameof(RemoveRoleCommand),
-        nameof(CreateStaffUserCommand), nameof(SetUserActiveCommand), "RolSeed", "IlkSistemSahibiKurulumu",
+        nameof(CreateStaffUserCommand), nameof(SetUserActiveCommand), SystemAuditOperations.RoleSeed, SystemAuditOperations.FirstSystemOwner,
         // Faz 1B: giriş akışları ve güvenlik olayları (kilit, PIN geçersizleşmesi, token çalınma tespiti).
         nameof(RequestOtpCommand), nameof(SetPinWithOtpCommand), nameof(LoginCommand), nameof(RefreshTokenCommand),
-        nameof(LogoutCommand), nameof(ChangePinCommand), nameof(ResetOtpQuotaCommand),
+        nameof(LogoutCommand), nameof(ChangePinCommand), nameof(ResetOtpQuotaCommand), SystemAuditOperations.DemoSeed,
         SecurityEvents.LockApplied, SecurityEvents.PinInvalidated, SecurityEvents.TokenTheftDetected, SecurityEvents.DeviceDemoted,
     ];
 }
@@ -384,6 +452,9 @@ internal sealed class ListAuditLogsHandler(AppDbContext db, ICurrentUser user) :
         if (!string.IsNullOrWhiteSpace(q.Operation)) query = query.Where(a => a.Operation == q.Operation);
         if (q.HouseholdId is { } hid) query = query.Where(a => a.OnBehalfOfHouseholdId == hid);
         if (q.SelfApprovalOnly == true) query = query.Where(a => a.IsSelfApproval);
+        if (q.ActorUserId is { } actorId) query = query.Where(a => a.ActorUserId == actorId);
+        if (q.From is { } from) query = query.Where(a => a.OccurredAt >= from.ToUniversalTime());
+        if (q.To is { } to) query = query.Where(a => a.OccurredAt <= to.ToUniversalTime());
 
         var page = Paging.NormalizePage(q.Page);
         var size = Paging.NormalizePageSize(q.PageSize);
@@ -398,11 +469,19 @@ internal sealed class ListAuditLogsHandler(AppDbContext db, ICurrentUser user) :
         var names = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
             .Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
 
+        // Hane üye no + görünen ad (TC/telefon asla dönmez).
+        var householdIds = rows.Where(r => r.OnBehalfOfHouseholdId is not null).Select(r => r.OnBehalfOfHouseholdId!.Value).Distinct().ToList();
+        var households = await db.Households.AsNoTracking().Where(h => householdIds.Contains(h.Id))
+            .Select(h => new { h.Id, h.MemberNo, h.DisplayName }).ToDictionaryAsync(h => h.Id, ct);
+
         var items = rows.Select((a, i) => new AuditLogDto(a.Id, a.OccurredAt, a.ActorUserId,
             a.ActorUserId is { } actor ? names.GetValueOrDefault(actor) : null,
             a.OnBehalfOfHouseholdId, a.Operation, a.Success, a.ErrorCode, a.IsSelfApproval, a.Note,
             details[i], details[i]?.TargetUserId is { } target ? names.GetValueOrDefault(target) : null,
-            Parse<List<AuditChangeDto>>(a.Changes) ?? [])).ToList();
+            Parse<List<AuditChangeDto>>(a.Changes) ?? [],
+            AuditOperationLabels.LabelFor(a.Operation),
+            a.OnBehalfOfHouseholdId is { } hh ? households.GetValueOrDefault(hh)?.MemberNo : null,
+            a.OnBehalfOfHouseholdId is { } hh2 ? households.GetValueOrDefault(hh2)?.DisplayName : null)).ToList();
         return new PagedResult<AuditLogDto>(items, page, size, total);
     }
 

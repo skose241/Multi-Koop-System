@@ -39,6 +39,20 @@ public static class StartupGuards
                 "Gerçek sağlayıcı (Netgsm/İletiMerkezi) Faz 9'da eklenecek.");
     }
 
+    /// <summary>
+    /// Çerez modu (web) için Production'da <c>Auth:AllowedOrigins</c> ZORUNLUDUR (örn. <c>Auth__AllowedOrigins__0=https://alan-adi</c>): reverse proxy arkasında
+    /// istek şeması/ana bilgisayarı tarayıcının Origin'iyle eşleşmeyebilir; boşsa tüm çerez modu POST'ları reddedilir. Yoksa açılış durur.
+    /// </summary>
+    public static void EnsureAuthOrigins(IConfiguration configuration, IHostEnvironment environment)
+    {
+        if (environment.IsDevelopment() || environment.IsEnvironment("Testing") || IsDocumentGeneration) return;
+        var origins = configuration.GetSection("Auth:AllowedOrigins").Get<string[]>() ?? [];
+        if (!origins.Any(o => Uri.TryCreate(o, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http")))
+            throw new InvalidOperationException(
+                $"'{environment.EnvironmentName}' ortamında 'Auth:AllowedOrigins' tanımlı değil. Web paneli çerez modu için panelin kaynağını verin: " +
+                "Auth__AllowedOrigins__0=https://<alan-adı> (Caddy arkasında istek şeması http göründüğü için gereklidir).");
+    }
+
     /// <summary>Kayıtlı gerçek SMS sağlayıcı adları (Faz 9'da doldurulur).</summary>
     public static readonly IReadOnlyList<string> RealSmsProviders = [];
 

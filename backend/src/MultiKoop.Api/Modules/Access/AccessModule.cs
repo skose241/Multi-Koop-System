@@ -61,10 +61,13 @@ public static class AccessModule
         g.MapPost("users/{id:guid}/reactivate", (IDispatcher d, Guid id, CancellationToken ct) => d.Send(new SetUserActiveCommand(id, true), ct))
             .WithName("ReactivateUser").WithSummary("Pasif kullanıcıyı yeniden aktivasyona (OTP) alır.").Produces<UserIdResult>();
 
-        g.MapGet("audit-logs", (IDispatcher d, string? operation, Guid? householdId, bool? selfApprovalOnly, int? page, int? pageSize, CancellationToken ct) =>
-                d.Query(new ListAuditLogsQuery(operation, householdId, selfApprovalOnly, page ?? 1, pageSize ?? 20), ct))
+        g.MapGet("audit-logs", (IDispatcher d, string? operation, Guid? householdId, bool? selfApprovalOnly, Guid? actorUserId, DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize, CancellationToken ct) =>
+                d.Query(new ListAuditLogsQuery(operation, householdId, selfApprovalOnly, page ?? 1, pageSize ?? 20, actorUserId, from, to), ct))
             .WithName("ListAuditLogs").WithSummary("İşlem kayıtları (yönetim kurulu tümü; sistem sahibi yalnızca teknik kayıtlar).")
             .Produces<MultiKoop.Api.Common.PagedResult<AuditLogDto>>();
+        g.MapGet("audit-logs/operations", (IDispatcher d, CancellationToken ct) => d.Query(new ListAuditOperationsQuery(), ct))
+            .WithName("ListAuditOperations").WithSummary("Görülebilen işlem türleri (kod + Türkçe etiket; sistem sahibi için yalnızca teknik işlemler).")
+            .Produces<IReadOnlyList<AuditOperationDto>>();
         return app;
     }
 }

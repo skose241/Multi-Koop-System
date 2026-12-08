@@ -2,8 +2,11 @@ import { screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { renderApp } from '../../test/renderApp';
 import { API_URL, server } from '../../test/server';
+import { loginAs } from '../../test/session';
 
 describe('Sistem Durumu sayfası', () => {
+  beforeEach(() => loginAs([]));
+
   it('başarılı yanıtta API ve veritabanı durumunu gösterir', async () => {
     server.use(
       http.get(`${API_URL}/api/health`, () =>
