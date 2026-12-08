@@ -15,7 +15,7 @@ En yeni oturum en üstte yer alır.
 4. **Faz 2 (cari hesap, fiyatlar, hakediş) tamamlandı** (2026-12-08), dal `faz-2-cari-hesap` (Faz 1 dalının üzerinde; #2 birleşince main'e taşınacak). Backend + web, iki reviewer turu + kısa tur temiz. Kararlar CLAUDE.md'de. Ekranlar tarayıcıda henüz elle denenmedi (fiyat grafiği gerçek çizimi testte yok). Sıradaki: Faz 3 (süt takip).
 
 5. **Faz 3 (süt takip) — YARIM** (dal `faz-3-sut-takip`, Faz 2 dalı üzerinde; PR #3 açık). Backend ajanı bitirdi (birim 356, entegrasyon 222 — ajan raporu), WIP olarak commit edildi. **Kullanım sınırı nedeniyle yarım kaldı:**
-   - Reviewer turu başlatıldı ama sonucu alınamadı → **reviewer'ı yeniden çalıştır**, testleri ana oturumda tekrar koş.
+   - Testler ana oturumda geçti: birim 356/356, entegrasyon 222/222, web 147/147. Reviewer turu tamamlandı, kritik yok. **Kullanıcıya sorulacak:** (1) toplayıcı geçmiş tarihli süt kaydını kaç gün geriye girebilsin (şu an açık dönem içinde sınırsız; öneri: en çok 2 gün, daha eskisini muhasebe); (2) `Milk.Record.CorrectAny` (ve belki `Create`) mali izin sayılsın mı (öneri: CorrectAny mali). **Düzeltilecek küçükler:** toplu uçta audit 'adına yapılan hane' boş; MKP08 tetikleyicisinde corrected_kg değişince revision artmalı; toplu istekte null öğe 500 riski (validator); idempotent tekrarda başka toplayıcının adı gizlensin.
    - Kullanıcı kararları (CLAUDE.md'ye yazıldı) **henüz koda uygulanmadı**: (1) hiç fiyatı olmayan kalemde ilk fiyat bugünden girilebilsin; (2) toplayıcının aynı gün düzeltme penceresi ölçüm gününe göre olsun (şu an sunucuya yazıldığı güne göre); (3) pasif haneye süt kaydı engelli kalsın (mevcut).
    - Kullanıcı isteği: backend bitince web ekranlarını sonraki oturuma bırak. Faz 3 PR'ı web de bitince açılacak.
 
