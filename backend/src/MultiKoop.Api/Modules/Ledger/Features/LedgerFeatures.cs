@@ -1,0 +1,211 @@
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using MultiKoop.Api.Common;
+using MultiKoop.Api.Common.Auditing;
+using MultiKoop.Api.Common.Cqrs;
+using MultiKoop.Api.Common.Errors;
+using MultiKoop.Api.Common.Persistence;
+using MultiKoop.Api.Common.Security;
+using MultiKoop.Api.Modules.Access.Permissions;
+using MultiKoop.Api.Modules.Ledger.Domain;
+using MultiKoop.Api.Modules.Ledger.Services;
+using MultiKoop.Api.Modules.Settlement;
+
+namespace MultiKoop.Api.Modules.Ledger.Features;
+
+public sealed record PeriodDto(Guid Id, DateOnly StartDate, DateOnly EndDate, PeriodStatus Status, DateTimeOffset? ClosedAt);
+public sealed record LedgerHouseholdDto(Guid Id, string MemberNo, string DisplayName);
+
+/// <summary>Bakiye kalemleri (bkz. <see cref="HouseholdSettlement"/>). ClosingBalance &gt; 0: kooperatif haneye borçlu; &lt; 0: hane kooperatife borçlu.</summary>
+public sealed record BalanceSummaryDto(decimal CarryIn, decimal MilkEarnings, decimal Deductions, decimal Payouts, decimal ClosingBalance)
+{
+    public static BalanceSummaryDto From(HouseholdSettlement s) => new(s.CarryIn, s.MilkEarnings, s.Deductions, s.Payouts, s.ClosingBalance);
+    public static BalanceSummaryDto Empty { get; } = new(0, 0, 0, 0, 0);
+}
+
+/// <param name="SignedAmount">Alacak +, borç -.</param>
+/// <param name="IsReversed">Bu kayıt için bir ters kayıt yazılmış.</param>
+/// <param name="ReversesEntryId">Bu bir ters kayıtsa, düzelttiği kaydın kimliği.</param>
+/// <param name="ReversesEntryOccurredAt">Bu bir ters kayıtsa, düzelttiği kaydın işlem zamanı (başvuru için).</param>
+/// <param name="Description">Kendi kapsamındaki (çiftçi) dökümde ters kayıtlar için genel "Düzeltme kaydı"; muhasebe gerekçesi yalnızca mali izinli personele döner.</param>
+/// <param name="ActorUserId">Yalnızca mali izinli personele döner; çiftçi kapsamında null (işlemi yapanın adı <c>ActorName</c> ile görünür).</param>
+public sealed record LedgerEntryDto(
+    Guid Id, DateTimeOffset OccurredAt, LedgerCategory Category, string CategoryLabel, LedgerDirection Direction, decimal Amount, decimal SignedAmount,
+    LedgerUnit? Unit, decimal? Quantity, decimal? UnitPrice, LedgerPaymentMethod? PaymentMethod, string SourceModule, string? Description,
+    Guid? ActorUserId, string? ActorName, Guid? ReversesEntryId, DateTimeOffset? ReversesEntryOccurredAt, bool IsReversed, DateTimeOffset CreatedAt);
+
+public sealed record StatementDto(LedgerHouseholdDto Household, PeriodDto? Period, BalanceSummaryDto Summary, PagedResult<LedgerEntryDto> Entries);
+
+public sealed record PreviousPeriodBalanceDto(PeriodDto Period, BalanceSummaryDto Summary);
+
+/// <summary>Bakiye özeti: açık (güncel) dönemin kalemleri + önceki dönemlerin kapanışları.</summary>
+public sealed record BalanceOverviewDto(LedgerHouseholdDto Household, PeriodDto? CurrentPeriod, BalanceSummaryDto Current, IReadOnlyList<PreviousPeriodBalanceDto> Previous);
+
+public sealed record HouseholdBalanceRowDto(LedgerHouseholdDto Household, BalanceSummaryDto Summary);
+public sealed record LedgerEntryIdResult(Guid Id);
+
+internal static class LedgerAccess
+{
+    public static ApiException HouseholdNotFound() => new(ApiErrorCodes.NotFound, "Hane bulunamadı.", StatusCodes.Status404NotFound);
+
+    /// <summary>Çiftçi yalnızca kendi hanesini görür; başka haneyi "yok" gibi (404) görür. Mali izinli personel tüm haneleri görür.</summary>
+    public static void EnsureCanView(ICurrentUser user, Guid householdId)
+    {
+        var scope = user.ScopeFor(Perm.Ledger.View, Perm.Ledger.ViewOwn);
+        if (scope == AccessScope.None || (scope == AccessScope.Own && user.HouseholdId != householdId)) throw HouseholdNotFound();
+    }
+
+    public static PeriodDto ToDto(SettlementPeriod p) => new(p.Id, p.StartDate, p.EndDate, p.Status, p.ClosedAt);
+
+    public static async Task<LedgerHouseholdDto> LoadHousehold(AppDbContext db, Guid id, CancellationToken ct) =>
+        await db.Households.AsNoTracking().Where(h => h.Id == id).Select(h => new LedgerHouseholdDto(h.Id, h.MemberNo, h.DisplayName)).FirstOrDefaultAsync(ct)
+        ?? throw HouseholdNotFound();
+
+    /// <summary>Verilen dönem; boşsa şimdiki dönem (yoksa en son dönem; hiç dönem yoksa null).</summary>
+    public static async Task<SettlementPeriod?> ResolvePeriod(AppDbContext db, IPeriodService periods, TimeProvider time, Guid? periodId, CancellationToken ct)
+    {
+        if (periodId is { } id)
+            return await db.SettlementPeriods.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct)
+                ?? throw new ApiException(ApiErrorCodes.NotFound, "Dönem bulunamadı.", StatusCodes.Status404NotFound);
+        var today = TurkeyTime.ToLocalDate(time.GetUtcNow());
+        return await periods.FindForDate(today, ct)
+            ?? await db.SettlementPeriods.AsNoTracking().OrderByDescending(p => p.EndDate).FirstOrDefaultAsync(ct);
+    }
+}
+
+// ---- Hane cari hesap dökümü ----
+/// <summary>Dönem boşsa şimdiki dönem. Kayıtlar eskiden yeniye sıralıdır. Çiftçi yalnızca kendi hanesini görür (başkası 404).</summary>
+[RequirePermission(Perm.Ledger.View, Perm.Ledger.ViewOwn)]
+public sealed record GetHouseholdStatementQuery(Guid HouseholdId, Guid? PeriodId, int Page = 1, int PageSize = 50) : IQuery<StatementDto>;
+
+internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser user, IPeriodService periods, TimeProvider time)
+    : IQueryHandler<GetHouseholdStatementQuery, StatementDto>
+{
+    public async Task<StatementDto> Handle(GetHouseholdStatementQuery q, CancellationToken ct)
+    {
+        LedgerAccess.EnsureCanView(user, q.HouseholdId);
+        var household = await LedgerAccess.LoadHousehold(db, q.HouseholdId, ct);
+        var period = await LedgerAccess.ResolvePeriod(db, periods, time, q.PeriodId, ct);
+        var page = Paging.NormalizePage(q.Page);
+        var size = Paging.NormalizePageSize(q.PageSize);
+        if (period is null)
+            return new StatementDto(household, null, BalanceSummaryDto.Empty, new PagedResult<LedgerEntryDto>([], page, size, 0));
+
+        var summary = SettlementCalculator.CalculateOne(q.HouseholdId, await LedgerAggregates.ForPeriod(db, period.Id, q.HouseholdId, ct));
+        var query = db.LedgerEntries.AsNoTracking().Where(e => e.HouseholdId == q.HouseholdId && e.PeriodId == period.Id);
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderBy(e => e.OccurredAt).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id)
+            .Skip((page - 1) * size).Take(size).ToListAsync(ct);
+
+        var actorIds = rows.Where(r => r.ActorUserId != null).Select(r => r.ActorUserId!.Value).Distinct().ToList();
+        var names = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).Select(u => new { u.Id, u.Person.FullName })
+            .ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
+        var ids = rows.Select(r => r.Id).ToList();
+        var reversed = (await db.LedgerEntries.AsNoTracking().Where(e => e.ReversesEntryId != null && ids.Contains(e.ReversesEntryId.Value))
+            .Select(e => e.ReversesEntryId!.Value).ToListAsync(ct)).ToHashSet();
+
+        var reversesIds = rows.Where(r => r.ReversesEntryId != null).Select(r => r.ReversesEntryId!.Value).Distinct().ToList();
+        var originalDates = await db.LedgerEntries.AsNoTracking().Where(e => reversesIds.Contains(e.Id)).Select(e => new { e.Id, e.OccurredAt })
+            .ToDictionaryAsync(x => x.Id, x => x.OccurredAt, ct);
+
+        // Kapsam: yalnızca mali izinli personel (Ledger.View) muhasebe gerekçesini ve işlemi yapanın kimliğini (GUID) görür;
+        // çiftçi kendi dökümünde ters kayıtlar için genel metin ve düzelttiği kaydın başvurusunu görür (işlemi yapanın adı yine görünür).
+        var full = user.ScopeFor(Perm.Ledger.View, Perm.Ledger.ViewOwn) == AccessScope.All;
+        var items = rows.Select(e => new LedgerEntryDto(e.Id, e.OccurredAt, e.Category, LedgerAggregates.CategoryLabel(e.Category), e.Direction, e.Amount, e.SignedAmount,
+            e.Unit, e.Quantity, e.UnitPrice, e.PaymentMethod, e.SourceModule,
+            full || e.ReversesEntryId is null ? e.Description : "Düzeltme kaydı",
+            full ? e.ActorUserId : null, e.ActorUserId is { } a ? names.GetValueOrDefault(a) : null,
+            e.ReversesEntryId, e.ReversesEntryId is { } rid ? originalDates.GetValueOrDefault(rid) : null, reversed.Contains(e.Id), e.CreatedAt)).ToList();
+        return new StatementDto(household, LedgerAccess.ToDto(period), BalanceSummaryDto.From(summary), new PagedResult<LedgerEntryDto>(items, page, size, total));
+    }
+}
+
+// ---- Bakiye özeti ----
+/// <summary>
+/// Hanenin güncel bakiyesi = şimdiki dönemdeki kayıtların net toplamı (önceki dönemden devir bu dönemin içinde bir kayıttır;
+/// bu yüzden tüm dönemler toplanmaz). Önceki dönemlerin kapanış kalemleri de döner (son 12).
+/// </summary>
+[RequirePermission(Perm.Ledger.View, Perm.Ledger.ViewOwn)]
+public sealed record GetHouseholdBalanceQuery(Guid HouseholdId) : IQuery<BalanceOverviewDto>;
+
+internal sealed class GetHouseholdBalanceHandler(AppDbContext db, ICurrentUser user, IPeriodService periods, TimeProvider time)
+    : IQueryHandler<GetHouseholdBalanceQuery, BalanceOverviewDto>
+{
+    public async Task<BalanceOverviewDto> Handle(GetHouseholdBalanceQuery q, CancellationToken ct)
+    {
+        LedgerAccess.EnsureCanView(user, q.HouseholdId);
+        var household = await LedgerAccess.LoadHousehold(db, q.HouseholdId, ct);
+        var today = TurkeyTime.ToLocalDate(time.GetUtcNow());
+        var current = await periods.FindForDate(today, ct);
+
+        var recent = await db.SettlementPeriods.AsNoTracking().OrderByDescending(p => p.EndDate).Take(13).ToListAsync(ct);
+        var recentIds = recent.Select(p => p.Id).ToList();
+        var rows = await db.LedgerEntries.AsNoTracking().Where(e => e.HouseholdId == q.HouseholdId && recentIds.Contains(e.PeriodId))
+            .GroupBy(e => new { e.PeriodId, e.Category, e.Direction })
+            .Select(g => new { g.Key.PeriodId, g.Key.Category, g.Key.Direction, Total = g.Sum(e => e.Amount) }).ToListAsync(ct);
+
+        BalanceSummaryDto For(Guid periodId) => BalanceSummaryDto.From(SettlementCalculator.CalculateOne(q.HouseholdId,
+            rows.Where(r => r.PeriodId == periodId).Select(r => new CalcEntry(q.HouseholdId, r.Category, r.Direction, r.Total))));
+
+        var previous = recent.Where(p => p.Id != current?.Id).Take(12).Select(p => new PreviousPeriodBalanceDto(LedgerAccess.ToDto(p), For(p.Id))).ToList();
+        return new BalanceOverviewDto(household, current is null ? null : LedgerAccess.ToDto(current),
+            current is null ? BalanceSummaryDto.Empty : For(current.Id), previous);
+    }
+}
+
+// ---- Tüm hanelerin bakiyeleri (mali izinli personel) ----
+[RequirePermission(Perm.Ledger.View)]
+public sealed record ListHouseholdBalancesQuery(Guid? PeriodId, string? Search, int Page = 1, int PageSize = 20) : IQuery<PagedResult<HouseholdBalanceRowDto>>;
+
+internal sealed class ListHouseholdBalancesHandler(AppDbContext db, IPeriodService periods, TimeProvider time)
+    : IQueryHandler<ListHouseholdBalancesQuery, PagedResult<HouseholdBalanceRowDto>>
+{
+    public async Task<PagedResult<HouseholdBalanceRowDto>> Handle(ListHouseholdBalancesQuery q, CancellationToken ct)
+    {
+        var page = Paging.NormalizePage(q.Page);
+        var size = Paging.NormalizePageSize(q.PageSize);
+        var period = await LedgerAccess.ResolvePeriod(db, periods, time, q.PeriodId, ct);
+        if (period is null) return new PagedResult<HouseholdBalanceRowDto>([], page, size, 0);
+
+        var calc = SettlementCalculator.Calculate(await LedgerAggregates.ForPeriod(db, period.Id, null, ct));
+        var ids = calc.Select(c => c.HouseholdId).ToList();
+        var households = db.Households.AsNoTracking().Where(h => ids.Contains(h.Id));
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            var pattern = Paging.LikePattern(q.Search);
+            households = households.Where(h => EF.Functions.ILike(h.MemberNo, pattern) || EF.Functions.ILike(h.DisplayName, pattern));
+        }
+        var matched = await households.OrderBy(h => h.MemberNo).Select(h => new LedgerHouseholdDto(h.Id, h.MemberNo, h.DisplayName)).ToListAsync(ct);
+        var byId = calc.ToDictionary(c => c.HouseholdId);
+        var items = matched.Skip((page - 1) * size).Take(size).Select(h => new HouseholdBalanceRowDto(h, BalanceSummaryDto.From(byId[h.Id]))).ToList();
+        return new PagedResult<HouseholdBalanceRowDto>(items, page, size, matched.Count);
+    }
+}
+
+// ---- Ters kayıt (mali düzeltme) ----
+/// <summary>Kaydı silmez/değiştirmez; yönü tersine ters kayıt ekler (şimdiki açık döneme). Aynı kayıt iki kez ters çevrilemez.</summary>
+[RequirePermission(Perm.Ledger.EntryReverse)]
+public sealed record ReverseLedgerEntryCommand(Guid EntryId, string Reason) : ICommand<LedgerEntryIdResult>;
+
+internal sealed class ReverseLedgerEntryValidator : AbstractValidator<ReverseLedgerEntryCommand>
+{
+    public ReverseLedgerEntryValidator()
+    {
+        RuleFor(x => x.EntryId).NotEmpty();
+        RuleFor(x => x.Reason).NotEmpty().MinimumLength(3).MaximumLength(300).WithName("Gerekçe");
+    }
+}
+
+internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger, IAuditContext audit)
+    : ICommandHandler<ReverseLedgerEntryCommand, LedgerEntryIdResult>
+{
+    public async Task<LedgerEntryIdResult> Handle(ReverseLedgerEntryCommand c, CancellationToken ct)
+    {
+        var household = await db.LedgerEntries.AsNoTracking().Where(e => e.Id == c.EntryId).Select(e => (Guid?)e.HouseholdId).FirstOrDefaultAsync(ct)
+            ?? throw new ApiException(ApiErrorCodes.NotFound, "Cari hesap kaydı bulunamadı.", StatusCodes.Status404NotFound);
+        audit.OnBehalfOfHouseholdId = household; // "kim adına": düzeltilen kaydın hanesi (başarısız denemede de görünür)
+        audit.Note = c.Reason.Trim();
+        var result = await ledger.Reverse(c.EntryId, c.Reason, ct);
+        return new LedgerEntryIdResult(result.EntryId);
+    }
+}

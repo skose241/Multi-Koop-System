@@ -3,6 +3,9 @@ using MultiKoop.Api.Common.Auditing;
 using MultiKoop.Api.Modules.Access.Domain;
 using MultiKoop.Api.Modules.Auth.Domain;
 using MultiKoop.Api.Modules.Households.Domain;
+using MultiKoop.Api.Modules.Ledger.Domain;
+using MultiKoop.Api.Modules.Prices.Domain;
+using MultiKoop.Api.Modules.Settlement.Domain;
 using MultiKoop.Api.Modules.Notifications;
 
 namespace MultiKoop.Api.Common.Persistence;
@@ -28,6 +31,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<SmsLogEntry> SmsLog => Set<SmsLogEntry>();
     public DbSet<OtpQuotaReset> OtpQuotaResets => Set<OtpQuotaReset>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<SettlementPeriod> SettlementPeriods => Set<SettlementPeriod>();
+    public DbSet<PeriodSettings> PeriodSettings => Set<PeriodSettings>();
+    public DbSet<SettlementRun> SettlementRuns => Set<SettlementRun>();
+    public DbSet<SettlementLine> SettlementLines => Set<SettlementLine>();
+    public DbSet<PriceItem> PriceItems => Set<PriceItem>();
+    public DbSet<PriceVersion> PriceVersions => Set<PriceVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

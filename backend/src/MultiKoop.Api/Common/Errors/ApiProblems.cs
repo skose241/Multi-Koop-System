@@ -75,6 +75,8 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsSer
 
         if (DatabaseErrors.IsUniqueViolation(exception))
             logger.LogWarning("Tekillik kısıtı ihlali (409): {Path} kısıt={Constraint}", httpContext.Request.Path.Value, DatabaseErrors.ConstraintOf(exception));
+        else if (DatabaseErrors.FindTriggerError(exception) is { } trig)
+            logger.LogWarning("Veritabanı kuralı reddi: {Path} kod={SqlState}", httpContext.Request.Path.Value, trig.SqlState);
         else if (exception is not (RequestValidationException or ApiException))
             logger.LogError(exception, "Beklenmeyen hata: {Path}", httpContext.Request.Path.Value);
 

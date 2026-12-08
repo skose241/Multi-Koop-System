@@ -74,13 +74,14 @@ public static class PermissionCatalog
         // Cari Hesap, Fiyatlar ve Hakediş (Faz 2)
         Own(Perm.Ledger.ViewOwn, "Kendi hanesinin cari hesap dökümünü görme", Ledger, "Cari hesap dökümünü görme", financial: true),
         All(Perm.Ledger.View, "Cari hesap dökümünü görme", Ledger, "Cari hesap dökümünü görme", financial: true),
-        All(Perm.Prices.View, "Fiyatları ve fiyat geçmişini görme", Ledger, "Fiyatları ve fiyat geçmişini görme", everyHouseholdUser: true),
         All(Perm.Prices.Manage, "Fiyat ve işlem bedeli girme", Ledger, "Fiyat ve işlem bedeli girme", financial: true),
         All(Perm.Ledger.OpeningBalanceImport, "Açılış bakiyesi içe aktarma", Ledger, "Açılış bakiyesi içe aktarma", financial: true),
         All(Perm.Settlement.Prepare, "Hakedişi hazırlama (taslak)", Ledger, "Hakedişi hazırlama (taslak)", financial: true),
         All(Perm.Settlement.Approve, "Hakedişi onaylama ve dönemi kilitleme", Ledger, "Hakedişi onaylama ve dönemi kilitleme", financial: true),
         All(Perm.Settlement.PayoutRecord, "Çiftçiye ödemeyi kaydetme", Ledger, "Çiftçiye ödemeyi kaydetme", financial: true),
         All(Perm.Reports.View, "Raporlar ve dışa aktarma", Ledger, "Raporlar ve dışa aktarma", financial: true),
+        All(Perm.Ledger.EntryReverse, "Cari hesap kaydını ters çevirme (mali düzeltme)", Ledger, "Cari hesap kaydını ters çevirme (mali düzeltme)", financial: true),
+        All(Perm.Settlement.PeriodSettingsManage, "Hakediş dönem başlangıç gününü belirleme", Ledger, "Hakediş dönem başlangıç gününü belirleme", financial: true),
 
         // Süt (Faz 3)
         Own(Perm.Milk.ViewOwn, "Kendi hanesinin süt kayıtlarını görme", Milk, "Süt kayıtlarını görme"),
@@ -155,13 +156,15 @@ public static class Perm
         public const string ViewOwn = "Ledger.View.Own";
         public const string View = "Ledger.View";
         public const string OpeningBalanceImport = "Ledger.OpeningBalance.Import";
+        public const string EntryReverse = "Ledger.Entry.Reverse";
     }
-    public static class Prices { public const string View = "Prices.View"; public const string Manage = "Prices.Manage"; }
+    public static class Prices { public const string Manage = "Prices.Manage"; }
     public static class Settlement
     {
         public const string Prepare = "Settlement.Prepare";
         public const string Approve = "Settlement.Approve";
         public const string PayoutRecord = "Settlement.Payout.Record";
+        public const string PeriodSettingsManage = "Settlement.PeriodSettings.Manage";
     }
     public static class Reports { public const string View = "Reports.View"; }
     public static class Milk

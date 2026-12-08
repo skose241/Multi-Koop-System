@@ -69,10 +69,13 @@ export default function MemberImportPage() {
   };
 
   const runApply = async () => {
-    if (!file) return;
+    if (!file || !result) return;
     setError(null);
     try {
-      const response = await apply.mutateAsync({ data: { file } });
+      // Önizlemedeki dosya özeti geri gönderilir: farklı dosya sunucuda 409 ile reddedilir.
+      const response = await apply.mutateAsync({
+        data: { file, expectedSha256: result.fileSha256 },
+      });
       setApplied(response.data);
       setResult(null);
       void message.success('Üyeler içe aktarıldı.');

@@ -41,12 +41,29 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
         await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.RoleSeed, "kurulum: eksik rollerin eklenmesi", SeedRoles, ct);
         await VerifyInvariants(ct);
         await BootstrapSystemOwner(ct);
+        await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.PriceItemSeed, "kurulum: süt fiyat kalemi", SeedPriceItems, ct);
 
         if (env.IsDevelopment() && config.GetValue<bool>("Seed:Demo:Enabled"))
+        {
             await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoSeed, "yalnızca Development: demo veri", DemoSeed.Run, ct);
+            await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoLedgerSeed, "yalnızca Development: demo cari hesap", DemoLedgerSeed.Run, ct);
+        }
     }
 
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>Süt fiyat kalemi (kg) yoksa ekler; fiyatı muhasebe girer. Diğer kalemleri muhasebe tanımlar.</summary>
+    private static async Task SeedPriceItems(IServiceProvider sp)
+    {
+        var db = sp.GetRequiredService<AppDbContext>();
+        if (await db.PriceItems.AnyAsync(i => i.Code == "milk")) return;
+        db.PriceItems.Add(new Modules.Prices.Domain.PriceItem
+        {
+            Id = Guid.CreateVersion7(), Code = "milk", Name = "Süt", Unit = Modules.Ledger.Domain.LedgerUnit.Kg,
+            Module = Modules.Ledger.Domain.LedgerSources.Milk, CreatedAt = sp.GetRequiredService<TimeProvider>().GetUtcNow(),
+        });
+        await db.SaveChangesAsync();
+    }
 
     /// <summary>Yalnızca EKSİK rolleri ekler; var olan rolün izinlerine dokunmaz.</summary>
     private static async Task SeedRoles(IServiceProvider sp)
@@ -195,5 +212,52 @@ internal static class DemoSeed
             db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = role.Id, AssignedAt = time });
         }
         await db.SaveChangesAsync();
+    }
+}
+
+/// <summary>Yalnızca Development: demo fiyatlar ve birkaç örnek cari kayıt (süt alacağı, kesinti). Tekrar çalıştırılırsa yeniden eklemez.</summary>
+internal static class DemoLedgerSeed
+{
+    public static async Task Run(IServiceProvider sp)
+    {
+        var db = sp.GetRequiredService<AppDbContext>();
+        var ledger = sp.GetRequiredService<Modules.Ledger.Services.ILedger>();
+        var time = sp.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (await db.LedgerEntries.AnyAsync(e => e.Description != null && e.Description.StartsWith("DEMO:"))) return;
+
+        var milk = await db.PriceItems.FirstAsync(i => i.Code == "milk");
+        var feed = await db.PriceItems.FirstOrDefaultAsync(i => i.Code == "yem-cuval");
+        if (feed is null)
+        {
+            feed = new Modules.Prices.Domain.PriceItem
+            {
+                Id = Guid.CreateVersion7(), Code = "yem-cuval", Name = "Süt yemi (çuval)", Unit = Modules.Ledger.Domain.LedgerUnit.Bag,
+                Module = Modules.Ledger.Domain.LedgerSources.Feed, CreatedAt = time,
+            };
+            db.PriceItems.Add(feed);
+        }
+        var today = Common.TurkeyTime.ToLocalDate(time);
+        var from = Common.TurkeyTime.StartOfDay(today);
+        if (!await db.PriceVersions.AnyAsync(v => v.PriceItemId == milk.Id))
+            db.PriceVersions.Add(new Modules.Prices.Domain.PriceVersion { Id = Guid.CreateVersion7(), PriceItemId = milk.Id, ValidFrom = from.AddDays(-60), Price = 17.50m, Note = "DEMO", CreatedAt = time });
+        if (!await db.PriceVersions.AnyAsync(v => v.PriceItemId == milk.Id && v.ValidFrom == from.AddDays(-20)))
+            db.PriceVersions.Add(new Modules.Prices.Domain.PriceVersion { Id = Guid.CreateVersion7(), PriceItemId = milk.Id, ValidFrom = from.AddDays(-20), Price = 18.50m, Note = "DEMO", CreatedAt = time });
+        if (!await db.PriceVersions.AnyAsync(v => v.PriceItemId == feed.Id))
+            db.PriceVersions.Add(new Modules.Prices.Domain.PriceVersion { Id = Guid.CreateVersion7(), PriceItemId = feed.Id, ValidFrom = from.AddDays(-60), Price = 640m, Note = "DEMO", CreatedAt = time });
+        await db.SaveChangesAsync();
+
+        var households = await db.Households.Where(h => h.MemberNo.StartsWith("DEMO-")).OrderBy(h => h.MemberNo).Take(3).ToListAsync();
+        var i = 0;
+        foreach (var h in households)
+        {
+            i++;
+            var kg = 400m * i;
+            await ledger.Append(Modules.Ledger.Services.LedgerAppendRequest.ForQuantity(h.Id, Modules.Ledger.Domain.LedgerDirection.Credit,
+                Modules.Ledger.Domain.LedgerCategory.MilkEarning, Modules.Ledger.Domain.LedgerUnit.Kg, kg, 18.50m,
+                Modules.Ledger.Domain.LedgerSources.Milk, Guid.CreateVersion7(), description: "DEMO: süt alacağı"), default);
+            await ledger.Append(Modules.Ledger.Services.LedgerAppendRequest.ForQuantity(h.Id, Modules.Ledger.Domain.LedgerDirection.Debit,
+                Modules.Ledger.Domain.LedgerCategory.ModuleCharge, Modules.Ledger.Domain.LedgerUnit.Bag, 2 * i, 640m,
+                Modules.Ledger.Domain.LedgerSources.Feed, Guid.CreateVersion7(), description: "DEMO: yem kesintisi"), default);
+        }
     }
 }

@@ -75,6 +75,7 @@ Kritik yok. Build/test temiz (5 koşunun 5'i 105/105; bir koşuda 1 test Npgsql 
 - Docker/Caddy: `Proxy__KnownNetworks__0=<caddy ağı CIDR>` verilmeli.
 
 ### Açık konular / ileriki fazlar
+- **Faz 10 (2026-12-08):** DB kullanıcılarını ayır (migration/tablo sahibi ≠ uygulama kullanıcısı, uygulamada TRIGGER yetkisi yok) — yoksa defter/audit/dönem kilidi tetikleyicileri kapatılabilir. Production'da `Auth__AllowedOrigins__0` + `Proxy__KnownNetworks` + gerçek SMS sağlayıcısı + duman testi. `docs/yol-haritasi.md` Faz 10'a eklendi.
 - Su: örnek dosyadaki "maks 15 saat" büyük ihtimalle tek seferlik üst sınırın değeri — Faz 8'de netleştir.
 - Faz 6: market ürün açıklamasının ertesi ay silinmesi (depolama şişmesi için düşünülmüştü; önerim: silmeyelim, itirazlarda gerekli; gerekirse arşiv).
 - Eski projedeki diğer kurallar (havuz kapasitesi/dolum süresi, bölge kısıtları, "çiftçi başvurur, çalışan yerleştirir", telefon değişikliğinde 72 saat bekleme) **ilerledikçe** değerlendirilecek.

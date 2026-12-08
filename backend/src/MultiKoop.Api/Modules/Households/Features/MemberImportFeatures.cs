@@ -18,8 +18,9 @@ public sealed record ImportRowPreviewDto(
     int RowNumber, string MemberNo, string FullName, string MaskedNationalId, ImportAction Action,
     IReadOnlyList<string> Errors, IReadOnlyList<string> Warnings);
 
+/// <param name="FileSha256">İncelenen dosyanın SHA-256 özeti; uygulama çağrısında aynen geri gönderilir (farklı dosya 409 ile reddedilir).</param>
 public sealed record MemberImportPreviewDto(
-    int AddCount, int UpdateCount, int UnchangedCount, int ErrorCount, bool CanApply, IReadOnlyList<ImportRowPreviewDto> Rows);
+    int AddCount, int UpdateCount, int UnchangedCount, int ErrorCount, bool CanApply, string FileSha256, IReadOnlyList<ImportRowPreviewDto> Rows);
 
 public sealed record MemberImportResultDto(int AddedCount, int UpdatedCount, int UnchangedCount);
 
@@ -72,13 +73,13 @@ internal sealed class PreviewMemberImportHandler(MemberImportPlanner planner) : 
             NationalId.HasValidFormat(p.Input.NationalId) ? NationalId.Mask(p.Input.NationalId) : "", p.Action, p.Errors, p.Warnings)).ToList();
         int Count(ImportAction a) => plan.Count(p => p.Action == a);
         return new MemberImportPreviewDto(Count(ImportAction.Add), Count(ImportAction.Update), Count(ImportAction.Unchanged),
-            Count(ImportAction.Error), Count(ImportAction.Error) == 0 && plan.Count > 0, rows);
+            Count(ImportAction.Error), Count(ImportAction.Error) == 0 && plan.Count > 0, ImportFileHash.Compute(q.Content), rows);
     }
 }
 
 // ---- Uygula (hepsi ya da hiçbiri) ----
 [RequirePermission(Perm.Households.Import)]
-public sealed record ApplyMemberImportCommand(string FileName, byte[] Content) : ICommand<MemberImportResultDto>;
+public sealed record ApplyMemberImportCommand(string FileName, byte[] Content, string ExpectedSha256) : ICommand<MemberImportResultDto>;
 
 internal sealed class ApplyMemberImportHandler(
     MemberImportPlanner planner, AppDbContext db, INationalIdProtector protector, IPermissionCache cache,
@@ -86,6 +87,7 @@ internal sealed class ApplyMemberImportHandler(
 {
     public async Task<MemberImportResultDto> Handle(ApplyMemberImportCommand c, CancellationToken ct)
     {
+        ImportFileHash.EnsureMatches(c.ExpectedSha256, c.Content);
         var plan = await planner.Plan(c.FileName, c.Content, ct);
         if (plan.Count == 0) throw new ApiException(ApiErrorCodes.BadRequest, "Dosyada içe aktarılacak satır yok.");
         var failed = plan.Where(p => p.Action == ImportAction.Error).ToList();

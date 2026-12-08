@@ -1174,11 +1174,17 @@ export const getApplyMemberImportUrl = () => {
 }
 
 /**
- * @summary Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Aynı dosya yeniden gönderilir.
+ * @summary Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Önizlemedeki dosya ve özeti (expectedSha256) gönderilir; farklı dosya 409 ile reddedilir.
  */
 export const applyMemberImport = async (applyMemberImportBody: ApplyMemberImportBody, options?: Parameters<typeof apiFetch>[1]): Promise<applyMemberImportResponseSuccess> => {
     const formData = new FormData();
-formData.append(`file`, applyMemberImportBody.file);
+if(applyMemberImportBody.file !== undefined) {
+ formData.append(`file`, applyMemberImportBody.file);
+ }
+
+if(applyMemberImportBody.expectedSha256 !== undefined) {
+ formData.append(`expectedSha256`, applyMemberImportBody.expectedSha256);
+ }
 
   return apiFetch<applyMemberImportResponseSuccess>(getApplyMemberImportUrl(),
   {
@@ -1227,7 +1233,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ApplyMemberImportMutationError = ErrorType<ApiProblem>
     export type ApplyMemberImportMutationVariables = {data: ApplyMemberImportBody}
 
-    /** @summary Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Aynı dosya yeniden gönderilir. */
+    /** @summary Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Önizlemedeki dosya ve özeti (expectedSha256) gönderilir; farklı dosya 409 ile reddedilir. */
 export const useApplyMemberImport = <TError = ErrorType<ApiProblem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyMemberImport>>, TError,ApplyMemberImportMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

@@ -9,5 +9,11 @@
 import type { IFormFile } from './iFormFile';
 
 export type ApplyMemberImportBody = {
-  file: IFormFile;
-};
+  file?: IFormFile;
+} & {
+  expectedSha256?: string;
+} & Required<Pick<{
+  file?: IFormFile;
+} & {
+  expectedSha256?: string;
+}, 'file' | 'expectedSha256'>>;

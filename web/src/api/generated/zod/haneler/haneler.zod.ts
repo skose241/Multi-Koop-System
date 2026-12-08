@@ -187,6 +187,7 @@ export const PreviewMemberImportResponse = zod.object({
   "unchangedCount": zod.union([zod.int(),zod.stringFormat('int32', previewMemberImportResponseUnchangedCountRegExpTwo)]),
   "errorCount": zod.union([zod.int(),zod.stringFormat('int32', previewMemberImportResponseErrorCountRegExpTwo)]),
   "canApply": zod.boolean(),
+  "fileSha256": zod.string(),
   "rows": zod.array(zod.object({
   "rowNumber": zod.union([zod.int(),zod.stringFormat('int32', previewMemberImportResponseRowsItemRowNumberRegExpTwo)]),
   "memberNo": zod.string(),
@@ -199,11 +200,13 @@ export const PreviewMemberImportResponse = zod.object({
 })
 
 /**
- * @summary Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Aynı dosya yeniden gönderilir.
+ * @summary Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Önizlemedeki dosya ve özeti (expectedSha256) gönderilir; farklı dosya 409 ile reddedilir.
  */
 export const ApplyMemberImportBody = zod.object({
   "file": zod.instanceof(Blob)
-})
+}).and(zod.object({
+  "expectedSha256": zod.string()
+}))
 
 export const applyMemberImportResponseAddedCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const applyMemberImportResponseUpdatedCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');

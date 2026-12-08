@@ -18,5 +18,6 @@ export interface MemberImportPreviewDto {
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   errorCount: number | string;
   canApply: boolean;
+  fileSha256: string;
   rows: ImportRowPreviewDto[];
 }

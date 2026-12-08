@@ -16,5 +16,17 @@ public static class ApiErrorCodes
     public const string TooManyRequests = "too_many_requests";
     /// <summary>OTP kodu hatalı, süresi dolmuş, kullanılmış ya da eşleşen kayıt yok (hepsi için aynı yanıt).</summary>
     public const string InvalidOtp = "invalid_otp";
+    /// <summary>Kilitli (kapanmış) döneme kayıt girilemez (Faz 2).</summary>
+    public const string PeriodClosed = "period_closed";
+    /// <summary>Hakediş taslağı hazırlandıktan sonra defter değişti ya da taslak yeniden hesaplandı; onay için taslak yenilenmeli.</summary>
+    public const string StaleSettlementDraft = "stale_settlement_draft";
+    /// <summary>Defter yalnızca eklenir (MKP04): güncelleme/silme reddedildi.</summary>
+    public const string LedgerImmutable = "ledger_immutable";
+    /// <summary>Onaylanmış hakediş değiştirilemez (MKP05).</summary>
+    public const string SettlementLocked = "settlement_locked";
+    /// <summary>Fiyat geçmişi değiştirilemez; yalnızca henüz yürürlüğe girmemiş sürüm iptal edilir (MKP06).</summary>
+    public const string PriceHistoryImmutable = "price_history_immutable";
+    /// <summary>Kapanmış dönem yeniden açılamaz/silinemez, tarih aralığı değişmez (MKP07).</summary>
+    public const string PeriodImmutable = "period_immutable";
     public const string InternalError = "internal_error";
 }

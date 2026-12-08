@@ -484,12 +484,12 @@ public sealed class SystemOwnerUnionIntegrationTests : IAsyncLifetime
     [DbFact]
     public async Task Owner_cannot_add_out_of_whitelist_permission_to_a_role_it_already_holds_and_message_is_clear()
     {
-        var (roleId, key) = await Role(Perm.Prices.View);
+        var (roleId, key) = await Role(Perm.Audit.ViewTechnical);
         var me = await _f.CreateUser([Ss, key]);   // rol başkalarında da var
         var other = await _f.CreateUser([key]);
         var owner = _f.ClientFor(me.UserId);
 
-        var r = await owner.PutAsJsonAsync($"/api/roles/{roleId}/permissions", new { permissions = new[] { Perm.Prices.View, Perm.Households.Manage } });
+        var r = await owner.PutAsJsonAsync($"/api/roles/{roleId}/permissions", new { permissions = new[] { Perm.Audit.ViewTechnical, Perm.Households.Manage } });
         Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
         var body = await r.Content.ReadAsStringAsync();
         Assert.Contains("sistem sahibi", body);

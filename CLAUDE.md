@@ -206,6 +206,10 @@ Projede 2 farklı bildirim türü olacaktır:
 * Stopaj, Bağ-Kur, borsa payı gibi **yasal kesintiler bu sistemde hesaplanmaz**; mevcut muhasebe programında kalır. Hakediş = süt alacağı − modül kesintileri.
 * Dönem kapanışında **ödenmemiş veya kısmen ödenmiş artı bakiye de** (eksi bakiye gibi) devir kaydıyla sonraki döneme aktarılır; kısmi ödeme mümkündür.
 * **Süt kg fiyatı herkese tek fiyattır**, `ValidFrom` ile versiyonlanır; haneye özel fiyat yoktur.
+* Yeni fiyat **en erken ertesi gün** geçerli olur; henüz yürürlüğe girmemiş fiyat iptal edilebilir (silinmez, iptal olarak işaretlenir). Fiyatları giriş yapmış herkes görür.
+* Dönem ancak son günü (Türkiye saati) bittikten sonra kapatılır. Hakediş taslağından sonra deftere kayıt girildiyse YK onayı reddedilir, taslak yeniden hazırlanır.
+* Açılış bakiyesi aktarımında pozitif tutar = hanenin borcu, negatif = alacağı.
+* Ters (düzeltme) kaydın gerekçesi yalnızca personele görünür; çiftçi kendi dökümünde "Düzeltme kaydı" ve düzeltilen kaydı görür.
 
 ### Hane, Kişi ve Kullanıcı
 
