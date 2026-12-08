@@ -123,8 +123,16 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
     /// <summary>Bekleyen OTP isteklerini / uyarı SMS'lerini işler (arka plan çalışanının yaptığı iş).</summary>
     public async Task<int> RunJobs()
     {
-        using var scope = Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<IAuthJobProcessor>().ProcessPending(CancellationToken.None);
+        // Kuyruk boşalana kadar (önceki testlerden kalan işler de dahil; paylaşılan test veritabanı) birkaç tur.
+        var total = 0;
+        for (var i = 0; i < 20; i++)
+        {
+            using var scope = Services.CreateScope();
+            var n = await scope.ServiceProvider.GetRequiredService<IAuthJobProcessor>().ProcessPending(CancellationToken.None);
+            total += n;
+            if (n == 0) break;
+        }
+        return total;
     }
 
     public const string StrongPin = "739402";

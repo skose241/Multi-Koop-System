@@ -2512,6 +2512,93 @@
         ]
       }
     },
+    "/api/households/{id}/otp-quota/reset": {
+      "post": {
+        "tags": [
+          "Haneler"
+        ],
+        "summary": "Hane sorumlusunun günlük OTP (SMS) kotasını sıfırlar; OTP doğrulama kilitlerini kaldırır. Audit kaydı oluşur.",
+        "operationId": "ResetOtpQuota",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpQuotaResetResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Geçersiz istek",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kayıt bulunamadı",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Beklenmeyen bir hata oluştu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kimlik doğrulaması gerekli",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bu işlem için yetkiniz yok",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/notifications": {
       "get": {
         "tags": [
@@ -3657,6 +3744,23 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "OtpQuotaResetResult": {
+        "required": [
+          "householdId",
+          "resetAt"
+        ],
+        "type": "object",
+        "properties": {
+          "householdId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resetAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

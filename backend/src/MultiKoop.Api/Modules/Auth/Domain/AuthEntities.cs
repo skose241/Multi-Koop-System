@@ -48,17 +48,33 @@ public sealed class RefreshToken
     public DateTimeOffset? UsedAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
     public string? RevokeReason { get; set; }
+    /// <summary>
+    /// Doluysa bu belirteç, <see cref="UsedAt"/> toleransı içinde yeniden gelen bir ESKİ belirtecin kardeş yenilemesi olarak verildi
+    /// (eşzamanlı yenileme / yeniden deneme). Tolerans içindeki yeniden oynatma sayısını sınırlamak için tutulur.
+    /// </summary>
+    public Guid? PreviousTokenId { get; set; }
 }
 
-public enum LockScope { IpPair, Tc }
+/// <summary>
+/// IpPair/Tc: PIN girişi kilitleri. OtpIpPair: OTP doğrulamada yanlış kod kilidi (TC+IP); giriş kilitleriyle karışmaz.
+/// </summary>
+public enum LockScope { IpPair, Tc, OtpIpPair }
 
-/// <summary>Başarısız PIN denemesi (yalnızca TANINMAYAN cihazlardan). Sayaç yerine kayıt: ekleme atomiktir, sayım pencereyle yapılır.</summary>
+public enum AttemptKind { Login, Otp }
+
+/// <summary>
+/// Başarısız deneme (PIN: yalnızca TANINMAYAN cihazlardan; OTP: her cihaz). Sayaç yerine kayıt: ekleme atomiktir, sayım pencereyle yapılır.
+/// <see cref="IsPending"/>: deneme doğrulanmadan ÖNCE (TC advisory kilidi altında) yer ayrıldı, sonucu henüz bilinmiyor; başarıda silinir,
+/// başarısızlıkta onaylanır. Böylece "kilidi kontrol et -> doğrula -> kaydet" yarışı kapanır.
+/// </summary>
 public sealed class LoginFailure
 {
     public Guid Id { get; set; }
+    public AttemptKind Kind { get; set; }
     public string TcHash { get; set; } = "";
     public string IpHash { get; set; } = "";
     public DateTimeOffset OccurredAt { get; set; }
+    public bool IsPending { get; set; }
 }
 
 /// <summary>Uygulanan kilit (TC+IP ya da TC geniş). TC kayıtlı olmasa da aynı kurallarla yazılır (numaralandırma yok).</summary>
@@ -84,6 +100,10 @@ public sealed class OtpRequestJob
     public string IpHash { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
+    /// <summary>İşleme hatası sayısı; üst sınırda <see cref="FailedAt"/> dolar ve iş kuyruğu bir daha almaz (zehirli iş kuyruğu kilitlemez).</summary>
+    public int Attempts { get; set; }
+    public DateTimeOffset? FailedAt { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
 }
 
 public enum SmsKind { Otp, Alert }
@@ -97,6 +117,9 @@ public sealed class SmsOutboxItem
     public string Text { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset? FailedAt { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
 }
 
 /// <summary>Gerçekten gönderilmiş SMS kaydı: kota yalnızca bunları sayar.</summary>
@@ -107,4 +130,17 @@ public sealed class SmsLogEntry
     public string PhoneHash { get; set; } = "";
     public SmsKind Kind { get; set; }
     public DateTimeOffset SentAt { get; set; }
+}
+
+/// <summary>
+/// Personelin (muhasebe) günlük OTP kotasını sıfırlaması. <c>sms_log</c> silinmez (gönderim kaydı/maliyet izi kalır);
+/// kota yalnızca sıfırlamadan SONRA gönderilen OTP SMS'lerini sayar.
+/// </summary>
+public sealed class OtpQuotaReset
+{
+    public Guid Id { get; set; }
+    public Guid PersonId { get; set; }
+    public string PhoneHash { get; set; } = "";
+    public DateTimeOffset ResetAt { get; set; }
+    public Guid? ByUserId { get; set; }
 }

@@ -18,10 +18,12 @@ public static class SecurityEvents
 }
 
 /// <summary>
-/// Güvenlik uyarılarını hesap sahibine iletir: hane SMS tercihliyse SMS (gönderim kuyruğu; kota gönderim anında), değilse
-/// (Uygulama tercihli hane ya da hane dışı personel) uygulama içi bildirim. İçerikte kişisel veri yoktur. SaveChanges çağırmaz.
+/// Güvenlik uyarılarını hesap sahibine iletir: hane SMS tercihliyse SMS (gönderim kuyruğu), değilse
+/// (Uygulama tercihli hane ya da hane dışı personel) uygulama içi bildirim. SMS tercihli kişiye günde en fazla
+/// <paramref name="maxAlertSmsPerPersonPerDay"/> uyarı SMS'i kuyruğa alınır (maliyet/kötüye kullanım sınırı); fazlası uygulama içi bildirim olarak
+/// kalır (kaybolmaz). İçerikte kişisel veri yoktur. SaveChanges çağırmaz.
 /// </summary>
-public sealed class SecurityNotifier(AppDbContext db, TimeProvider time)
+public sealed class SecurityNotifier(AppDbContext db, TimeProvider time, int maxAlertSmsPerPersonPerDay = 1)
 {
     public const string UnrecognizedDeviceBody = "Hesabınıza tanınmayan bir cihazdan hatalı giriş denemesi yapıldı. Siz değilseniz yönetimle iletişime geçin.";
     public const string PinInvalidatedBody = "Çok sayıda hatalı deneme nedeniyle PIN'iniz geçersiz kılındı. Giriş için 'PIN'imi unuttum' ile yeni PIN belirleyin.";
@@ -33,10 +35,21 @@ public sealed class SecurityNotifier(AppDbContext db, TimeProvider time)
             .Join(db.Households, r => r.HouseholdId, h => h.Id, (_, h) => h.NotificationChannel)
             .AnyAsync(c => c == NotificationChannel.Sms, ct);
         var now = time.GetUtcNow();
-        if (smsChannel)
+        if (smsChannel && (IsCritical(type) || !await SmsQuotaFull(personId, now, ct)))
             db.SmsOutbox.Add(new SmsOutboxItem { Id = Guid.CreateVersion7(), PersonId = personId, Type = type, Text = $"{title}: {body}", CreatedAt = now });
         else
             db.Notifications.Add(new Notification { Id = Guid.CreateVersion7(), UserId = userId, Type = type, Title = title, Body = body, CreatedAt = now });
+    }
+
+    /// <summary>Kritik uyarılar (PIN geçersiz, oturum çalınma şüphesi) günlük uyarı SMS kotasından muaftır; kendi seyreltmeleri çağıranda.</summary>
+    public static bool IsCritical(string type) => type is NotificationTypes.PinInvalidated or NotificationTypes.SessionTheftSuspected;
+
+    private async Task<bool> SmsQuotaFull(Guid personId, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now.AddHours(-24);
+        var saved = await db.SmsOutbox.CountAsync(x => x.PersonId == personId && x.Type == NotificationTypes.UnrecognizedDeviceAttempt && x.FailedAt == null && x.CreatedAt > since, ct);
+        var unsaved = db.SmsOutbox.Local.Count(x => x.PersonId == personId && x.Type == NotificationTypes.UnrecognizedDeviceAttempt && x.CreatedAt > since && db.Entry(x).State == EntityState.Added);
+        return saved + unsaved >= maxAlertSmsPerPersonPerDay;
     }
 
     /// <summary>Aynı türdeki son uyarının zamanı (uygulama içi bildirim ya da SMS kuyruğu; seyreltme için).</summary>

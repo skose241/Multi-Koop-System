@@ -116,7 +116,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * Scrutor (dependency injection decorator/assembly scanning)
 * Kendi kullanıcı modeli + ASP.NET Core Identity'nin `PasswordHasher`'ı (PIN saklama) *(2026-12-04, kullanıcı kararı — Identity'nin kullanıcı/şifre modeli TC + PIN + OTP akışına ve TC'nin şifreli + HMAC saklanmasına uymadığı için tam Identity kullanılmaz)*
 * JWT + refresh token
-* Hangfire + Hangfire.PostgreSql (arka plan işleri — Excel/PDF import, raporlar, ağır hesaplamalar)
+* Hangfire + Hangfire.PostgreSql (arka plan işleri — Excel/PDF import, raporlar, ağır hesaplamalar). *OTP/SMS kuyruğu Hangfire yerine DB outbox + BackgroundService ile çalışır (aynı transaction, yeniden başlatmada kaybolmaz) — 2026-12-08, kullanıcı kararı*
 * Serilog (loglama)
 * ClosedXML (Excel okuma/yazma)
 * PdfPig (PDF okuma)
@@ -172,8 +172,11 @@ Projede 2 farklı bildirim türü olacaktır:
 * **Şifre = 6 haneli, yalnızca rakam (PIN);** kolay PIN'ler (aynı haneler, ardışık/tekrarlı desenler, doğum yılı biçimi, kişinin TC'si veya telefonunun parçası) reddedilir
 * **Kilit kuralları:**
   * TC+IP birlikte (aynı TC'ye aynı IP'den 5 yanlış denemede 15 dk IP kilidi)
-  * TC başına geniş sınır (1 saatte 30 yanlış denemede 1 saat TC kilidi; bu sınır art arda 3 kez dolarsa PIN geçersiz olur, yalnızca OTP ile yeni PIN belirlenir)
-* SMS (OTP) kotası yalnızca gerçekten gönderilen SMS'leri sayar; kota dolunca yanıt değişmez, SMS sessizce gönderilmez
+  * TC başına geniş sınır (1 saatte 30 yanlış denemede 1 saat TC kilidi; bu sınır kısa bir zaman penceresinde art arda 3 kez dolarsa PIN geçersiz olur, yalnızca OTP ile yeni PIN belirlenir; hesap sahibi son 30 günde kendi tanınan cihazından giriş/oturum yenileme yaptıysa PIN geçersizleşmez)
+* SMS (OTP) kotası yalnızca gerçekten gönderilen SMS'leri sayar; kota dolunca yanıt değişmez, SMS sessizce gönderilmez. Muhasebe bir kişinin günlük OTP kotasını sıfırlayabilir
+* Yanlış OTP denemeleri TC+IP bazında sayılır; başka yerden gelen yanlış denemeler kişinin geçerli kodunu geçersiz kılamaz
+* OTP isteğinde IP başına sınır yüksek tutulur (ortak Wi-Fi/CGNAT); asıl sınır kişi (TC+telefon) bazındadır
+* Aynı refresh token kısa tolerans (30 sn) içinde tekrar gelirse çalınma sayılmaz; çalınma bildirimleri saatte bire seyreltilir
 
 ---
 
@@ -252,7 +255,7 @@ Projede 2 farklı bildirim türü olacaktır:
 
 ### Cihaz Tanıma ve Kilit
 
-* Denemenin hesap sahibinden gelip gelmediği IP ile değil **tanınan cihaz** ile belirlenir (geçerli refresh token'ı olan, daha önce başarılı giriş yapılmış cihaz).
+* Denemenin hesap sahibinden gelip gelmediği IP ile değil **tanınan cihaz** ile belirlenir (daha önce başarılı giriş yapılmış, cihaz belirteci iptal edilmemiş ve son 90 gün içinde görülmüş cihaz; çıkış yapılınca cihaz tanınmaz olur).
 * Kilit kuralları yalnızca **tanınmayan cihazlardan** gelen denemelere uygulanır; hesap sahibi kendi tanınan cihazından kilitlenmez.
 * Tanınmayan cihazdan başarısız denemelerde hesap sahibine uyarı bildirimi gönderilir.
 

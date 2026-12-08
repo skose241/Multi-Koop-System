@@ -59,6 +59,7 @@ public static class PermissionCatalog
         All(Perm.Households.Manage, "Hane ekleme/düzenleme, sorumlu değişimi", GroupHouseholds, "Hane ekleme/düzenleme, sorumlu değişimi (TC + telefon)"),
         All(Perm.Households.Import, "Excel'den üye içe aktarma", GroupHouseholds, "Excel'den üye içe aktarma"),
         All(Perm.Households.Deactivate, "Haneyi pasifleştirme/aktifleştirme", GroupHouseholds, "Haneyi pasifleştirme"),
+        All(Perm.Households.OtpQuotaReset, "Sorumlunun günlük OTP SMS kotasını sıfırlama", GroupHouseholds, "Günlük OTP (SMS) kotasını sıfırlama"),
         Own(Perm.Households.ChangeChannelOwn, "Kendi hanesinin bildirim kanalını değiştirme", GroupHouseholds, "Hane bildirim kanalını değiştirme (Uygulama/SMS)"),
         All(Perm.Households.ChangeChannel, "Hane bildirim kanalını değiştirme", GroupHouseholds, "Hane bildirim kanalını değiştirme (Uygulama/SMS)"),
         All(Perm.Users.Manage, "Kullanıcı açma/pasifleştirme, mali olmayan rol atama", GroupHouseholds, "Kullanıcı açma/pasifleştirme, mali olmayan rol atama"),
@@ -130,6 +131,7 @@ public static class Perm
         public const string Manage = "Households.Manage";
         public const string Import = "Households.Import";
         public const string Deactivate = "Households.Deactivate";
+        public const string OtpQuotaReset = "Households.OtpQuota.Reset";
         public const string ChangeChannelOwn = "Households.NotificationChannel.Change.Own";
         public const string ChangeChannel = "Households.NotificationChannel.Change";
     }

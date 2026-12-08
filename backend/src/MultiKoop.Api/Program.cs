@@ -56,6 +56,11 @@ builder.Services.AddHostedService<StartupInitializer>();
 
 var app = builder.Build();
 
+// K2: Production'da güvenilir vekil yoksa gerçek istemci IP'si okunamaz (herkes tek IP görünür): açık uyarı.
+if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing") && !StartupGuards.IsDocumentGeneration
+    && !ForwardedHeadersSetup.IsConfigured(app.Configuration))
+    app.Logger.LogWarning("{Message}", ForwardedHeadersSetup.UnconfiguredWarning);
+
 app.UseForwardedHeaders(); // en başta: sonraki her bileşen (hız sınırı, kilitler, log) gerçek IP'yi görür
 app.UseExceptionHandler();
 app.UseStatusCodePages();

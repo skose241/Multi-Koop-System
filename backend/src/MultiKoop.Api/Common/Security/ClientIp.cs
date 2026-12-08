@@ -17,8 +17,23 @@ public interface IClientIp
 
 public sealed class ClientIp(IHttpContextAccessor accessor, INationalIdProtector protector) : IClientIp
 {
-    public string Address => accessor.HttpContext?.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown";
+    public string Address => Normalize(accessor.HttpContext?.Connection.RemoteIpAddress);
     public string Hash => protector.Hash("ip:" + Address);
+
+    /// <summary>
+    /// Kilit/sınır anahtarı: IPv4 olduğu gibi (IPv4-mapped biçimde), IPv6 /64 önekine indirgenir (bir ev/abonelik genelde /64 alır;
+    /// aksi hâlde saldırgan adres döndürerek IP kilidini aşardı).
+    /// </summary>
+    public static string Normalize(IPAddress? address)
+    {
+        if (address is null) return "unknown";
+        if (address.IsIPv4MappedToIPv6 || address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            return address.MapToIPv6().ToString();
+        var bytes = address.GetAddressBytes();
+        if (bytes.Length != 16) return address.ToString();
+        Array.Clear(bytes, 8, 8);
+        return new IPAddress(bytes) + "/64";
+    }
 }
 
 /// <summary>
@@ -47,4 +62,13 @@ public static class ForwardedHeadersSetup
         if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0)
             options.ForwardedHeaders = ForwardedHeaders.None;
     }
+
+    /// <summary>Güvenilir vekil/ağ yapılandırılmış mı (<c>Proxy:KnownProxies</c> ya da <c>Proxy:KnownNetworks</c>).</summary>
+    public static bool IsConfigured(IConfiguration configuration) =>
+        (configuration.GetSection("Proxy:KnownProxies").Get<string[]>() ?? []).Any(v => IPAddress.TryParse(v, out _))
+        || (configuration.GetSection("Proxy:KnownNetworks").Get<string[]>() ?? []).Any(v => v.Contains('/'));
+
+    public const string UnconfiguredWarning =
+        "Proxy:KnownProxies / Proxy:KnownNetworks yapılandırılmamış: X-Forwarded-For YOK SAYILIR ve tüm istemciler reverse proxy'nin (Caddy) tek IP'si görünür. " +
+        "IP tabanlı kilitler (TC+IP) ve hız sınırı herkesi birlikte etkiler. Production'da zorunludur (örn. Proxy__KnownNetworks__0=<Caddy ağı CIDR>).";
 }

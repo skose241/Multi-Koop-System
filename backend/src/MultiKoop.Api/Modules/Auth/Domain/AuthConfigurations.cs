@@ -45,6 +45,7 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         b.HasIndex(x => x.TokenHash).IsUnique();
         b.HasIndex(x => x.FamilyId);
         b.HasIndex(x => x.UserId);
+        b.HasIndex(x => x.PreviousTokenId);
     }
 }
 
@@ -54,6 +55,8 @@ internal sealed class LoginFailureConfiguration : IEntityTypeConfiguration<Login
     {
         b.ToTable("login_failures");
         b.HasKey(x => x.Id);
+        b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(10).IsRequired().HasDefaultValue(AttemptKind.Login);
+        b.Property(x => x.IsPending).HasDefaultValue(false);
         b.Property(x => x.TcHash).HasMaxLength(64).IsRequired();
         b.Property(x => x.IpHash).HasMaxLength(64).IsRequired();
         b.HasIndex(x => new { x.TcHash, x.OccurredAt });
@@ -86,6 +89,7 @@ internal sealed class OtpRequestJobConfiguration : IEntityTypeConfiguration<OtpR
         b.Property(x => x.IpHash).HasMaxLength(64).IsRequired();
         b.HasIndex(x => x.ProcessedAt);
         b.HasIndex(x => new { x.IpHash, x.CreatedAt });
+        b.HasIndex(x => new { x.TcHash, x.PhoneHash, x.CreatedAt });
     }
 }
 
@@ -99,6 +103,19 @@ internal sealed class SmsOutboxConfiguration : IEntityTypeConfiguration<SmsOutbo
         b.Property(x => x.Text).HasMaxLength(300).IsRequired();
         b.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => x.ProcessedAt);
+    }
+}
+
+internal sealed class OtpQuotaResetConfiguration : IEntityTypeConfiguration<OtpQuotaReset>
+{
+    public void Configure(EntityTypeBuilder<OtpQuotaReset> b)
+    {
+        b.ToTable("otp_quota_resets");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.PhoneHash).HasMaxLength(64).IsRequired();
+        b.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.PersonId, x.ResetAt });
+        b.HasIndex(x => new { x.PhoneHash, x.ResetAt });
     }
 }
 

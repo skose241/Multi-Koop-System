@@ -64,16 +64,23 @@ public sealed class AuthLockTests : AuthTestBase
     }
 
     [DbFact]
-    public async Task Concurrent_wrong_otp_codes_burn_the_code_with_exact_attempt_count()
+    public async Task Concurrent_wrong_otp_codes_from_one_ip_are_capped_at_five_and_do_not_burn_the_code_for_other_ips()
     {
         var u = await F.CreateUser([]);
         var code = await F.RequestOtpCode(u);
         var wrong = code == "000000" ? "000001" : "000000";
+        var ip = NewIp();
         var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ =>
-            Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = wrong, newPin = ApiFactory.StrongPin })));
-        Assert.All(responses, r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
-        Assert.Equal(5, await Db(db => db.OtpCodes.Where(o => o.UserId == u.UserId).Select(o => o.FailedAttempts).SingleAsync()));
-        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code, newPin = ApiFactory.StrongPin })).StatusCode);
+            Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = wrong, newPin = ApiFactory.StrongPin }, ip)));
+        Assert.DoesNotContain(responses, r => (int)r.StatusCode >= 500);
+        Assert.Equal(5, responses.Count(r => r.StatusCode == HttpStatusCode.BadRequest));
+        Assert.Equal(7, responses.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests));
+        var hash = await TcHash(u.Tc);
+        Assert.Equal(5, await Db(db => db.LoginFailures.CountAsync(f => f.TcHash == hash && f.Kind == AttemptKind.Otp)));
+        Assert.Equal(1, await Db(db => db.LoginLocks.CountAsync(l => l.TcHash == hash && l.Scope == LockScope.OtpIpPair)));
+        // Kilitli IP'den doğru kod bile 429; kod yanmadı: başka IP'den doğru kod kabul edilir
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code, newPin = ApiFactory.StrongPin }, ip)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code, newPin = ApiFactory.StrongPin }, NewIp())).StatusCode);
     }
 
     [DbFact]
@@ -144,6 +151,7 @@ public sealed class AuthLockTests : AuthTestBase
     {
         var (u, session) = await UserWithPin();
         var hash = await TcHash(u.Tc);
+        F.Clock.Advance(TimeSpan.FromDays(31)); // hesap sahibi son 30 günde tanınan cihazından girmedi: PIN geçersizleştirme uygulanır
         for (var round = 1; round <= 3; round++)
         {
             var codes = await WrongLogins(u.Tc, 30, _ => NewIp()); // her biri farklı IP: TC+IP kilidi devreye girmez
@@ -178,16 +186,48 @@ public sealed class AuthLockTests : AuthTestBase
     }
 
     [DbFact]
-    public async Task Successful_login_between_wide_locks_resets_the_consecutive_count()
+    public async Task Owner_active_on_recognized_device_keeps_the_pin_but_tc_lock_still_applies()
     {
-        var (u, _) = await UserWithPin();
-        for (var round = 1; round <= 2; round++)
+        var (u, session) = await UserWithPin();
+        var hash = await TcHash(u.Tc);
+        for (var round = 1; round <= 3; round++)
         {
-            await WrongLogins(u.Tc, 30, _ => NewIp());
+            await WrongLogins(u.Tc, 30, _ => NewIp()); // tanınmayan cihazlar (saldırgan): TC kilidi her turda uygulanır
+            Assert.Equal(round, await Db(db => db.LoginLocks.CountAsync(l => l.TcHash == hash && l.Scope == LockScope.Tc)));
+            Assert.Equal(HttpStatusCode.TooManyRequests, (await Login(u.Tc, ApiFactory.StrongPin, null, NewIp())).StatusCode);
+            // Hesap sahibi tanınan cihazından girer (kilitten muaf): cihaz etkinliği yenilenir
+            Assert.Equal(HttpStatusCode.OK, (await Login(u.Tc, ApiFactory.StrongPin, session.DeviceToken, NewIp())).StatusCode);
             F.Clock.Advance(TimeSpan.FromMinutes(61));
         }
-        Assert.Equal(HttpStatusCode.OK, (await Login(u.Tc, ApiFactory.StrongPin, null, NewIp())).StatusCode); // arada başarılı giriş
-        await WrongLogins(u.Tc, 30, _ => NewIp());                                                         // 3. dolum, ama art arda değil
+        Assert.NotNull(await Db(db => db.Users.Where(x => x.Id == u.UserId).Select(x => x.PinHash).SingleAsync())); // PIN geçersizleşmedi
+        Assert.Equal(0, await AuditCount("PinInvalidated", u.UserId));
+    }
+
+    [DbFact]
+    public async Task Wide_lock_count_is_limited_to_a_time_window_so_old_locks_do_not_accumulate()
+    {
+        var (u, _) = await UserWithPin();
+        F.Clock.Advance(TimeSpan.FromDays(31)); // sahip etkin değil
+        for (var round = 1; round <= 3; round++)
+        {
+            await WrongLogins(u.Tc, 30, _ => NewIp());
+            F.Clock.Advance(TimeSpan.FromHours(25)); // aralarında 24 saatten fazla: "art arda" sayılmaz
+        }
+        Assert.NotNull(await Db(db => db.Users.Where(x => x.Id == u.UserId).Select(x => x.PinHash).SingleAsync()));
+    }
+
+    [DbFact]
+    public async Task Refresh_based_session_does_not_accumulate_wide_locks_over_a_month()
+    {
+        var (u, session) = await UserWithPin();
+        var refresh = session.RefreshToken!;
+        for (var day = 0; day < 3; day++)
+        {
+            await WrongLogins(u.Tc, 30, _ => NewIp()); // günde bir saldırı turu
+            var t = await Tokens(await Refresh(refresh)); // sahip refresh ile oturumu sürdürür (LastLoginAt değişmez)
+            refresh = t.RefreshToken!;
+            F.Clock.Advance(TimeSpan.FromHours(25));
+        }
         Assert.NotNull(await Db(db => db.Users.Where(x => x.Id == u.UserId).Select(x => x.PinHash).SingleAsync()));
     }
 

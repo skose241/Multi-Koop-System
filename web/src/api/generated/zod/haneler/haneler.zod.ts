@@ -216,3 +216,15 @@ export const ApplyMemberImportResponse = zod.object({
   "unchangedCount": zod.union([zod.int(),zod.stringFormat('int32', applyMemberImportResponseUnchangedCountRegExpTwo)])
 })
 
+/**
+ * @summary Hane sorumlusunun günlük OTP (SMS) kotasını sıfırlar; OTP doğrulama kilitlerini kaldırır. Audit kaydı oluşur.
+ */
+export const ResetOtpQuotaParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const ResetOtpQuotaResponse = zod.object({
+  "householdId": zod.uuid(),
+  "resetAt": zod.iso.datetime({"offset":true})
+})
+

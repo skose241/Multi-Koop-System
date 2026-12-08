@@ -16,7 +16,8 @@ public sealed class AuthSessionTests : AuthTestBase
         var second = await Tokens(await Refresh(first.RefreshToken));
         var third = await Tokens(await Refresh(second.RefreshToken));
 
-        // Saldırgan eski (rotasyonla kullanılmış) belirteci tekrar kullanır
+        // Saldırgan eski (rotasyonla kullanılmış) belirteci TOLERANS SÜRESİ DIŞINDA tekrar kullanır (tolerans içi: bkz. AuthRefreshToleranceTests)
+        F.Clock.Advance(TimeSpan.FromSeconds(31));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(first.RefreshToken)).StatusCode);
         // zincirin tamamı iptal: en yeni belirteç de çalışmaz
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(third.RefreshToken)).StatusCode);

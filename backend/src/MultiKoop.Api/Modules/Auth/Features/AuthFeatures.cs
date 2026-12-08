@@ -78,14 +78,16 @@ internal sealed class RequestOtpHandler(
         var o = options.Value.Otp;
         var ipHash = ip.Hash;
 
-        // Kuyruğu şişirme koruması: sınır aşılsa da yanıt ve yapılan iş (sayım + ekleme/atlama) dışarıdan ayırt edilemez.
-        var recent = await db.OtpRequestJobs.CountAsync(j => j.IpHash == ipHash && j.CreatedAt > now.AddHours(-1), ct);
-        if (recent < o.MaxQueuedPerIpPerHour)
+        // Kuyruğu şişirme koruması: sınırlar aşılsa da yanıt ve yapılan iş (iki sayım + ekleme/atlama) dışarıdan ayırt edilemez.
+        // IP sınırı gevşektir (ofis/CGNAT ortak IP'si köylüleri engellemesin); asıl sınır kişi (TC + telefon) bazındadır.
+        var tcHash = protector.Hash(c.NationalId);
+        var phoneHash = protector.Hash("phone:" + phone);
+        var since = now.AddHours(-1);
+        var byIp = await db.OtpRequestJobs.CountAsync(j => j.IpHash == ipHash && j.CreatedAt > since, ct);
+        var byPerson = await db.OtpRequestJobs.CountAsync(j => j.TcHash == tcHash && j.PhoneHash == phoneHash && j.CreatedAt > since, ct);
+        if (byIp < o.MaxQueuedPerIpPerHour && byPerson < o.MaxQueuedPerPersonPerHour)
         {
-            db.OtpRequestJobs.Add(new OtpRequestJob
-            {
-                Id = Guid.CreateVersion7(), TcHash = protector.Hash(c.NationalId), PhoneHash = protector.Hash("phone:" + phone), IpHash = ipHash, CreatedAt = now,
-            });
+            db.OtpRequestJobs.Add(new OtpRequestJob { Id = Guid.CreateVersion7(), TcHash = tcHash, PhoneHash = phoneHash, IpHash = ipHash, CreatedAt = now });
             await db.SaveChangesAsync(ct);
         }
         return new OtpRequestAcceptedDto("Bilgiler kayıtlarla eşleşiyorsa telefonunuza doğrulama kodu gönderilecektir.", o.ValidMinutes);
@@ -108,14 +110,20 @@ public sealed class SetPinWithOtpValidator : AbstractValidator<SetPinWithOtpComm
 }
 
 internal sealed class SetPinWithOtpHandler(
-    AppDbContext db, INationalIdProtector protector, IPinHasher pins, SessionService sessions, IOtpAttemptRecorder attempts,
+    AppDbContext db, INationalIdProtector protector, IPinHasher pins, SessionService sessions, ILoginGuard guard, IClientIp ip,
     IAuditContext audit, IPermissionCache cache, IPostCommitActions postCommit, TimeProvider time, IOptions<AuthOptions> options)
     : ICommandHandler<SetPinWithOtpCommand, AuthTokensDto>
 {
     public async Task<AuthTokensDto> Handle(SetPinWithOtpCommand c, CancellationToken ct)
     {
         var tcHash = protector.Hash(c.NationalId);
+        var ipHash = ip.Hash;
         var now = time.GetUtcNow();
+
+        // Yanlış kod denemesi TC+IP başına sayılır ve kilitlenir (kayıtlı/kayıtsız TC için aynı); başka bir IP'den gelen yanlış denemeler
+        // kurbanın geçerli kodunu YAKMAZ (kodun kendi sayacı yalnızca geniş bir üst sınırdır). Yer, doğrulamadan önce atomik ayrılır.
+        var reservation = await guard.Reserve(AttemptKind.Otp, tcHash, ipHash, ct) ?? throw new AuthLockedException();
+
         var user = await db.Users.Include(u => u.Person).FirstOrDefaultAsync(u => u.Person.NationalIdHash == tcHash, ct);
         if (user is not null) audit.Details = new AuditDetails { TargetUserId = user.Id, Summary = "OTP ile PIN belirleme denendi." };
 
@@ -128,12 +136,13 @@ internal sealed class SetPinWithOtpHandler(
         var matches = otp is not null && AuthCrypto.FixedTimeEquals(expected, otp.CodeHash);
         var outcome = otp is null
             ? OtpOutcome.Unusable
-            : OtpPolicy.Evaluate(now, otp.ExpiresAt, otp.FailedAttempts, options.Value.Otp.MaxWrongAttempts, false, matches);
+            : OtpPolicy.Evaluate(now, otp.ExpiresAt, otp.FailedAttempts, options.Value.Otp.MaxWrongAttemptsPerCode, false, matches);
         if (outcome != OtpOutcome.Ok)
         {
-            if (outcome == OtpOutcome.Wrong) await attempts.RecordWrong(tcHash, otp!.Id, ct);
+            await guard.ConfirmOtpFailure(reservation, tcHash, ipHash, outcome == OtpOutcome.Wrong ? otp!.Id : null, ct);
             throw AuthErrors.InvalidOtp();
         }
+        await guard.Release(reservation, ct); // kod doğru: başarı hata sayacına girmez
 
         // Kod doğru: PIN kuralları (yalnızca kod sahibi görür; kod tüketilmez, tekrar denenebilir).
         var person = user!.Person;
@@ -191,17 +200,20 @@ internal sealed class LoginHandler(
         // Tanınan cihaz kilitlenmez; kilit kuralları yalnızca tanınmayan cihaza uygulanır.
         var device = await sessions.FindRecognizedDevice(c.DeviceToken, user?.Id, ct);
         var recognized = device is not null;
-        if (LockPolicy.LocksApplyTo(recognized) && await guard.ActiveLockUntil(tcHash, ipHash, ct) is not null)
-            throw new AuthLockedException();
+        // Yer ayırma doğrulamadan ÖNCE ve atomik: eşzamanlı isteklerin en çok sınır kadarı PIN doğrulamasına ulaşır.
+        Guid? reservation = LockPolicy.LocksApplyTo(recognized)
+            ? await guard.Reserve(AttemptKind.Login, tcHash, ipHash, ct) ?? throw new AuthLockedException()
+            : null;
 
         // Kullanıcı yok / aktif değil / PIN yok: aynı maliyette sahte doğrulama (süre ayırt edilemesin).
         var hash = user is { Status: UserStatus.Active } ? user.PinHash : null;
         if (!pins.Verify(user?.Id ?? Guid.Empty, hash, c.Pin))
         {
             if (recognized) await guard.RecordRecognizedDeviceFailure(tcHash, device!.Id, ct);
-            else if ((await guard.RecordUnrecognizedFailure(tcHash, ipHash, user?.Id, ct)).AlreadyLocked) throw new AuthLockedException();
+            else await guard.ConfirmLoginFailure(reservation!.Value, tcHash, ipHash, user?.Id, ct);
             throw AuthErrors.InvalidCredentials();
         }
+        if (reservation is { } held) await guard.Release(held, ct);
 
         user!.LastLoginAt = time.GetUtcNow();
         var tokens = sessions.StartSession(user, device);
@@ -221,7 +233,7 @@ public sealed class RefreshTokenValidator : AbstractValidator<RefreshTokenComman
 }
 
 internal sealed class RefreshTokenHandler(
-    AppDbContext db, SessionService sessions, ISessionTheftHandler theft, IAuditContext audit, TimeProvider time)
+    AppDbContext db, SessionService sessions, ISessionTheftHandler theft, IAuditContext audit, IOptions<AuthOptions> options, TimeProvider time)
     : ICommandHandler<RefreshTokenCommand, AuthTokensDto>
 {
     public async Task<AuthTokensDto> Handle(RefreshTokenCommand c, CancellationToken ct)
@@ -234,13 +246,22 @@ internal sealed class RefreshTokenHandler(
         await db.Entry(found).ReloadAsync(ct);
         audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Oturum yenilendi." };
         var now = time.GetUtcNow();
+        var r = options.Value.Refresh;
 
-        if (found.UsedAt is not null)
+        var replay = false;
+        if (found.UsedAt is { } usedAt)
         {
-            // Rotasyonla zaten kullanılmış token yeniden geldi: çalınma şüphesi -> zincirin tamamı iptal (ayrı kapsamda kalıcı).
-            audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Kullanılmış yenileme belirteci tekrar kullanıldı; zincir iptal edildi." };
-            await theft.RevokeFamilyAsTheft(found.FamilyId, found.UserId, ct);
-            throw AuthErrors.InvalidSession();
+            // Rotasyonla kullanılmış token kısa süre içinde yeniden geldi: eşzamanlı yenileme / yeniden deneme olabilir (çalınma sayılmaz).
+            // Tolerans (ve kardeş sayısı) dışındaki yeniden kullanım çalınma şüphesidir.
+            var replays = await db.RefreshTokens.CountAsync(t => t.PreviousTokenId == found.Id, ct);
+            if (now - usedAt > TimeSpan.FromSeconds(r.ReuseToleranceSeconds) || replays >= r.MaxReplaysInTolerance)
+            {
+                audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Kullanılmış yenileme belirteci tekrar kullanıldı; zincir iptal edildi." };
+                await theft.RevokeFamilyAsTheft(found.FamilyId, found.UserId, ct);
+                throw AuthErrors.InvalidSession();
+            }
+            replay = true;
+            audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Oturum yenilendi (kullanılmış belirteç tolerans süresi içinde yeniden geldi; eşdeğer yeni belirteç verildi)." };
         }
         if (found.RevokedAt is not null || now >= found.ExpiresAt || now >= found.FamilyExpiresAt) throw AuthErrors.InvalidSession();
 
@@ -248,7 +269,7 @@ internal sealed class RefreshTokenHandler(
         var device = await db.TrustedDevices.FirstOrDefaultAsync(d => d.Id == found.DeviceId, ct);
         if (user is not { Status: UserStatus.Active } || device is null || device.RevokedAt is not null) throw AuthErrors.InvalidSession();
 
-        var tokens = sessions.Rotate(user, found, device);
+        var tokens = replay ? sessions.IssueReplay(user, found, device) : sessions.Rotate(user, found, device);
         await db.SaveChangesAsync(ct);
         return tokens;
     }
@@ -310,15 +331,18 @@ internal sealed class ChangePinHandler(
         // Çalınmış erişim belirteciyle eski PIN tahmini yapılamasın: giriş ile aynı kilit/cihaz kuralları.
         var device = await sessions.FindRecognizedDevice(c.DeviceToken, user.Id, ct);
         var recognized = device is not null;
-        if (LockPolicy.LocksApplyTo(recognized) && await guard.ActiveLockUntil(tcHash, ip.Hash, ct) is not null)
-            throw new AuthLockedException();
+        var ipHash = ip.Hash;
+        Guid? reservation = LockPolicy.LocksApplyTo(recognized)
+            ? await guard.Reserve(AttemptKind.Login, tcHash, ipHash, ct) ?? throw new AuthLockedException()
+            : null;
 
         if (!pins.Verify(user.Id, user.PinHash, c.CurrentPin))
         {
             if (recognized) await guard.RecordRecognizedDeviceFailure(tcHash, device!.Id, ct);
-            else if ((await guard.RecordUnrecognizedFailure(tcHash, ip.Hash, user.Id, ct)).AlreadyLocked) throw new AuthLockedException();
+            else await guard.ConfirmLoginFailure(reservation!.Value, tcHash, ipHash, user.Id, ct);
             throw AuthErrors.Field("currentPin", "Mevcut PIN hatalı.");
         }
+        if (reservation is { } held) await guard.Release(held, ct);
 
         var violation = PinPolicy.Check(c.NewPin, protector.Decrypt(user.Person.NationalIdEncrypted), user.Person.Phone);
         if (violation != PinViolation.None) throw AuthErrors.Field("newPin", PinPolicy.Message(violation));

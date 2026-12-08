@@ -77,6 +77,10 @@ public abstract class AuthTestBase : IAsyncLifetime
 
     protected Task<T> Db<T>(Func<MultiKoop.Api.Common.Persistence.AppDbContext, Task<T>> work) => F.WithDb((db, _) => work(db));
 
+    /// <summary>Operasyon adı + hedef kullanıcıya göre audit kaydı sayısı (ayrıntı jsonb olduğundan süzme istemci tarafında).</summary>
+    protected Task<int> AuditCount(string operation, Guid targetUserId) => Db(async db =>
+        (await db.AuditLogs.Where(a => a.Operation == operation).Select(a => a.Details).ToListAsync()).Count(d => d is not null && d.Contains(targetUserId.ToString())));
+
     protected Task<string> TcHash(string tc) => F.WithDb((_, p) => Task.FromResult(p.Hash(tc)));
 
     protected static string ProblemCode(JsonElement body) => body.GetProperty("code").GetString()!;

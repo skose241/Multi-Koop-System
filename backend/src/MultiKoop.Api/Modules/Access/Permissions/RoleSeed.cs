@@ -53,7 +53,7 @@ public static class RoleSeed
         new("accounting", "Muhasebe", false,
         [
             Perm.Households.View, Perm.Households.Manage, Perm.Households.Import, Perm.Households.ChangeChannel,
-            Perm.Ledger.View, Perm.Prices.View, Perm.Prices.Manage, Perm.Ledger.OpeningBalanceImport,
+            Perm.Households.OtpQuotaReset, Perm.Ledger.View, Perm.Prices.View, Perm.Prices.Manage, Perm.Ledger.OpeningBalanceImport,
             Perm.Settlement.Prepare, Perm.Settlement.PayoutRecord, Perm.Reports.View,
             Perm.Milk.View, Perm.Milk.CorrectAny, Perm.Advance.Request, Perm.Advance.Approve,
             Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage,

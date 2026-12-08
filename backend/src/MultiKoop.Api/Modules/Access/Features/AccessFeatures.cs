@@ -370,7 +370,7 @@ public static class TechnicalOperations
         nameof(CreateStaffUserCommand), nameof(SetUserActiveCommand), "RolSeed", "IlkSistemSahibiKurulumu",
         // Faz 1B: giriş akışları ve güvenlik olayları (kilit, PIN geçersizleşmesi, token çalınma tespiti).
         nameof(RequestOtpCommand), nameof(SetPinWithOtpCommand), nameof(LoginCommand), nameof(RefreshTokenCommand),
-        nameof(LogoutCommand), nameof(ChangePinCommand),
+        nameof(LogoutCommand), nameof(ChangePinCommand), nameof(ResetOtpQuotaCommand),
         SecurityEvents.LockApplied, SecurityEvents.PinInvalidated, SecurityEvents.TokenTheftDetected, SecurityEvents.DeviceDemoted,
     ];
 }

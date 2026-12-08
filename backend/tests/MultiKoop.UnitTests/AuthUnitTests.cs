@@ -140,7 +140,14 @@ public class LockPolicyTests
         Assert.Equal((5, 15, 15), (O.IpPairMaxFailures, O.IpPairWindowMinutes, O.IpPairLockMinutes));
         Assert.Equal((30, 60, 60), (O.TcWideMaxFailures, O.TcWideWindowMinutes, O.TcWideLockMinutes));
         Assert.Equal(3, O.WideLocksToInvalidatePin);
+        Assert.Equal((24, 30), (O.WideLockCountWindowHours, O.OwnerActiveDays));
+        Assert.Equal((5, 15, 15), (O.OtpIpMaxFailures, O.OtpIpWindowMinutes, O.OtpIpLockMinutes));
     }
+
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
+    public void Otp_ip_threshold(int n, bool locks) => Assert.Equal(locks, LockPolicy.OtpIpShouldLock(O, n));
 
     [Theory]
     [InlineData(4, false)]
@@ -154,9 +161,13 @@ public class LockPolicyTests
     public void Tc_wide_threshold(int n, bool locks) => Assert.Equal(locks, LockPolicy.TcWideShouldLock(O, n));
 
     [Theory]
-    [InlineData(2, false)]
-    [InlineData(3, true)]
-    public void Pin_is_invalidated_after_three_consecutive_wide_locks(int n, bool invalidated) => Assert.Equal(invalidated, LockPolicy.ShouldInvalidatePin(O, n));
+    [InlineData(2, false, false)]
+    [InlineData(3, false, true)]
+    [InlineData(4, false, true)]
+    [InlineData(3, true, false)]   // hesap sahibi yakın zamanda tanınan cihazından girdi: PIN geçersizleşmez
+    [InlineData(9, true, false)]
+    public void Pin_is_invalidated_after_three_wide_locks_in_window_only_if_owner_is_inactive(int n, bool ownerActive, bool invalidated) =>
+        Assert.Equal(invalidated, LockPolicy.ShouldInvalidatePin(O, n, ownerActive));
 
     [Theory]
     [InlineData(9, false)]
@@ -334,5 +345,60 @@ public class PinHasherAndCryptoTests
         Assert.NotEqual(AuthCrypto.LockKey(hex), AuthCrypto.LockKey(new string('b', 64)));
         var id = Guid.NewGuid();
         Assert.Equal(AuthCrypto.LockKey(id), AuthCrypto.LockKey(id));
+    }
+}
+
+
+public class ClientIpNormalizationTests
+{
+    [Fact]
+    public void Ipv6_addresses_in_the_same_64_prefix_share_one_key()
+    {
+        var a = ClientIp.Normalize(IPAddress.Parse("2001:db8:abcd:12::1"));
+        var b = ClientIp.Normalize(IPAddress.Parse("2001:db8:abcd:12:ffff:eeee:dddd:cccc"));
+        var other = ClientIp.Normalize(IPAddress.Parse("2001:db8:abcd:13::1"));
+        Assert.Equal(a, b);
+        Assert.NotEqual(a, other);
+        Assert.EndsWith("/64", a);
+    }
+
+    [Fact]
+    public void Ipv4_is_unchanged_and_distinct()
+    {
+        Assert.Equal(ClientIp.Normalize(IPAddress.Parse("10.1.2.3")), ClientIp.Normalize(IPAddress.Parse("::ffff:10.1.2.3")));
+        Assert.NotEqual(ClientIp.Normalize(IPAddress.Parse("10.1.2.3")), ClientIp.Normalize(IPAddress.Parse("10.1.2.4")));
+        Assert.Equal("unknown", ClientIp.Normalize(null));
+    }
+}
+
+public class ProxyConfigurationTests
+{
+    private static IConfiguration Config(params (string, string)[] values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Item1, v.Item2))).Build();
+
+    [Fact]
+    public void Unconfigured_proxy_is_detected()
+    {
+        Assert.False(ForwardedHeadersSetup.IsConfigured(Config()));
+        Assert.False(ForwardedHeadersSetup.IsConfigured(Config(("Proxy:KnownNetworks:0", "geçersiz"))));
+        Assert.True(ForwardedHeadersSetup.IsConfigured(Config(("Proxy:KnownNetworks:0", "172.16.0.0/12"))));
+        Assert.True(ForwardedHeadersSetup.IsConfigured(Config(("Proxy:KnownProxies:0", "10.0.0.5"))));
+        Assert.Contains("Production", ForwardedHeadersSetup.UnconfiguredWarning);
+    }
+}
+
+public class AuthOptionDefaultsTests
+{
+    [Fact]
+    public void Reviewer_fix_defaults()
+    {
+        var o = new AuthOptions();
+        Assert.Equal(200, o.Otp.MaxQueuedPerIpPerHour);
+        Assert.Equal(10, o.Otp.MaxQueuedPerPersonPerHour);
+        Assert.Equal(1, o.Otp.MaxAlertSmsPerPersonPerDay);
+        Assert.Equal(50, o.Otp.MaxWrongAttemptsPerCode);
+        Assert.Equal(30, o.Refresh.ReuseToleranceSeconds);
+        Assert.Equal(5, o.Worker.MaxAttempts);
+        Assert.True(o.RateLimit.MaxConcurrent < 100 / 2, "Eşzamanlılık sınırı varsayılan Npgsql havuzunun (100) yarısından az olmalı.");
     }
 }

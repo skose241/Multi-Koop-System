@@ -37,6 +37,7 @@ import type {
   ListHouseholdsParams,
   MemberImportPreviewDto,
   MemberImportResultDto,
+  OtpQuotaResetResult,
   PagedResultOfHouseholdDto,
   PreviewMemberImportBody,
   UpdateHouseholdRequest
@@ -1236,4 +1237,112 @@ export const useApplyMemberImport = <TError = ErrorType<ApiProblem>,
         TContext
       > => {
       return useMutation(getApplyMemberImportMutationOptions(options), queryClient);
+    }
+    export type resetOtpQuotaResponse200 = {
+  data: OtpQuotaResetResult
+  status: 200
+}
+
+export type resetOtpQuotaResponse400 = {
+  data: ApiProblem
+  status: 400
+}
+
+export type resetOtpQuotaResponse401 = {
+  data: ApiProblem
+  status: 401
+}
+
+export type resetOtpQuotaResponse403 = {
+  data: ApiProblem
+  status: 403
+}
+
+export type resetOtpQuotaResponse404 = {
+  data: ApiProblem
+  status: 404
+}
+
+export type resetOtpQuotaResponse500 = {
+  data: ApiProblem
+  status: 500
+}
+
+export type resetOtpQuotaResponseSuccess = (resetOtpQuotaResponse200) & {
+  headers: Headers;
+};
+export type resetOtpQuotaResponseError = (resetOtpQuotaResponse400 | resetOtpQuotaResponse401 | resetOtpQuotaResponse403 | resetOtpQuotaResponse404 | resetOtpQuotaResponse500) & {
+  headers: Headers;
+};
+
+export const getResetOtpQuotaUrl = (id: string,) => {
+
+
+
+
+  return `/api/households/${id}/otp-quota/reset`
+}
+
+/**
+ * @summary Hane sorumlusunun günlük OTP (SMS) kotasını sıfırlar; OTP doğrulama kilitlerini kaldırır. Audit kaydı oluşur.
+ */
+export const resetOtpQuota = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<resetOtpQuotaResponseSuccess> => {
+
+  return apiFetch<resetOtpQuotaResponseSuccess>(getResetOtpQuotaUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResetOtpQuotaMutationKey = () => ['resetOtpQuota'] as const;
+
+export const getResetOtpQuotaMutationOptions = <TError = ErrorType<ApiProblem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetOtpQuota>>, TError,ResetOtpQuotaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetOtpQuota>>, TError,ResetOtpQuotaMutationVariables, TContext> => {
+
+const mutationKey = getResetOtpQuotaMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetOtpQuota>>, ResetOtpQuotaMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  resetOtpQuota(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetOtpQuotaMutationResult = NonNullable<Awaited<ReturnType<typeof resetOtpQuota>>>
+
+    export type ResetOtpQuotaMutationError = ErrorType<ApiProblem>
+    export type ResetOtpQuotaMutationVariables = {id: string}
+
+    /** @summary Hane sorumlusunun günlük OTP (SMS) kotasını sıfırlar; OTP doğrulama kilitlerini kaldırır. Audit kaydı oluşur. */
+export const useResetOtpQuota = <TError = ErrorType<ApiProblem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetOtpQuota>>, TError,ResetOtpQuotaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resetOtpQuota>>,
+        TError,
+        ResetOtpQuotaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResetOtpQuotaMutationOptions(options), queryClient);
     }

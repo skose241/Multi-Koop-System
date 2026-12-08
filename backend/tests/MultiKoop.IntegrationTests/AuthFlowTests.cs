@@ -134,29 +134,26 @@ public sealed class AuthFlowTests : AuthTestBase
     }
 
     [DbFact]
-    public async Task Otp_new_code_revokes_old_wrong_attempts_burn_code_and_code_is_single_use()
+    public async Task Otp_new_code_revokes_old_other_ip_wrong_attempts_do_not_burn_the_code_and_code_is_single_use()
     {
         var u = await F.CreateUser([]);
         var first = await F.RequestOtpCode(u);
         var second = await F.RequestOtpCode(u);
-        var wrong = first == second ? (int.Parse(first) + 1).ToString("D6") : first;
+        var wrongCode = first == second ? "000000" : first;
+        if (wrongCode == second) wrongCode = "000001";
         // Eski kod iptal
         var old = await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = first == second ? "000000" : first, newPin = ApiFactory.StrongPin });
         Assert.Equal(HttpStatusCode.BadRequest, old.StatusCode);
         Assert.Equal("invalid_otp", ProblemCode(await Json(old)));
 
-        // 5 yanlış deneme kodu yakar; doğru kod bile kabul edilmez (hak bittiği için; eski deneme 1 yukarıda sayıldı)
-        var burn = first == second ? "000000" : first;
-        for (var i = 0; i < 4; i++) Assert.Equal(HttpStatusCode.BadRequest, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = burn == second ? "000001" : burn, newPin = ApiFactory.StrongPin })).StatusCode);
-        var afterBurn = await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = second, newPin = ApiFactory.StrongPin });
-        Assert.Equal(HttpStatusCode.BadRequest, afterBurn.StatusCode);
-        Assert.Equal(5, await Db(db => db.OtpCodes.Where(o => o.UserId == u.UserId && o.InvalidatedAt != null).OrderByDescending(o => o.CreatedAt).Select(o => o.FailedAttempts).FirstAsync()));
+        // Başka IP'lerden gelen yanlış denemeler (her IP kendi sınırında) kurbanın geçerli kodunu YAKMAZ
+        for (var i = 0; i < 12; i++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = wrongCode, newPin = ApiFactory.StrongPin }, NewIp())).StatusCode);
+        Assert.True(await Db(db => db.OtpCodes.AnyAsync(o => o.UserId == u.UserId && o.ConsumedAt == null && o.InvalidatedAt == null)));
+        Assert.Equal(HttpStatusCode.OK, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = second, newPin = ApiFactory.StrongPin })).StatusCode);
 
-        // Yeni kod isteyip kullanınca tek kullanımlık
-        var third = await F.RequestOtpCode(u);
-        Assert.Equal(HttpStatusCode.OK, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = third, newPin = ApiFactory.StrongPin })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = third, newPin = ApiFactory.StrongPin })).StatusCode);
-        _ = wrong;
+        // Tek kullanımlık
+        Assert.Equal(HttpStatusCode.BadRequest, (await Post("/api/auth/otp/verify", new { nationalId = u.Tc, code = second, newPin = ApiFactory.StrongPin })).StatusCode);
     }
 
     [DbFact]

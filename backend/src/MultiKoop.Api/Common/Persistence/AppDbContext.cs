@@ -26,6 +26,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<OtpRequestJob> OtpRequestJobs => Set<OtpRequestJob>();
     public DbSet<SmsOutboxItem> SmsOutbox => Set<SmsOutboxItem>();
     public DbSet<SmsLogEntry> SmsLog => Set<SmsLogEntry>();
+    public DbSet<OtpQuotaReset> OtpQuotaResets => Set<OtpQuotaReset>();
     public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

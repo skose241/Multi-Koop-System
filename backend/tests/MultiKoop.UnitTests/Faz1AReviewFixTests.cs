@@ -263,7 +263,7 @@ public class AuditBypassArchitectureTests
         var offenders = new List<string>();
         foreach (var file in SourceFiles())
         {
-            if (Path.GetFileName(file) == "AdvisoryLocks.cs") continue;
+            if (Path.GetFileName(file) is "AdvisoryLocks.cs" or "QueueClaims.cs") continue;
             var text = File.ReadAllText(file);
             foreach (var word in Forbidden.Where(text.Contains))
                 offenders.Add($"{Path.GetRelativePath(SrcDir(), file)}: {word}");
@@ -281,6 +281,21 @@ public class AuditBypassArchitectureTests
         Assert.DoesNotContain("UPDATE", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("DELETE", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("INSERT", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Queue_claims_are_read_only_skip_locked_selects()
+    {
+        var file = SourceFiles().Single(f => Path.GetFileName(f) == "QueueClaims.cs");
+        var text = File.ReadAllText(file);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(text, @"FromSql\(").Count);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(text, "FOR UPDATE SKIP LOCKED").Count >= 2);
+        Assert.DoesNotContain("ExecuteSql", text);
+        Assert.DoesNotContain("ExecuteUpdate", text);
+        Assert.DoesNotContain("ExecuteDelete", text);
+        Assert.DoesNotContain("INSERT", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("DELETE", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("UPDATE SET", text, StringComparison.OrdinalIgnoreCase);
     }
 }
 

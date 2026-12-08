@@ -284,6 +284,20 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("ip_hash");
 
+                    b.Property<bool>("IsPending")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_pending");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Login")
+                        .HasColumnName("kind");
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
@@ -398,6 +412,43 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.ToTable("otp_codes", (string)null);
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Auth.Domain.OtpQuotaReset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("by_user_id");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<string>("PhoneHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("phone_hash");
+
+                    b.Property<DateTimeOffset>("ResetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reset_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_otp_quota_resets");
+
+                    b.HasIndex("PersonId", "ResetAt")
+                        .HasDatabaseName("ix_otp_quota_resets_person_id_reset_at");
+
+                    b.HasIndex("PhoneHash", "ResetAt")
+                        .HasDatabaseName("ix_otp_quota_resets_phone_hash_reset_at");
+
+                    b.ToTable("otp_quota_resets", (string)null);
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Auth.Domain.OtpRequestJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -405,15 +456,27 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("FailedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failed_at");
 
                     b.Property<string>("IpHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("ip_hash");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
 
                     b.Property<string>("PhoneHash")
                         .IsRequired()
@@ -439,6 +502,9 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
 
                     b.HasIndex("IpHash", "CreatedAt")
                         .HasDatabaseName("ix_otp_request_jobs_ip_hash_created_at");
+
+                    b.HasIndex("TcHash", "PhoneHash", "CreatedAt")
+                        .HasDatabaseName("ix_otp_request_jobs_tc_hash_phone_hash_created_at");
 
                     b.ToTable("otp_request_jobs", (string)null);
                 });
@@ -469,6 +535,10 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.Property<Guid>("FamilyId")
                         .HasColumnType("uuid")
                         .HasColumnName("family_id");
+
+                    b.Property<Guid?>("PreviousTokenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_token_id");
 
                     b.Property<string>("RevokeReason")
                         .HasMaxLength(50)
@@ -501,6 +571,9 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
 
                     b.HasIndex("FamilyId")
                         .HasDatabaseName("ix_refresh_tokens_family_id");
+
+                    b.HasIndex("PreviousTokenId")
+                        .HasDatabaseName("ix_refresh_tokens_previous_token_id");
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
@@ -558,9 +631,21 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("FailedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failed_at");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
 
                     b.Property<Guid>("PersonId")
                         .HasColumnType("uuid")
@@ -828,6 +913,16 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_otp_codes_users_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Auth.Domain.OtpQuotaReset", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_otp_quota_resets_persons_person_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Auth.Domain.RefreshToken", b =>

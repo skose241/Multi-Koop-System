@@ -86,20 +86,29 @@ public static class AuthModule
         services.AddSingleton<IPinHasher, PinHasher>();
         services.AddScoped<SessionService>();
         services.AddSingleton<ILoginGuard, LoginGuard>();
-        services.AddSingleton<IOtpAttemptRecorder, OtpAttemptRecorder>();
         services.AddSingleton<ISessionTheftHandler, SessionTheftHandler>();
         services.AddScoped<IAuthJobProcessor, AuthJobProcessor>();
         services.AddHostedService<AuthBackgroundWorker>();
         // SMS: yalnızca sahte gönderici var (gerçek sağlayıcı Faz 9). Development/Testing dışında açılış StartupGuards ile durur.
         services.AddSingleton<ISmsSender, ConsoleSmsSender>();
 
-        var perMinute = configuration.GetValue<int?>("Auth:RateLimit:PerMinute") ?? new RateLimitOptions().PerMinute;
+        var rl = configuration.GetSection("Auth:RateLimit").Get<RateLimitOptions>() ?? new RateLimitOptions();
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            // Bağlantı havuzu koruması: /api/auth/* aynı anda en çok MaxConcurrent istek işler (her istek audit transaction'ı + kilit yazımı için
+            // bağlantı tutar); fazlası kuyrukta bekler, kuyruk da dolarsa 429. Sınır havuz boyutunun yarısından azdır (Auth:RateLimit:MaxConcurrent).
+            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                http.Request.Path.StartsWithSegments("/api/auth")
+                    ? RateLimitPartition.GetConcurrencyLimiter("auth-concurrency", _ => new ConcurrencyLimiterOptions
+                    {
+                        PermitLimit = Math.Max(1, rl.MaxConcurrent), QueueLimit = Math.Max(0, rl.QueueLimit),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    })
+                    : RateLimitPartition.GetNoLimiter("none"));
             o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
-                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = perMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+                ClientIp.Normalize(http.Connection.RemoteIpAddress),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = rl.PerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.OnRejected = async (ctx, ct) =>
             {
                 ctx.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
@@ -172,6 +181,12 @@ public static class AuthModule
             .RequireAuthorization()
             .WithName("ChangePin").WithSummary("Giriş yapmış kullanıcı: eski PIN + yeni PIN. Diğer tüm oturumlar kapanır; yeni belirteçler döner.")
             .Produces<AuthTokensDto>();
+
+        // Personel: hane sorumlusunun günlük OTP SMS kotasını sıfırlar (izin: Households.OtpQuota.Reset; yalnızca muhasebe).
+        app.MapGroup("/api/households").WithTags("Haneler").RequireAuthorization()
+            .MapPost("{id:guid}/otp-quota/reset", (IDispatcher d, Guid id, CancellationToken ct) => d.Send(new ResetOtpQuotaCommand(id), ct))
+            .WithName("ResetOtpQuota").WithSummary("Hane sorumlusunun günlük OTP (SMS) kotasını sıfırlar; OTP doğrulama kilitlerini kaldırır. Audit kaydı oluşur.")
+            .Produces<OtpQuotaResetResult>();
         return app;
     }
 

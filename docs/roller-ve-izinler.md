@@ -44,6 +44,7 @@ Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **
 | Hane ekleme/düzenleme, sorumlu değişimi (TC + telefon) | | | | | | | ✅ | | | |
 | Excel'den üye içe aktarma | | | | | | | ✅ | | | |
 | Haneyi pasifleştirme | | | | | | | | ✅ | | ✅ |
+| Günlük OTP (SMS) kotasını sıfırlama | | | | | | | ✅ | | | |
 | Hane bildirim kanalını değiştirme (Uygulama/SMS) | 👤 | | | | | | ✅ | | | |
 | Kullanıcı açma/pasifleştirme, mali olmayan rol atama ³ | | | | | | | | | | ✅ |
 | Mali rol atama/kaldırma ³ | | | | | | | | ✅ | | |

@@ -60,7 +60,18 @@ public sealed class SessionService(AppDbContext db, IJwtTokenService jwt, IOptio
         return NewRefresh(user, used.DeviceId, used.FamilyId, used.FamilyExpiresAt, now, null);
     }
 
-    private AuthTokensDto NewRefresh(User user, Guid deviceId, Guid familyId, DateTimeOffset familyExpires, DateTimeOffset now, string? deviceToken)
+    /// <summary>
+    /// Tolerans içinde yeniden gelen kullanılmış belirteç için aynı zincirde EŞDEĞER yeni (kardeş) belirteç verir; kullanılmış belirteç
+    /// olduğu gibi kalır. (İlk yanıtın belirteci yalnızca özetle saklandığından aynı belirteç yeniden verilemez.)
+    /// </summary>
+    public AuthTokensDto IssueReplay(User user, RefreshToken used, TrustedDevice device)
+    {
+        var now = time.GetUtcNow();
+        device.LastSeenAt = now;
+        return NewRefresh(user, used.DeviceId, used.FamilyId, used.FamilyExpiresAt, now, null, used.Id);
+    }
+
+    private AuthTokensDto NewRefresh(User user, Guid deviceId, Guid familyId, DateTimeOffset familyExpires, DateTimeOffset now, string? deviceToken, Guid? previousTokenId = null)
     {
         var raw = AuthCrypto.NewToken();
         var sliding = now.AddDays(Refresh.SlidingDays);
@@ -68,7 +79,7 @@ public sealed class SessionService(AppDbContext db, IJwtTokenService jwt, IOptio
         db.RefreshTokens.Add(new RefreshToken
         {
             Id = Guid.CreateVersion7(), UserId = user.Id, FamilyId = familyId, DeviceId = deviceId, TokenHash = AuthCrypto.Sha256(raw),
-            CreatedAt = now, ExpiresAt = expires, FamilyExpiresAt = familyExpires,
+            CreatedAt = now, ExpiresAt = expires, FamilyExpiresAt = familyExpires, PreviousTokenId = previousTokenId,
         });
         var access = jwt.CreateAccessToken(user.Id, user.TokenVersion, out var accessExpires);
         return new AuthTokensDto(access, accessExpires, raw, expires, deviceToken);

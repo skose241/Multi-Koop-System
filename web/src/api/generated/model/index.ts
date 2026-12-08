@@ -45,6 +45,7 @@ export * from './notificationChannel';
 export * from './notificationDto';
 export * from './notificationReadResult';
 export * from './notificationsResult';
+export * from './otpQuotaResetResult';
 export * from './otpRequestAcceptedDto';
 export * from './pagedResultOfAuditLogDto';
 export * from './pagedResultOfHouseholdDto';
