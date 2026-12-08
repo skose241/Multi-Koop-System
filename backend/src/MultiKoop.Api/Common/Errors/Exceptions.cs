@@ -6,6 +6,9 @@ public class ApiException(string code, string message, int statusCode = StatusCo
 {
     public string Code { get; } = code;
     public int StatusCode { get; } = statusCode;
+
+    /// <summary>Hata yanıtına eklenen ek alanlar (örn. <c>existingRecord</c>); yalnızca kişisel olmayan, çağıranın görmeye yetkili olduğu bilgi.</summary>
+    public IReadOnlyDictionary<string, object?>? Extensions { get; init; }
 }
 
 /// <summary>Doğrulama hatası; alan adı (camelCase) -> mesajlar.</summary>

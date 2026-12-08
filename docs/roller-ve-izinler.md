@@ -81,6 +81,9 @@ Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **
 | Süt kaydı girme | | | | ✅ | | | | | | |
 | Kendi girdiği kaydı **aynı gün** düzeltme | | | | ✅ | | | | | | |
 | Herhangi bir kaydı düzeltme (kilitsiz dönemde) | | | | | | | ✅ | | | |
+| Güzergah tanımlama, hane ve toplayıcı atama | | | | | | | ✅ | | | |
+
+Faz 3 notları *(2026-12-08)*: **Mali olmayan** izinlerdir (kg bilgisi); ancak **tutar ve fiyat** süt ekranlarında yalnızca `Cari hesap dökümünü görme` iznine sahip olana gösterilir (çiftçi kendi hanesinin tutarını, muhasebe ve yönetim kurulu hepsini görür; süt toplayıcı kg dışında mali veri görmez). **Mutabakat raporu** (dönem bazında hane başına kg, süt alacağı, kesintiler, hakediş; Excel dışa aktarma) `Raporlar ve dışa aktarma` iznine bağlıdır (muhasebe + yönetim kurulu). **Düzeltme:** süt toplayıcı yalnızca kendi girdiği kaydı ve yalnızca kaydı sisteme girdiği Türkiye günü içinde düzeltir; başka toplayıcının kaydını düzeltemez; muhasebe dönem kilitlenene kadar tüm kayıtları düzeltir; kapalı dönemde düzeltme yoktur. Gerekçe zorunludur. Süt toplayıcı hane listesinde yalnızca üye no, ad ve güzergah sırasını görür (TC/telefon yok). Süt kaydına ait cari kayıt, cari hesap ekranından değil **süt düzeltmesiyle** düzeltilir.
 
 ### Veteriner (Faz 4)
 

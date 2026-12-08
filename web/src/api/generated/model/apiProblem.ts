@@ -8,6 +8,7 @@
  */
 import type { ApiErrorCode } from './apiErrorCode';
 import type { ApiProblemErrors } from './apiProblemErrors';
+import type { ApiProblemExistingRecord } from './apiProblemExistingRecord';
 
 /**
  * Hata yanıtı (RFC 9457 ProblemDetails + code).
@@ -19,6 +20,8 @@ export interface ApiProblem {
   detail?: string;
   traceId?: string;
   code: ApiErrorCode;
+  /** Yalnızca süt kaydı çakışmasında (milk_record_exists / client_id_conflict): mevcut kaydın bilgisi. */
+  existingRecord?: ApiProblemExistingRecord;
   /** Yalnızca doğrulama hatalarında: alan adı (camelCase) -> mesajlar. */
   errors?: ApiProblemErrors;
 }

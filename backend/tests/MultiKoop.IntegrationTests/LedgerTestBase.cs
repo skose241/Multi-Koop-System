@@ -16,10 +16,12 @@ public abstract class LedgerTestBase : IAsyncLifetime
     protected ApiFactory F = null!;
     protected ApiFactory.TestUser Muh = null!, Board = null!, Ss = null!, Cashier = null!;
 
-    public async Task InitializeAsync()
+    protected virtual ApiFactory CreateFactory() => new();
+
+    public virtual async Task InitializeAsync()
     {
         if (string.IsNullOrWhiteSpace(DbFactAttribute.ConnectionString)) return;
-        F = new ApiFactory();
+        F = CreateFactory();
         F.CreateClient(); // başlat: migration + seed
         await ResetLedger();
         Muh = await F.CreateUser(["accounting"]);

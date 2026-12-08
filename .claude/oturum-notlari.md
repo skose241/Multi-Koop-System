@@ -14,6 +14,11 @@ En yeni oturum en üstte yer alır.
 3. **Faz 1 PR'ı (#2) açık** — birleştirme kararı kullanıcıda. Kullanıcı ekranları elle denedi, "güzel çalışıyor".
 4. **Faz 2 (cari hesap, fiyatlar, hakediş) tamamlandı** (2026-12-08), dal `faz-2-cari-hesap` (Faz 1 dalının üzerinde; #2 birleşince main'e taşınacak). Backend + web, iki reviewer turu + kısa tur temiz. Kararlar CLAUDE.md'de. Ekranlar tarayıcıda henüz elle denenmedi (fiyat grafiği gerçek çizimi testte yok). Sıradaki: Faz 3 (süt takip).
 
+5. **Faz 3 (süt takip) — YARIM** (dal `faz-3-sut-takip`, Faz 2 dalı üzerinde; PR #3 açık). Backend ajanı bitirdi (birim 356, entegrasyon 222 — ajan raporu), WIP olarak commit edildi. **Kullanım sınırı nedeniyle yarım kaldı:**
+   - Reviewer turu başlatıldı ama sonucu alınamadı → **reviewer'ı yeniden çalıştır**, testleri ana oturumda tekrar koş.
+   - Kullanıcı kararları (CLAUDE.md'ye yazıldı) **henüz koda uygulanmadı**: (1) hiç fiyatı olmayan kalemde ilk fiyat bugünden girilebilsin; (2) toplayıcının aynı gün düzeltme penceresi ölçüm gününe göre olsun (şu an sunucuya yazıldığı güne göre); (3) pasif haneye süt kaydı engelli kalsın (mevcut).
+   - Kullanıcı isteği: backend bitince web ekranlarını sonraki oturuma bırak. Faz 3 PR'ı web de bitince açılacak.
+
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz ayrı dalda. Uzun işlerde ajan 10 dk sessiz kalınca durdurulabiliyor: ajanlara "uzun tek komut çalıştırma, testleri proje proje" de; takılırsa SendMessage ile kaldığı yerden devam ettir.
 
 **Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Demo sistem sahibi (yalnızca yerel, sahte): TC `10000000146`, telefon `5550000000`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.

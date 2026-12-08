@@ -8,3 +8,4 @@ export * from './hakedis/hakedis.zod';
 export * from './haneler/haneler.zod';
 export * from './kimlik-ve-yetki/kimlik-ve-yetki.zod';
 export * from './sistem/sistem.zod';
+export * from './süt-takip/süt-takip.zod';

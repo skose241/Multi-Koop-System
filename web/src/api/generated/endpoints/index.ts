@@ -8,3 +8,4 @@ export * from './hakedis/hakedis';
 export * from './haneler/haneler';
 export * from './kimlik-ve-yetki/kimlik-ve-yetki';
 export * from './sistem/sistem';
+export * from './süt-takip/süt-takip';

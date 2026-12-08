@@ -30,5 +30,10 @@ export const ApiErrorCode = {
   settlement_locked: 'settlement_locked',
   price_history_immutable: 'price_history_immutable',
   period_immutable: 'period_immutable',
+  milk_record_exists: 'milk_record_exists',
+  client_id_conflict: 'client_id_conflict',
+  price_not_defined: 'price_not_defined',
+  device_unavailable: 'device_unavailable',
+  milk_record_immutable: 'milk_record_immutable',
   internal_error: 'internal_error',
 } as const;

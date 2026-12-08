@@ -47,6 +47,7 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
         {
             await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoSeed, "yalnızca Development: demo veri", DemoSeed.Run, ct);
             await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoLedgerSeed, "yalnızca Development: demo cari hesap", DemoLedgerSeed.Run, ct);
+            await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoMilkSeed, "yalnızca Development: demo güzergah ve süt kayıtları", DemoMilkSeed.Run, ct);
         }
     }
 
@@ -258,6 +259,55 @@ internal static class DemoLedgerSeed
             await ledger.Append(Modules.Ledger.Services.LedgerAppendRequest.ForQuantity(h.Id, Modules.Ledger.Domain.LedgerDirection.Debit,
                 Modules.Ledger.Domain.LedgerCategory.ModuleCharge, Modules.Ledger.Domain.LedgerUnit.Bag, 2 * i, 640m,
                 Modules.Ledger.Domain.LedgerSources.Feed, Guid.CreateVersion7(), description: "DEMO: yem kesintisi"), default);
+        }
+    }
+}
+
+/// <summary>
+/// Yalnızca Development: bir demo güzergah (DEMO-001..003), Demo Süt Toplayıcı ataması ve birkaç günlük örnek süt kaydı.
+/// Kayıtlar gerçek süt çekirdeğinden (<see cref="Modules.Milk.Services.IMilkRecorder"/>) geçer; bu yüzden cari kayıtlarla tutarlıdır.
+/// Tekrar çalıştırılırsa yeniden eklemez.
+/// </summary>
+internal static class DemoMilkSeed
+{
+    public const string RouteName = "Demo Güzergah";
+
+    public static async Task Run(IServiceProvider sp)
+    {
+        var db = sp.GetRequiredService<AppDbContext>();
+        var time = sp.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (await db.MilkRoutes.AnyAsync(r => r.Name == RouteName)) return;
+
+        var collector = await db.Users.Where(u => u.Person.FullName == "Demo Süt Toplayıcı").FirstOrDefaultAsync();
+        var households = await db.Households.Where(h => h.MemberNo.StartsWith("DEMO-")).OrderBy(h => h.MemberNo).Take(3).ToListAsync();
+        if (collector is null || households.Count == 0) return;
+
+        var route = new Modules.Milk.Domain.MilkRoute { Id = Guid.CreateVersion7(), Name = RouteName, IsActive = true, CreatedAt = time };
+        db.MilkRoutes.Add(route);
+        db.MilkRouteCollectors.Add(new Modules.Milk.Domain.MilkRouteCollector { RouteId = route.Id, UserId = collector.Id });
+        for (var i = 0; i < households.Count; i++)
+            db.MilkRouteHouseholds.Add(new Modules.Milk.Domain.MilkRouteHousehold { RouteId = route.Id, HouseholdId = households[i].Id, SortOrder = i + 1 });
+        await db.SaveChangesAsync();
+
+        // Dönem sınırına (ilk dönem bugünün dönemidir) uyan son birkaç gün; fiyat DemoLedgerSeed'den gelir.
+        var periods = sp.GetRequiredService<Modules.Ledger.Services.IPeriodService>();
+        var recorder = sp.GetRequiredService<Modules.Milk.Services.IMilkRecorder>();
+        var today = Common.TurkeyTime.ToLocalDate(time);
+        var period = await periods.EnsureForDate(today, default);
+        var firstDay = today.AddDays(-3) < period.StartDate ? period.StartDate : today.AddDays(-3);
+        for (var day = firstDay; day <= today; day = day.AddDays(1))
+        {
+            for (var h = 0; h < households.Count; h++)
+            {
+                foreach (var session in new[] { Modules.Milk.Domain.MilkSession.Morning, Modules.Milk.Domain.MilkSession.Evening })
+                {
+                    if (day == today && session == Modules.Milk.Domain.MilkSession.Evening) continue; // bugünün akşamı henüz yok
+                    var kg = 18m + h * 6m + (day.DayNumber % 5) * 1.5m + (session == Modules.Milk.Domain.MilkSession.Evening ? 2.5m : 0m);
+                    await recorder.Record(new Modules.Milk.Services.MilkRecordInput(Guid.CreateVersion7(), households[h].Id, day, session, kg,
+                        Common.TurkeyTime.StartOfDay(day).AddHours(session == Modules.Milk.Domain.MilkSession.Morning ? 6.5 : 18.5) is var at && at <= time ? at : time,
+                        Modules.Milk.Domain.MilkSource.Manual, null), collector.Id, default);
+                }
+            }
         }
     }
 }

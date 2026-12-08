@@ -240,6 +240,8 @@ Projede 2 farklı bildirim türü olacaktır:
 * **Güzergah:** Haneler güzergahlara atanır (atamayı muhasebe yapar). Toplayıcı kendi güzergahının hanelerini sıralı liste olarak görür; aramayla güzergah dışı haneye de kayıt girebilir (yedek toplayıcı), bu kayıt "güzergah dışı" olarak işaretlenir.
 * **Düzeltme:** Kaydı yalnızca onu giren toplayıcı ve aynı gün içinde düzeltebilir; başka toplayıcı düzeltemez. Sonraki düzeltmeleri muhasebe dönem kapanana kadar yapar. Gerekçe zorunlu, eski değer saklanır.
 * **Bildirim:** Her süt kaydında ve düzeltmede çiftçiye uygulama içi bildirim gider (SMS tercihli hanelere süt bildirimi SMS olarak gitmez).
+* Toplayıcının "aynı gün" düzeltme penceresi **ölçüm (toplama) gününe** göredir; ertesi gün eşitlenen kaydı muhasebe düzeltir. Pasif haneye süt kaydı girilemez. Toplayıcı tutar/fiyat görmez. Süt kaydından doğan cari kayıt yalnızca süt düzeltmesiyle düzeltilir.
+* Bir fiyat kaleminin **hiç fiyatı yoksa ilk fiyat bugünden** geçerli girilebilir; sonraki fiyatlar en erken yarın.
 
 ### Veteriner
 

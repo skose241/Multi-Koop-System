@@ -4,6 +4,7 @@ using MultiKoop.Api.Modules.Access.Domain;
 using MultiKoop.Api.Modules.Auth.Domain;
 using MultiKoop.Api.Modules.Households.Domain;
 using MultiKoop.Api.Modules.Ledger.Domain;
+using MultiKoop.Api.Modules.Milk.Domain;
 using MultiKoop.Api.Modules.Prices.Domain;
 using MultiKoop.Api.Modules.Settlement.Domain;
 using MultiKoop.Api.Modules.Notifications;
@@ -38,6 +39,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<SettlementLine> SettlementLines => Set<SettlementLine>();
     public DbSet<PriceItem> PriceItems => Set<PriceItem>();
     public DbSet<PriceVersion> PriceVersions => Set<PriceVersion>();
+    public DbSet<MilkRecord> MilkRecords => Set<MilkRecord>();
+    public DbSet<MilkCorrection> MilkCorrections => Set<MilkCorrection>();
+    public DbSet<MilkRoute> MilkRoutes => Set<MilkRoute>();
+    public DbSet<MilkRouteHousehold> MilkRouteHouseholds => Set<MilkRouteHousehold>();
+    public DbSet<MilkRouteCollector> MilkRouteCollectors => Set<MilkRouteCollector>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

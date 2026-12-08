@@ -10,6 +10,7 @@ using MultiKoop.Api.Modules.Auth;
 using MultiKoop.Api.Modules.Notifications;
 using MultiKoop.Api.Modules.Households;
 using MultiKoop.Api.Modules.Ledger;
+using MultiKoop.Api.Modules.Milk;
 using MultiKoop.Api.Modules.Prices;
 using MultiKoop.Api.Modules.Settlement;
 using MultiKoop.Api.Modules.System;
@@ -56,6 +57,7 @@ builder.Services.AddHouseholdsModule(builder.Configuration);
 builder.Services.AddAuthModule(builder.Configuration, builder.Environment);
 builder.Services.AddLedgerModule(builder.Configuration);
 builder.Services.AddPricesModule();
+builder.Services.AddMilkModule(builder.Configuration, builder.Environment);
 
 // Açılış: migration (Development/Testing), rol seed, değişmez kontrolü, ilk sistem sahibi, demo veri (yalnızca Development).
 builder.Services.AddHostedService<StartupInitializer>();
@@ -96,6 +98,7 @@ app.MapNotificationsEndpoints();
 app.MapLedgerEndpoints();
 app.MapSettlementEndpoints();
 app.MapPricesEndpoints();
+app.MapMilkEndpoints();
 
 app.Run();
 
