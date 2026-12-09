@@ -2,9 +2,10 @@ import { DownOutlined, UserOutlined } from '@ant-design/icons';
 import { App, Button, Dropdown, Layout, Menu, Spin, Typography } from 'antd';
 import { Suspense, useMemo } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import type { ItemType } from 'antd/es/menu/interface';
 import { useAuth } from '../auth/AuthContext';
 import { NotificationBell } from '../features/notifications/NotificationBell';
-import { getVisibleMenuItems } from './menuConfig';
+import { buildMenuTree, getVisibleMenuItems, type MenuNode } from './menuConfig';
 
 const { Header, Sider, Content } = Layout;
 
@@ -13,20 +14,24 @@ export function AppLayout() {
   const navigate = useNavigate();
   const { me, hasAnyPermission, signOut } = useAuth();
   const { message } = App.useApp();
-  const items = useMemo(
-    () =>
-      getVisibleMenuItems(hasAnyPermission).map((i) => ({
-        key: i.path,
-        icon: i.icon,
-        label: <Link to={i.path}>{i.label}</Link>,
-      })),
+  const { items, leafKeys, groupKeys } = useMemo(() => {
+    const tree = buildMenuTree(getVisibleMenuItems(hasAnyPermission));
+    const toItem = (n: MenuNode): ItemType =>
+      n.children
+        ? { key: n.key, icon: n.icon, label: n.label, children: n.children.map(toItem) }
+        : { key: n.key, icon: n.icon, label: <Link to={n.path!}>{n.label}</Link> };
+    const leaves = tree.flatMap((n) => n.children ?? [n]).map((n) => n.key);
+    return {
+      items: tree.map(toItem),
+      leafKeys: leaves,
+      groupKeys: tree.filter((n) => n.children).map((n) => n.key),
+    };
     // hasAnyPermission her `me` değişiminde yeniden üretilir.
-    [hasAnyPermission],
-  );
+  }, [hasAnyPermission]);
   // En uzun eşleşen yol seçili olur (örn. /haneler/ice-aktar, /haneler'den önce).
-  const selected = items
-    .filter((i) => pathname === i.key || (i.key !== '/' && pathname.startsWith(`${i.key}/`)))
-    .sort((a, b) => b.key.length - a.key.length)[0]?.key;
+  const selected = leafKeys
+    .filter((k) => pathname === k || (k !== '/' && pathname.startsWith(`${k}/`)))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <Layout style={{ minHeight: '100%' }}>
@@ -34,7 +39,12 @@ export function AppLayout() {
         <Typography.Title level={4} style={{ margin: 16 }}>
           Multi-Koop
         </Typography.Title>
-        <Menu mode="inline" items={items} selectedKeys={selected ? [selected] : []} />
+        <Menu
+          mode="inline"
+          items={items}
+          defaultOpenKeys={groupKeys}
+          selectedKeys={selected ? [selected] : []}
+        />
       </Sider>
       <Layout>
         <Header

@@ -1,4 +1,4 @@
-import type { ApiErrorCode, ApiProblem } from './generated/model';
+import type { ApiErrorCode, ApiProblem, ApiProblemExistingRecord } from './generated/model';
 
 /** Alan adı -> mesajlar (ApiProblem.errors ile aynı biçim). */
 export type ApiFieldErrors = Record<string, string[]>;
@@ -12,6 +12,7 @@ export interface ApiErrorInit extends Partial<Pick<ApiProblem, 'title' | 'detail
   status: number;
   code?: ApiErrorClientCode;
   fieldErrors?: ApiFieldErrors;
+  existingRecord?: ApiProblemExistingRecord;
 }
 
 /** Backend ProblemDetails yanıtından üretilen tipli hata. */
@@ -22,6 +23,8 @@ export class ApiError extends Error {
   readonly code?: ApiErrorClientCode;
   readonly traceId?: string;
   readonly fieldErrors: ApiFieldErrors;
+  /** Süt kaydı çakışmalarında (409) sunucunun gönderdiği mevcut kayıt özeti. */
+  readonly existingRecord?: ApiProblemExistingRecord;
 
   constructor(init: ApiErrorInit) {
     super(init.detail ?? init.title ?? `API hatası (${init.status})`);
@@ -32,6 +35,7 @@ export class ApiError extends Error {
     this.code = init.code;
     this.traceId = init.traceId;
     this.fieldErrors = init.fieldErrors ?? {};
+    this.existingRecord = init.existingRecord;
   }
 
   /** Ağa hiç ulaşılamadığını (status 0) belirtir. */
@@ -50,6 +54,10 @@ export class ApiError extends Error {
         code: typeof b.code === 'string' ? (b.code as ApiErrorCode) : undefined,
         traceId: typeof b.traceId === 'string' ? b.traceId : undefined,
         fieldErrors: parseFieldErrors(b.errors),
+        existingRecord:
+          b.existingRecord && typeof b.existingRecord === 'object'
+            ? (b.existingRecord as ApiProblemExistingRecord)
+            : undefined,
       });
     }
     return new ApiError({ status });

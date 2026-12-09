@@ -199,7 +199,10 @@ public sealed class MilkRoutesAndAccessTests : MilkTestBase
         var all = await Ok(await As(Muh).GetAsync($"/api/milk/records?date={Today:yyyy-MM-dd}"));
         Assert.Equal((4, 23.5m, 18.5m, 5m), (all.GetProperty("totals").GetProperty("recordCount").GetInt32(), all.GetProperty("totals").GetProperty("totalKg").GetDecimal(),
             all.GetProperty("totals").GetProperty("morningKg").GetDecimal(), all.GetProperty("totals").GetProperty("eveningKg").GetDecimal()));
+        Assert.Equal(3, all.GetProperty("totals").GetProperty("householdCount").GetInt32()); // 4 kayıt, 3 farklı hane
         var morning = await Ok(await As(Muh).GetAsync($"/api/milk/records?date={Today:yyyy-MM-dd}&session=Morning"));
+        Assert.Equal((3, 3), (morning.GetProperty("totals").GetProperty("recordCount").GetInt32(), morning.GetProperty("totals").GetProperty("householdCount").GetInt32()));
+        Assert.Equal(2, (await Ok(await As(Muh).GetAsync($"/api/milk/records?date={Today:yyyy-MM-dd}&routeId={route}"))).GetProperty("totals").GetProperty("householdCount").GetInt32());
         Assert.Equal(18.5m, morning.GetProperty("totals").GetProperty("totalKg").GetDecimal());
         var byRoute = await Ok(await As(Muh).GetAsync($"/api/milk/records?date={Today:yyyy-MM-dd}&routeId={route}"));
         Assert.Equal(22.5m, byRoute.GetProperty("totals").GetProperty("totalKg").GetDecimal());
@@ -213,6 +216,24 @@ public sealed class MilkRoutesAndAccessTests : MilkTestBase
         Assert.DoesNotContain("price", all.GetRawText(), StringComparison.OrdinalIgnoreCase);
         // boş gün
         var empty = await Ok(await As(Muh).GetAsync($"/api/milk/records?date={Today.AddDays(-30):yyyy-MM-dd}"));
-        Assert.Equal(0, empty.GetProperty("totals").GetProperty("recordCount").GetInt32());
+        Assert.Equal((0, 0), (empty.GetProperty("totals").GetProperty("recordCount").GetInt32(), empty.GetProperty("totals").GetProperty("householdCount").GetInt32()));
+    }
+
+    [DbFact]
+    public async Task Route_options_expose_only_id_name_and_active_to_milk_viewers_and_route_managers()
+    {
+        var a = await Farmer();
+        var route = await RouteWith("Seçenek", [a.HouseholdId!.Value], [Collector]);
+        foreach (var who in new[] { Muh, Board })
+        {
+            var list = await Ok(await As(who).GetAsync("/api/milk/routes/options"));
+            var item = list.EnumerateArray().Single(r => r.GetProperty("id").GetGuid() == route);
+            Assert.Equal(["id", "isActive", "name"], item.EnumerateObject().Select(p => p.Name).Order().ToArray()); // hane/toplayıcı yok
+            Assert.Equal("Seçenek", item.GetProperty("name").GetString());
+            Assert.True(item.GetProperty("isActive").GetBoolean());
+        }
+        foreach (var who in new[] { a, Ss, Cashier })
+            Assert.Equal(HttpStatusCode.Forbidden, (await As(who).GetAsync("/api/milk/routes/options")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await F.CreateClient().GetAsync("/api/milk/routes/options")).StatusCode);
     }
 }

@@ -37,6 +37,18 @@ internal static class RouteQueries
     }
 }
 
+/// <summary>Güzergah seçenekleri: yalnızca kimlik, ad, aktiflik (günlük liste süzgeci için). Hane ve toplayıcı bilgisi YOKTUR.</summary>
+public sealed record MilkRouteOptionDto(Guid Id, string Name, bool IsActive);
+
+[RequirePermission(Perm.Milk.View, Perm.Milk.RoutesManage)]
+public sealed record ListMilkRouteOptionsQuery : IQuery<IReadOnlyList<MilkRouteOptionDto>>;
+
+internal sealed class ListMilkRouteOptionsHandler(AppDbContext db) : IQueryHandler<ListMilkRouteOptionsQuery, IReadOnlyList<MilkRouteOptionDto>>
+{
+    public async Task<IReadOnlyList<MilkRouteOptionDto>> Handle(ListMilkRouteOptionsQuery q, CancellationToken ct) =>
+        await db.MilkRoutes.AsNoTracking().OrderBy(r => r.Name).Select(r => new MilkRouteOptionDto(r.Id, r.Name, r.IsActive)).ToListAsync(ct);
+}
+
 /// <summary>Güzergah listesi (muhasebe).</summary>
 [RequirePermission(Perm.Milk.RoutesManage)]
 public sealed record ListMilkRoutesQuery : IQuery<IReadOnlyList<RouteSummaryDto>>;

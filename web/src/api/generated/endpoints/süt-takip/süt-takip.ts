@@ -42,6 +42,7 @@ import type {
   MilkReconciliationDto,
   MilkRecordDetailDto,
   MilkRecordDto,
+  MilkRouteOptionDto,
   MyRouteListDto,
   PagedResultOfHouseholdRouteAssignmentDto,
   ReadMilkDeviceParams,
@@ -1135,6 +1136,143 @@ export function useGetMyMilkRoute<TData = Awaited<ReturnType<typeof getMyMilkRou
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMyMilkRouteQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listMilkRouteOptionsResponse200 = {
+  data: MilkRouteOptionDto[]
+  status: 200
+}
+
+export type listMilkRouteOptionsResponse400 = {
+  data: ApiProblem
+  status: 400
+}
+
+export type listMilkRouteOptionsResponse401 = {
+  data: ApiProblem
+  status: 401
+}
+
+export type listMilkRouteOptionsResponse403 = {
+  data: ApiProblem
+  status: 403
+}
+
+export type listMilkRouteOptionsResponse404 = {
+  data: ApiProblem
+  status: 404
+}
+
+export type listMilkRouteOptionsResponse500 = {
+  data: ApiProblem
+  status: 500
+}
+
+export type listMilkRouteOptionsResponseSuccess = (listMilkRouteOptionsResponse200) & {
+  headers: Headers;
+};
+export type listMilkRouteOptionsResponseError = (listMilkRouteOptionsResponse400 | listMilkRouteOptionsResponse401 | listMilkRouteOptionsResponse403 | listMilkRouteOptionsResponse404 | listMilkRouteOptionsResponse500) & {
+  headers: Headers;
+};
+
+export const getListMilkRouteOptionsUrl = () => {
+
+
+
+
+  return `/api/milk/routes/options`
+}
+
+/**
+ * @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için).
+ */
+export const listMilkRouteOptions = async ( options?: Parameters<typeof apiFetch>[1]): Promise<listMilkRouteOptionsResponseSuccess> => {
+
+  return apiFetch<listMilkRouteOptionsResponseSuccess>(getListMilkRouteOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMilkRouteOptionsQueryKey = () => {
+    return [
+    `/api/milk/routes/options`
+    ] as const;
+    }
+
+
+export const getListMilkRouteOptionsQueryOptions = <TData = Awaited<ReturnType<typeof listMilkRouteOptions>>, TError = ErrorType<ApiProblem>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMilkRouteOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMilkRouteOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMilkRouteOptions>>> = ({ signal }) => listMilkRouteOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMilkRouteOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMilkRouteOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listMilkRouteOptions>>>
+export type ListMilkRouteOptionsQueryError = ErrorType<ApiProblem>
+
+
+/** @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için). */
+export function useListMilkRouteOptions<TData = Awaited<ReturnType<typeof listMilkRouteOptions>>, TError = ErrorType<ApiProblem>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMilkRouteOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMilkRouteOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listMilkRouteOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için). */
+export function useListMilkRouteOptions<TData = Awaited<ReturnType<typeof listMilkRouteOptions>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMilkRouteOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMilkRouteOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listMilkRouteOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için). */
+export function useListMilkRouteOptions<TData = Awaited<ReturnType<typeof listMilkRouteOptions>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMilkRouteOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için). */
+export function useListMilkRouteOptions<TData = Awaited<ReturnType<typeof listMilkRouteOptions>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMilkRouteOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMilkRouteOptionsQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

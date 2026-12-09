@@ -23,3 +23,28 @@ describe('describeError (Faz 2 hata kodları)', () => {
     expect(describeError(err('conflict'))).toBe('sunucu metni');
   });
 });
+
+describe('describeError (Faz 3 süt hata kodları)', () => {
+  it.each([
+    [409, 'milk_record_exists', /zaten bir süt kaydı var/],
+    [409, 'client_id_conflict', /gönderim kimliği/],
+    [409, 'price_not_defined', /fiyatı tanımlı olmadığı/],
+    [503, 'device_unavailable', /Değeri elle girin/],
+    [409, 'milk_record_immutable', /değiştirilemez/],
+    [403, 'milk_backdate_limit', /geriye dönük kayıt sınırı/],
+    [409, 'period_closed', /dönem kapalı/],
+  ])('%i %s anlaşılır Türkçe mesaja çevrilir', (status, code, pattern) => {
+    const error = new ApiError({ status, code: code as never, detail: 'sunucu metni' });
+    expect(describeError(error)).toMatch(pattern);
+  });
+
+  it('409 yanıtındaki existingRecord ApiError üzerinde taşınır', () => {
+    const error = ApiError.fromProblem(409, {
+      status: 409,
+      title: 'x',
+      code: 'milk_record_exists',
+      existingRecord: { id: 'r-1', kg: 12.5 },
+    });
+    expect(error.existingRecord?.id).toBe('r-1');
+  });
+});

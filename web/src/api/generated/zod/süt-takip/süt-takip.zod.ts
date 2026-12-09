@@ -81,6 +81,7 @@ export const listDailyMilkResponseRecordsPageRegExpTwo = new RegExp('^-?(?:0|[1-
 export const listDailyMilkResponseRecordsPageSizeRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const listDailyMilkResponseRecordsTotalCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const listDailyMilkResponseTotalsRecordCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const listDailyMilkResponseTotalsHouseholdCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const listDailyMilkResponseTotalsTotalKgRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const listDailyMilkResponseTotalsMorningKgRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const listDailyMilkResponseTotalsEveningKgRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
@@ -120,6 +121,7 @@ export const ListDailyMilkResponse = zod.object({
 }),
   "totals": zod.object({
   "recordCount": zod.union([zod.int(),zod.stringFormat('int32', listDailyMilkResponseTotalsRecordCountRegExpTwo)]),
+  "householdCount": zod.union([zod.int(),zod.stringFormat('int32', listDailyMilkResponseTotalsHouseholdCountRegExpTwo)]),
   "totalKg": zod.union([zod.number(),zod.stringFormat('double', listDailyMilkResponseTotalsTotalKgRegExpTwo)]),
   "morningKg": zod.union([zod.number(),zod.stringFormat('double', listDailyMilkResponseTotalsMorningKgRegExpTwo)]),
   "eveningKg": zod.union([zod.number(),zod.stringFormat('double', listDailyMilkResponseTotalsEveningKgRegExpTwo)]),
@@ -389,6 +391,16 @@ export const GetMyMilkRouteResponse = zod.object({
 }))
 }))
 })
+
+/**
+ * @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için).
+ */
+export const ListMilkRouteOptionsResponseItem = zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "isActive": zod.boolean()
+})
+export const ListMilkRouteOptionsResponse = zod.array(ListMilkRouteOptionsResponseItem)
 
 /**
  * @summary Güzergah listesi (muhasebe).

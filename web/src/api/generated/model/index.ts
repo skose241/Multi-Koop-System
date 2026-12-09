@@ -85,6 +85,7 @@ export * from './milkItemOutcome';
 export * from './milkReconciliationDto';
 export * from './milkRecordDetailDto';
 export * from './milkRecordDto';
+export * from './milkRouteOptionDto';
 export * from './milkSession';
 export * from './milkSource';
 export * from './myRouteDto';

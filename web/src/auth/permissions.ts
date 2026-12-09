@@ -24,6 +24,13 @@ export const P = {
   SettlementApprove: 'Settlement.Approve',
   SettlementPayoutRecord: 'Settlement.Payout.Record',
   SettlementPeriodSettingsManage: 'Settlement.PeriodSettings.Manage',
+  MilkView: 'Milk.Record.View',
+  MilkViewOwn: 'Milk.Record.View.Own',
+  MilkRecordCreate: 'Milk.Record.Create',
+  MilkRecordCorrectOwn: 'Milk.Record.CorrectOwn',
+  MilkRecordCorrectAny: 'Milk.Record.CorrectAny',
+  MilkRoutesManage: 'Milk.Routes.Manage',
+  ReportsView: 'Reports.View',
 } as const;
 
 export const HOUSEHOLD_VIEW_ANY = [P.HouseholdsView, P.HouseholdsViewBasic, P.HouseholdsViewOwn];
@@ -34,3 +41,8 @@ export const AUDIT_ANY = [P.AuditView, P.AuditViewTechnical];
 export const LEDGER_VIEW_ANY = [P.LedgerView, P.LedgerViewOwn];
 /** Dönem listesi ve hakediş görünümü (sunucudaki izin kümesiyle aynı). */
 export const SETTLEMENT_VIEW_ANY = [P.LedgerView, P.SettlementPrepare, P.SettlementApprove];
+
+/** Süt kaydı girebilenler (toplayıcı ya da muhasebe). */
+export const MILK_ENTRY_ANY = [P.MilkRecordCreate, P.MilkRecordCorrectAny];
+/** Süt kayıtlarını ya da yalnızca kendi hanesinin kayıtlarını görenler. */
+export const MILK_VIEW_ANY = [P.MilkView, P.MilkViewOwn];

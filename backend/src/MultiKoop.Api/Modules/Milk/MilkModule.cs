@@ -73,6 +73,8 @@ public static class MilkModule
             .Produces<MyRouteListDto>();
 
         // Güzergah yönetimi (muhasebe)
+        g.MapGet("routes/options", (IDispatcher d, CancellationToken ct) => d.Query(new ListMilkRouteOptionsQuery(), ct))
+            .WithName("ListMilkRouteOptions").WithSummary("Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için).").Produces<IReadOnlyList<MilkRouteOptionDto>>();
         g.MapGet("routes", (IDispatcher d, CancellationToken ct) => d.Query(new ListMilkRoutesQuery(), ct))
             .WithName("ListMilkRoutes").WithSummary("Güzergah listesi (muhasebe).").Produces<IReadOnlyList<RouteSummaryDto>>();
         g.MapGet("routes/{id:guid}", (IDispatcher d, Guid id, CancellationToken ct) => d.Query(new GetMilkRouteQuery(id), ct))

@@ -10,6 +10,8 @@
 export interface DailyMilkTotalsDto {
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   recordCount: number | string;
+  /** @pattern ^-?(?:0|[1-9]\d*)$ */
+  householdCount: number | string;
   /** @pattern ^-?(?:0|[1-9]\d*)(?:\.\d+)?$ */
   totalKg: number | string;
   /** @pattern ^-?(?:0|[1-9]\d*)(?:\.\d+)?$ */

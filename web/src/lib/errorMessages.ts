@@ -28,7 +28,7 @@ export function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-/** Cari hesap / hakediş / fiyat modüllerinin hata kodları; sabit, anlaşılır Türkçe mesajlar. */
+/** Cari hesap / hakediş / fiyat / süt modüllerinin hata kodları; sabit, anlaşılır Türkçe mesajlar. */
 function describeByCode(error: ApiError): string | undefined {
   switch (error.code) {
     case 'stale_settlement_draft':
@@ -43,6 +43,18 @@ function describeByCode(error: ApiError): string | undefined {
       return 'Fiyat geçmişi değiştirilemez. Yalnızca henüz yürürlüğe girmemiş bir fiyat iptal edilebilir.';
     case 'period_immutable':
       return 'Kapanmış dönem yeniden açılamaz, tarihleri değiştirilemez ve silinemez.';
+    case 'milk_record_exists':
+      return 'Bu hane için bu günün bu sağımında zaten bir süt kaydı var. Mevcut kaydı açıp gerekirse düzeltin.';
+    case 'client_id_conflict':
+      return 'Bu gönderim kimliği başka bir kayıtla kullanılmış. Sayfayı yenileyip kaydı baştan girin.';
+    case 'price_not_defined':
+      return 'Süt fiyatı tanımlı olmadığı için kayıt yapılamadı. Muhasebeye bildirin; fiyat girildikten sonra aynı kaydı tekrar gönderebilirsiniz.';
+    case 'device_unavailable':
+      return 'Ölçüm cihazına ulaşılamıyor. Değeri elle girin.';
+    case 'milk_record_immutable':
+      return 'Okunan süt değeri değiştirilemez ve kayıt silinemez. Değeri düzeltmek için "Düzelt" işlemini kullanın.';
+    case 'milk_backdate_limit':
+      return 'Bu tarih geriye dönük kayıt sınırını aşıyor. Daha eski tarihli kaydı yalnızca muhasebe girebilir.';
     default:
       return undefined;
   }

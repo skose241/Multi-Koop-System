@@ -29,6 +29,7 @@ import { describeError } from '../../lib/errorMessages';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
 import { StatementView } from '../ledger/StatementView';
+import { HouseholdMilkReport } from '../milk/HouseholdMilkReport';
 import { ChangeResponsibleModal } from './ChangeResponsibleModal';
 import { HouseholdFormModal } from './HouseholdFormModal';
 import { channelLabel, statusLabel } from './labels';
@@ -102,6 +103,9 @@ export default function HouseholdDetailPage() {
   const canLedger =
     hasPermission(P.LedgerView) ||
     (hasPermission(P.LedgerViewOwn) && me?.householdId === household.id);
+
+  const canMilk =
+    hasPermission(P.MilkView) || (hasPermission(P.MilkViewOwn) && me?.householdId === household.id);
 
   const info = (
     <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
@@ -200,19 +204,36 @@ export default function HouseholdDetailPage() {
   return (
     <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
       <Link to="/haneler">← Hane listesi</Link>
-      {canLedger ? (
+      {canLedger || canMilk ? (
         <Tabs
           items={[
             { key: 'info', label: 'Hane bilgileri', children: info },
-            {
-              key: 'ledger',
-              label: 'Cari hesap',
-              children: (
-                <Card>
-                  <StatementView householdId={household.id} />
-                </Card>
-              ),
-            },
+            ...(canLedger
+              ? [
+                  {
+                    key: 'ledger',
+                    label: 'Cari hesap',
+                    children: (
+                      <Card>
+                        <StatementView householdId={household.id} />
+                      </Card>
+                    ),
+                  },
+                ]
+              : []),
+            ...(canMilk
+              ? [
+                  {
+                    key: 'milk',
+                    label: 'Süt',
+                    children: (
+                      <Card>
+                        <HouseholdMilkReport householdId={household.id} />
+                      </Card>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       ) : (

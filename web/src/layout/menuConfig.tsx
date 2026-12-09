@@ -3,6 +3,12 @@ import {
   BankOutlined,
   BellOutlined,
   CalendarOutlined,
+  ExperimentOutlined,
+  FileSearchOutlined,
+  ForkOutlined,
+  FormOutlined,
+  OrderedListOutlined,
+  ProfileOutlined,
   DollarOutlined,
   LineChartOutlined,
   WalletOutlined,
@@ -16,11 +22,18 @@ import type { ReactNode } from 'react';
 import {
   AUDIT_ANY,
   HOUSEHOLD_VIEW_ANY,
+  MILK_ENTRY_ANY,
   P,
   ROLES_ANY,
   SETTLEMENT_VIEW_ANY,
   USERS_ANY,
 } from '../auth/permissions';
+
+export type MenuGroupKey = 'milk';
+
+export const menuGroups: Record<MenuGroupKey, { label: string; icon: ReactNode }> = {
+  milk: { label: 'Süt', icon: <ExperimentOutlined /> },
+};
 
 export interface AppMenuItem {
   key: string;
@@ -28,6 +41,8 @@ export interface AppMenuItem {
   path: string;
   label: string;
   icon?: ReactNode;
+  /** Verilirse öğe bu menü grubunun altında görünür. */
+  group?: MenuGroupKey;
   /** Öğeyi görmek için izinlerden en az biri gerekir (rol adına göre değil, izne göre). Boşsa her oturum açan görür. */
   permissions?: readonly string[];
 }
@@ -71,6 +86,54 @@ export const menuItems: AppMenuItem[] = [
     permissions: [P.LedgerOpeningBalanceImport],
   },
   { key: 'prices', path: '/fiyatlar', label: 'Fiyatlar', icon: <LineChartOutlined /> },
+  {
+    key: 'milk-daily',
+    path: '/sut/gunluk',
+    label: 'Günlük liste',
+    icon: <OrderedListOutlined />,
+    group: 'milk',
+    permissions: [P.MilkView],
+  },
+  {
+    key: 'milk-my-route',
+    path: '/sut/listem',
+    label: 'Bugünkü listem',
+    icon: <ForkOutlined />,
+    group: 'milk',
+    permissions: [P.MilkRecordCreate],
+  },
+  {
+    key: 'milk-entry',
+    path: '/sut/kayit',
+    label: 'Süt kaydı gir',
+    icon: <FormOutlined />,
+    group: 'milk',
+    permissions: MILK_ENTRY_ANY,
+  },
+  {
+    key: 'milk-routes',
+    path: '/sut/guzergahlar',
+    label: 'Güzergahlar',
+    icon: <ProfileOutlined />,
+    group: 'milk',
+    permissions: [P.MilkRoutesManage],
+  },
+  {
+    key: 'milk-reconciliation',
+    path: '/sut/mutabakat',
+    label: 'Mutabakat',
+    icon: <FileSearchOutlined />,
+    group: 'milk',
+    permissions: [P.ReportsView],
+  },
+  {
+    key: 'my-milk',
+    path: '/sutum',
+    label: 'Sütüm',
+    icon: <ExperimentOutlined />,
+    group: 'milk',
+    permissions: [P.MilkViewOwn],
+  },
   {
     key: 'periods',
     path: '/donemler',
@@ -116,4 +179,39 @@ export function getVisibleMenuItems(
     (item) =>
       !item.permissions || item.permissions.length === 0 || hasAnyPermission(item.permissions),
   );
+}
+
+export interface MenuNode {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  /** Yaprak öğelerde route yolu; grupta yok. */
+  path?: string;
+  children?: MenuNode[];
+}
+
+/** Görünür öğeleri gruplara böler; grup, ilk üyesinin sırasında görünür, üyesi yoksa hiç görünmez. */
+export function buildMenuTree(visible: AppMenuItem[]): MenuNode[] {
+  const nodes: MenuNode[] = [];
+  const groups = new Map<MenuGroupKey, MenuNode>();
+  for (const item of visible) {
+    const leaf: MenuNode = { key: item.path, label: item.label, icon: item.icon, path: item.path };
+    if (!item.group) {
+      nodes.push(leaf);
+      continue;
+    }
+    let group = groups.get(item.group);
+    if (!group) {
+      group = {
+        key: 'group:' + item.group,
+        label: menuGroups[item.group].label,
+        icon: menuGroups[item.group].icon,
+        children: [],
+      };
+      groups.set(item.group, group);
+      nodes.push(group);
+    }
+    group.children!.push(leaf);
+  }
+  return nodes;
 }

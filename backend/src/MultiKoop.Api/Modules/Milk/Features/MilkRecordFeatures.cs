@@ -239,7 +239,7 @@ internal sealed class GetMilkRecordHandler(AppDbContext db, ICurrentUser user, T
 public sealed record DailyMilkItemDto(MilkRecordDto Record, string? RouteName, int? RouteOrder);
 
 /// <param name="TotalKg">Süzgece uyan TÜM kayıtların toplamı (yalnızca bu sayfa değil).</param>
-public sealed record DailyMilkTotalsDto(int RecordCount, decimal TotalKg, decimal MorningKg, decimal EveningKg, int OffRouteCount, int CorrectedCount);
+public sealed record DailyMilkTotalsDto(int RecordCount, int HouseholdCount, decimal TotalKg, decimal MorningKg, decimal EveningKg, int OffRouteCount, int CorrectedCount);
 
 public sealed record DailyMilkListDto(DateOnly Date, PagedResult<DailyMilkItemDto> Records, DailyMilkTotalsDto Totals);
 
@@ -267,13 +267,14 @@ internal sealed class ListDailyMilkHandler(AppDbContext db, TimeProvider time) :
         var agg = await query.GroupBy(_ => 1).Select(g => new
         {
             Count = g.Count(),
+            Households = g.Select(r => r.HouseholdId).Distinct().Count(),
             Total = g.Sum(r => r.CorrectedKg ?? r.ReadKg),
             Morning = g.Where(r => r.Session == MilkSession.Morning).Sum(r => r.CorrectedKg ?? r.ReadKg),
             Evening = g.Where(r => r.Session == MilkSession.Evening).Sum(r => r.CorrectedKg ?? r.ReadKg),
             Off = g.Count(r => r.IsOffRoute),
             Corrected = g.Count(r => r.Revision > 0),
         }).FirstOrDefaultAsync(ct);
-        var totals = agg is null ? new DailyMilkTotalsDto(0, 0, 0, 0, 0, 0) : new DailyMilkTotalsDto(agg.Count, agg.Total, agg.Morning, agg.Evening, agg.Off, agg.Corrected);
+        var totals = agg is null ? new DailyMilkTotalsDto(0, 0, 0, 0, 0, 0, 0) : new DailyMilkTotalsDto(agg.Count, agg.Households, agg.Total, agg.Morning, agg.Evening, agg.Off, agg.Corrected);
 
         var page = Paging.NormalizePage(q.Page);
         var size = Paging.NormalizePageSize(q.PageSize);
