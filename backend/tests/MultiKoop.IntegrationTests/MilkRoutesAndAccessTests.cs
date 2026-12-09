@@ -127,10 +127,11 @@ public sealed class MilkRoutesAndAccessTests : MilkTestBase
         var ida = (await Record(Collector, a.HouseholdId!.Value, Today, "Morning", 20m)).GetProperty("id").GetGuid();
         var idb = (await Record(Collector, b.HouseholdId!.Value, Today, "Morning", 30m)).GetProperty("id").GetGuid();
 
-        // kayıt girme: yalnızca süt toplayıcı
-        foreach (var who in new[] { a, Muh, Board, Ss, Cashier })
+        // kayıt girme: süt toplayıcı (+ geriye dönük sınırdan muaf olması için CorrectAny sahibi muhasebe); diğerleri yasak
+        foreach (var who in new[] { a, Board, Ss, Cashier })
             Assert.Equal(HttpStatusCode.Forbidden, (await Post(who, Rec(a.HouseholdId!.Value, Today, "Evening"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await As(Muh).PostAsJsonAsync("/api/milk/records/batch", new { items = new[] { Rec(a.HouseholdId!.Value, Today, "Evening") } })).StatusCode);
+        foreach (var who in new[] { a, Board, Ss, Cashier })
+            Assert.Equal(HttpStatusCode.Forbidden, (await As(who).PostAsJsonAsync("/api/milk/records/batch", new { items = new[] { Rec(a.HouseholdId!.Value, Today, "Evening") } })).StatusCode);
 
         // IDOR: çiftçi başkasının kaydı/raporu = 404, kendi hanesi 200
         Assert.Equal(HttpStatusCode.OK, (await As(a).GetAsync($"/api/milk/records/{ida}")).StatusCode);

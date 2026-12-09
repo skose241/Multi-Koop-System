@@ -33,7 +33,8 @@ public sealed record MilkBatchResultDto(IReadOnlyList<MilkBatchItemDto> Results,
 
 internal static class MilkMapper
 {
-    public static async Task<List<MilkRecordDto>> ToDtos(AppDbContext db, IReadOnlyList<MilkRecord> records, bool includeCollector, CancellationToken ct)
+    /// <param name="onlyCollectorUserId">Doluysa toplayıcı adı yalnızca bu kullanıcının girdiği kayıtlarda verilir (idempotent tekrarda başka toplayıcının adı sızmaz).</param>
+    public static async Task<List<MilkRecordDto>> ToDtos(AppDbContext db, IReadOnlyList<MilkRecord> records, bool includeCollector, CancellationToken ct, Guid? onlyCollectorUserId = null)
     {
         var hIds = records.Select(r => r.HouseholdId).Distinct().ToList();
         var households = await db.Households.AsNoTracking().Where(h => hIds.Contains(h.Id)).Select(h => new { h.Id, h.MemberNo, h.DisplayName })
@@ -47,7 +48,7 @@ internal static class MilkMapper
         return records.Select(r => new MilkRecordDto(r.Id, r.ClientId, r.HouseholdId,
             households.GetValueOrDefault(r.HouseholdId)?.MemberNo ?? "", households.GetValueOrDefault(r.HouseholdId)?.DisplayName ?? "",
             r.CollectionDate, r.Session, r.ReadKg, r.CorrectedKg, r.EffectiveKg, r.Revision, r.Source, r.IsOffRoute,
-            includeCollector ? names.GetValueOrDefault(r.CollectorUserId) : null, r.MeasuredAt, r.CreatedAt, r.LastCorrectedAt)).ToList();
+            includeCollector && (onlyCollectorUserId is null || onlyCollectorUserId == r.CollectorUserId) ? names.GetValueOrDefault(r.CollectorUserId) : null, r.MeasuredAt, r.CreatedAt, r.LastCorrectedAt)).ToList();
     }
 
     public static bool SeesAllHouseholds(ICurrentUser user) => user.HasPermission(Perm.Milk.View);
@@ -74,7 +75,7 @@ internal static class MilkMapper
 /// Süt kaydı girer (toplayıcı). Hane + gün + sağım başına tek kayıt; istemci UUID'si idempotent: aynı UUID + aynı veri = mevcut kayıt (200, <c>alreadyExisted</c>),
 /// aynı UUID + farklı veri = 409 <c>client_id_conflict</c>, aynı hane/gün/sağım için farklı UUID = 409 <c>milk_record_exists</c> (+ <c>existingRecord</c>).
 /// </summary>
-[RequirePermission(Perm.Milk.Create)]
+[RequirePermission(Perm.Milk.Create, Perm.Milk.CorrectAny)]
 public sealed record RecordMilkCommand(
     Guid ClientId, Guid HouseholdId, DateOnly CollectionDate, MilkSession Session, decimal Kg,
     DateTimeOffset? MeasuredAt, MilkSource Source, string? DeviceReadingId) : ICommand<RecordMilkResultDto>, IOnBehalfOfHousehold
@@ -106,7 +107,7 @@ internal sealed class RecordMilkHandler(IMilkRecorder recorder, IMilkNotifier no
             await notifier.NotifyRecorded([record], ct);
             await db.SaveChangesAsync(ct);
         }
-        return new RecordMilkResultDto((await MilkMapper.ToDtos(db, [record], true, ct))[0], existed);
+        return new RecordMilkResultDto((await MilkMapper.ToDtos(db, [record], true, ct, user.UserId))[0], existed);
     }
 }
 
@@ -120,7 +121,7 @@ public sealed record RecordMilkItem(
 /// (kötü bir kayıt diğerlerini düşürmez). İstek gövdesi geçerliyse HTTP 200 döner; sonuçlar sırayla <c>results</c>'tadır.
 /// Bildirim: aynı haneye birden çok yeni kayıt TEK bildirimde birleştirilir.
 /// </summary>
-[RequirePermission(Perm.Milk.Create)]
+[RequirePermission(Perm.Milk.Create, Perm.Milk.CorrectAny)]
 public sealed record RecordMilkBatchCommand(IReadOnlyList<RecordMilkItem> Items) : ICommand<MilkBatchResultDto>;
 
 internal sealed class RecordMilkBatchValidator : AbstractValidator<RecordMilkBatchCommand>
@@ -128,6 +129,7 @@ internal sealed class RecordMilkBatchValidator : AbstractValidator<RecordMilkBat
     public RecordMilkBatchValidator(IOptions<MilkOptions> options)
     {
         RuleFor(x => x.Items).NotNull().Must(i => i is { Count: > 0 }).WithMessage("En az bir kayıt gerekli.")
+            .Must(i => i is null || i.All(x => x is not null)).WithMessage("Kayıt listesinde boş öğe olamaz.")
             .Must(i => i is null || i.Count <= options.Value.MaxBatchSize).WithMessage($"Tek istekte en fazla {options.Value.MaxBatchSize} kayıt gönderilebilir.");
     }
 }
@@ -144,11 +146,15 @@ internal sealed class RecordMilkBatchHandler(IMilkRecorder recorder, IMilkNotifi
         await notifier.NotifyRecorded(created, ct);
         await db.SaveChangesAsync(ct);
 
-        var dtos = (await MilkMapper.ToDtos(db, results.Where(r => r.Record is not null).Select(r => r.Record!).ToList(), true, ct)).ToDictionary(d => d.Id);
+        var dtos = (await MilkMapper.ToDtos(db, results.Where(r => r.Record is not null).Select(r => r.Record!).ToList(), true, ct, user.UserId)).ToDictionary(d => d.Id);
         var items = results.Select(r => new MilkBatchItemDto(r.ClientId, r.Outcome, r.Record is null ? null : dtos[r.Record.Id], r.ErrorCode, r.Message, r.Existing)).ToList();
         var result = new MilkBatchResultDto(items, items.Count(i => i.Outcome == MilkItemOutcome.Created), items.Count(i => i.Outcome == MilkItemOutcome.AlreadyExisted),
             items.Count(i => i.Outcome == MilkItemOutcome.Conflict), items.Count(i => i.Outcome == MilkItemOutcome.Error));
-        audit.Details = new AuditDetails { Summary = $"Toplu süt kaydı: {result.Created} yeni, {result.AlreadyExisted} zaten vardı, {result.Conflicts} çakışma, {result.Errors} hata" };
+        // Audit "kim adına": tek haneli toplu istekte hane doldurulur; çok haneliyse özet metne hane sayısı yazılır (ana satırda tek hane olamaz).
+        var householdIds = inputs.Select(i => i.HouseholdId).Where(h => h != Guid.Empty).Distinct().ToList();
+        if (householdIds.Count == 1) audit.OnBehalfOfHouseholdId = householdIds[0];
+        var households = householdIds.Count > 1 ? $" ({householdIds.Count} hane)" : "";
+        audit.Details = new AuditDetails { Summary = $"Toplu süt kaydı{households}: {result.Created} yeni, {result.AlreadyExisted} zaten vardı, {result.Conflicts} çakışma, {result.Errors} hata" };
         return result;
     }
 }
@@ -203,7 +209,7 @@ public sealed record MilkRecordDetailDto(
 [RequirePermission(Perm.Milk.View, Perm.Milk.ViewOwn)]
 public sealed record GetMilkRecordQuery(Guid Id) : IQuery<MilkRecordDetailDto>;
 
-internal sealed class GetMilkRecordHandler(AppDbContext db, ICurrentUser user, TimeProvider time) : IQueryHandler<GetMilkRecordQuery, MilkRecordDetailDto>
+internal sealed class GetMilkRecordHandler(AppDbContext db, ICurrentUser user, TimeProvider time, IOptions<MilkOptions> options) : IQueryHandler<GetMilkRecordQuery, MilkRecordDetailDto>
 {
     public async Task<MilkRecordDetailDto> Handle(GetMilkRecordQuery q, CancellationToken ct)
     {
@@ -219,7 +225,7 @@ internal sealed class GetMilkRecordHandler(AppDbContext db, ICurrentUser user, T
             && e.Category == LedgerCategory.MilkEarning && e.SourceRevision == record.Revision, ct);
         var periodClosed = entry is not null && await db.SettlementPeriods.AsNoTracking().AnyAsync(p => p.Id == entry.PeriodId && p.Status == PeriodStatus.Closed, ct);
         var canCorrect = entry is not null && !periodClosed && user.UserId is { } me &&
-            MilkCorrectionRules.Evaluate(user.HasPermission(Perm.Milk.CorrectAny), user.HasPermission(Perm.Milk.CorrectOwn), me, record.CollectorUserId, record.CreatedAt, time.GetUtcNow())
+            MilkCorrectionRules.Evaluate(user.HasPermission(Perm.Milk.CorrectAny), user.HasPermission(Perm.Milk.CorrectOwn), me, record.CollectorUserId, record.CollectionDate, record.CreatedAt, time.GetUtcNow(), options.Value.MaxBackdateDays)
             == CorrectionDecision.Allowed;
         var money = MilkMapper.CanSeeAmounts(user, record.HouseholdId);
 

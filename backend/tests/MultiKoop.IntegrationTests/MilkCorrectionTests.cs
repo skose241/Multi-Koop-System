@@ -99,6 +99,49 @@ public sealed class MilkCorrectionTests : MilkTestBase
     }
 
     [DbFact]
+    public async Task Collector_corrects_within_the_collection_day_or_the_entry_day_but_not_after_both_have_passed()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        // dünkü süt bugün girildi: bugün düzeltilebilir (giriş günü penceresi)
+        var yesterday = (await Record(Collector, hh, Today.AddDays(-1), "Evening")).GetProperty("id").GetGuid();
+        Assert.True((await Ok(await As(Collector).GetAsync($"/api/milk/records/{yesterday}"))).GetProperty("canCorrect").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await Correct(Collector, yesterday, 25m)).StatusCode);
+        // bugünkü süt: toplama günü içinde düzeltilebilir
+        var today = (await Record(Collector, hh, Today, "Morning")).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await Correct(Collector, today, 25m)).StatusCode);
+
+        // ertesi gün: dünkü kayıt dün girilmişti, toplama günü de geçti -> toplayıcı düzeltemez; muhasebe düzeltir
+        var other = (await Record(Collector, hh, Today.AddDays(-1), "Morning")).GetProperty("id").GetGuid();
+        NextTurkeyDay();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Correct(Collector, other, 25m)).StatusCode);
+        Assert.False((await Ok(await As(Collector).GetAsync($"/api/milk/records/{other}"))).GetProperty("canCorrect").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, (await Correct(Muh, other, 25m)).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Database_requires_the_revision_to_grow_by_exactly_one_with_a_correction_and_not_at_all_otherwise()
+    {
+        var farmer = await Farmer();
+        var id = (await Record(Collector, farmer.HouseholdId!.Value, Today)).GetProperty("id").GetGuid();
+        await Ok(await Correct(Collector, id, 19m)); // revision 1
+        foreach (var sql in new[]
+        {
+            "UPDATE milk_records SET revision = revision + 5",                                      // yalnız revizyon atlatma
+            "UPDATE milk_records SET revision = revision - 1",                                      // geri alma
+            "UPDATE milk_records SET revision = revision + 1",                                      // düzeltme alanı yok
+            "UPDATE milk_records SET corrected_kg = 5",                                             // revizyon artmadan düzeltme
+            "UPDATE milk_records SET corrected_kg = 5, last_corrected_at = now(), revision = revision + 2", // 1'den fazla atlama
+        })
+        {
+            var ex = await Assert.ThrowsAnyAsync<Exception>(() => F.WithDb((db, _) => db.Database.ExecuteSqlRawAsync(sql)));
+            Assert.Equal("MKP08", Pg(ex)?.SqlState);
+        }
+        // meşru düzeltme biçimi geçer
+        Assert.Equal(1, await F.WithDb((db, _) => db.Database.ExecuteSqlRawAsync("UPDATE milk_records SET corrected_kg = 18, last_corrected_at = now(), revision = revision + 1")));
+    }
+
+    [DbFact]
     public async Task The_other_roles_cannot_correct()
     {
         var farmer = await Farmer();

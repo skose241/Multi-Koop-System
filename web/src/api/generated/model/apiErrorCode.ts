@@ -35,5 +35,6 @@ export const ApiErrorCode = {
   price_not_defined: 'price_not_defined',
   device_unavailable: 'device_unavailable',
   milk_record_immutable: 'milk_record_immutable',
+  milk_backdate_limit: 'milk_backdate_limit',
   internal_error: 'internal_error',
 } as const;

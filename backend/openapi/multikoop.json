@@ -6548,6 +6548,7 @@
           "price_not_defined",
           "device_unavailable",
           "milk_record_immutable",
+          "milk_backdate_limit",
           "internal_error"
         ],
         "type": "string",

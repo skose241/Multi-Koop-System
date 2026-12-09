@@ -81,6 +81,27 @@ public sealed class PricesIntegrationTests : LedgerTestBase
     }
 
     [DbFact]
+    public async Task First_price_of_an_item_may_start_today_but_later_prices_need_tomorrow_at_the_earliest()
+    {
+        var item = await NewItem();
+        var today = TurkeyTime.ToLocalDate(F.Clock.GetUtcNow());
+        // hiç fiyatı yok: dün olamaz, bugün olabilir
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Muh).PostAsJsonAsync($"/api/prices/items/{item}/versions", new { price = 10m, validFrom = today.AddDays(-1).ToString("yyyy-MM-dd") })).StatusCode);
+        var first = await AddVersion(item, 10m, 0);
+        // artık fiyatı var: bugün için ikinci fiyat 400 (en erken yarın)
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Muh).PostAsJsonAsync($"/api/prices/items/{item}/versions", new { price = 11m, validFrom = today.ToString("yyyy-MM-dd") })).StatusCode);
+        await AddVersion(item, 12m, 1);
+
+        // iptal edilmiş fiyat "fiyat var" sayılmaz: yalnızca iptal edilmiş sürümü olan kalem yine ilk fiyatı bugün alabilir
+        var item2 = await NewItem();
+        var future = await AddVersion(item2, 5m, 3);
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Muh).PostAsJsonAsync($"/api/prices/items/{item2}/versions", new { price = 6m, validFrom = today.ToString("yyyy-MM-dd") })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await As(Muh).PostAsJsonAsync($"/api/prices/versions/{future}/void", new { reason = "yanlış giriş" })).StatusCode);
+        await AddVersion(item2, 6m, 0);
+        Assert.NotEqual(Guid.Empty, first);
+    }
+
+    [DbFact]
     public async Task Everyone_authenticated_sees_prices_even_without_role_or_household_but_only_accounting_changes_them()
     {
         var item = await NewItem();

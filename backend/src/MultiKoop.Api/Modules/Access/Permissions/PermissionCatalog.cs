@@ -88,7 +88,7 @@ public static class PermissionCatalog
         All(Perm.Milk.View, "Süt kayıtlarını görme", Milk, "Süt kayıtlarını görme"),
         All(Perm.Milk.Create, "Süt kaydı girme", Milk, "Süt kaydı girme"),
         All(Perm.Milk.CorrectOwn, "Kendi girdiği kaydı aynı gün düzeltme", Milk, "Kendi girdiği kaydı aynı gün düzeltme"),
-        All(Perm.Milk.CorrectAny, "Herhangi bir süt kaydını düzeltme (kilitsiz dönemde)", Milk, "Herhangi bir kaydı düzeltme (kilitsiz dönemde)"),
+        All(Perm.Milk.CorrectAny, "Herhangi bir süt kaydını düzeltme (kilitsiz dönemde)", Milk, "Herhangi bir kaydı düzeltme (kilitsiz dönemde)", financial: true),
         All(Perm.Milk.RoutesManage, "Güzergah tanımlama, hane ve toplayıcı atama", Milk, "Güzergah tanımlama, hane ve toplayıcı atama"),
 
         // Veteriner (Faz 4)

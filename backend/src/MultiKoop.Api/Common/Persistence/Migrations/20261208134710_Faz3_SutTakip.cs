@@ -201,7 +201,7 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                 column: "name",
                 unique: true);
 
-            // Süt kaydı: OKUNAN değer ve kimlik alanları HİÇ değişmez, kayıt silinmez; yalnızca düzeltme alanları (corrected_kg, revision, last_corrected_at) güncellenir.
+            // Süt kaydı: OKUNAN değer ve kimlik alanları HİÇ değişmez, kayıt silinmez; yalnızca düzeltme alanları (corrected_kg, revision, last_corrected_at) güncellenir; düzeltmede revizyon tam 1 artar, aksi halde değişmez.
             migrationBuilder.Sql(@"
 CREATE FUNCTION milk_records_guard() RETURNS trigger AS $$
 BEGIN
@@ -210,7 +210,13 @@ BEGIN
             NEW.collector_user_id, NEW.is_off_route, NEW.measured_at, NEW.created_at)
            IS NOT DISTINCT FROM (OLD.id, OLD.client_id, OLD.household_id, OLD.collection_date, OLD.session, OLD.read_kg, OLD.source, OLD.device_reading_id,
             OLD.collector_user_id, OLD.is_off_route, OLD.measured_at, OLD.created_at)
-       AND NEW.revision >= OLD.revision THEN
+       AND (
+            -- düzeltme alanları değişiyorsa revizyon tam 1 artmalı; değişmiyorsa revizyon da değişmemeli
+            (NEW.corrected_kg IS DISTINCT FROM OLD.corrected_kg OR NEW.last_corrected_at IS DISTINCT FROM OLD.last_corrected_at)
+                AND NEW.revision = OLD.revision + 1
+            OR NEW.corrected_kg IS NOT DISTINCT FROM OLD.corrected_kg AND NEW.last_corrected_at IS NOT DISTINCT FROM OLD.last_corrected_at
+                AND NEW.revision = OLD.revision
+       ) THEN
         RETURN NEW;
     END IF;
     RAISE EXCEPTION 'Süt kaydının okunan değeri ve kimlik alanları değiştirilemez, kayıt silinemez; değişiklik düzeltme ile yapılır.' USING ERRCODE = 'MKP08';

@@ -144,7 +144,7 @@ internal sealed class CreatePriceItemHandler(AppDbContext db, TimeProvider time)
 }
 
 /// <summary>
-/// Yeni fiyat sürümü ekler (eskisinin üzerine yazılmaz). Geçerlilik başlangıcı EN ERKEN YARIN (Türkiye günü) olabilir: bugünkü ya da geriye dönük
+/// Yeni fiyat sürümü ekler (eskisinin üzerine yazılmaz). Geçerlilik başlangıcı EN ERKEN YARIN (Türkiye günü) olabilir (kalemin hiç fiyatı yoksa ilk fiyat bugün olabilir): bugünkü ya da geriye dönük
 /// fiyat, zaten yazılmış defter kayıtlarıyla (snapshot) çelişirdi. Kayıttan sonra tüm aktif kullanıcılara uygulama içi bildirim gider.
 /// </summary>
 [RequirePermission(Perm.Prices.Manage)]
@@ -169,8 +169,14 @@ internal sealed class SetPriceHandler(AppDbContext db, ICurrentUser user, TimePr
             ?? throw new ApiException(ApiErrorCodes.NotFound, "Fiyat kalemi bulunamadı.", StatusCodes.Status404NotFound);
         var now = time.GetUtcNow();
         var today = TurkeyTime.ToLocalDate(now);
-        if (c.ValidFrom <= today)
-            throw new RequestValidationException(new Dictionary<string, string[]> { ["validFrom"] = ["Geçerlilik başlangıcı en erken yarın olabilir (bugün ve geçmiş için fiyat girilemez)."] });
+        // Kalemin hiç (iptal edilmemiş) fiyatı yoksa ilk fiyat BUGÜN başlayabilir (aksi halde süt vb. kayıtları fiyatsız kalırdı);
+        // sonraki fiyatlar en erken yarın olabilir. Geçmiş tarih her durumda yasak.
+        var hasAnyPrice = await db.PriceVersions.AnyAsync(v => v.PriceItemId == c.ItemId && v.VoidedAt == null, ct);
+        var earliest = hasAnyPrice ? today.AddDays(1) : today;
+        if (c.ValidFrom < earliest)
+            throw new RequestValidationException(new Dictionary<string, string[]> { ["validFrom"] = [hasAnyPrice
+                ? "Geçerlilik başlangıcı en erken yarın olabilir (bugün ve geçmiş için fiyat girilemez)."
+                : "İlk fiyat en erken bugün başlayabilir (geçmiş tarih girilemez)."] });
         var validFrom = TurkeyTime.StartOfDay(c.ValidFrom);
         if (await db.PriceVersions.AnyAsync(v => v.PriceItemId == c.ItemId && v.VoidedAt == null && v.ValidFrom == validFrom, ct))
             throw new ApiException(ApiErrorCodes.Conflict, "Bu tarih için zaten bir fiyat var; fiyatlar değiştirilmez. Henüz yürürlüğe girmediyse iptal edip yenisini girin ya da başka bir tarih seçin.", StatusCodes.Status409Conflict);

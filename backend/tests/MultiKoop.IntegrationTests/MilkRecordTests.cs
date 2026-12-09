@@ -63,6 +63,11 @@ public sealed class MilkRecordTests : MilkTestBase
         Assert.False(first.GetProperty("alreadyExisted").GetBoolean());
         Assert.True(again.GetProperty("alreadyExisted").GetBoolean());
         Assert.Equal(first.GetProperty("record").GetProperty("id").GetGuid(), again.GetProperty("record").GetProperty("id").GetGuid());
+        // başka toplayıcının kaydına denk gelen tekrarda toplayıcı adı sızmaz; kaydı giren kendi tekrarında adı görür
+        Assert.NotEqual(JsonValueKind.Null, first.GetProperty("record").GetProperty("collectorName").ValueKind);
+        Assert.Equal(JsonValueKind.Null, again.GetProperty("record").GetProperty("collectorName").ValueKind);
+        var mine = await Ok(await Post(Collector, Rec(farmer.HouseholdId!.Value, Today, "Morning", 20m, id)));
+        Assert.NotEqual(JsonValueKind.Null, mine.GetProperty("record").GetProperty("collectorName").ValueKind);
         Assert.Single(await LedgerOf(farmer.HouseholdId!.Value));
         Assert.Single(await MilkNotifications(farmer.UserId));
         Assert.Equal(1, await F.WithDb((db, _) => db.MilkRecords.CountAsync(r => r.ClientId == id)));
@@ -173,7 +178,9 @@ public sealed class MilkRecordTests : MilkTestBase
         Assert.Equal(ApiErrorCodes.PeriodClosed, await ErrorCode(r));
         Assert.Equal(1, await F.WithDb((db, _) => db.MilkRecords.CountAsync(x => x.HouseholdId == hh)));
         // ilk dönemden de önceki tarih: kayıt girilemez
-        var tooOld = await Post(Collector, Rec(hh, p1.StartDate.AddDays(-5)));
+        // (toplayıcıyı geriye dönük sınır durdurur; sınırdan muaf muhasebe için dönem kuralı devreye girer)
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(Collector, Rec(hh, p1.StartDate.AddDays(-5)))).StatusCode);
+        var tooOld = await Post(Muh, Rec(hh, p1.StartDate.AddDays(-5)));
         Assert.True(tooOld.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Conflict);
     }
 
@@ -288,6 +295,104 @@ public sealed class MilkRecordTests : MilkTestBase
         Assert.Equal(HttpStatusCode.BadRequest, (await As(Collector).PostAsJsonAsync("/api/milk/records/batch", new { items = Array.Empty<object>() })).StatusCode);
         var many = Enumerable.Range(0, 201).Select(_ => Rec(Guid.NewGuid(), Today)).ToArray();
         Assert.Equal(HttpStatusCode.BadRequest, (await As(Collector).PostAsJsonAsync("/api/milk/records/batch", new { items = many })).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Idempotent_batch_repeat_hides_another_collectors_name()
+    {
+        var farmer = await Farmer();
+        var id = Guid.NewGuid();
+        await Ok(await Post(Collector, Rec(farmer.HouseholdId!.Value, Today, "Morning", 12m, id)));
+        var res = await Batch(Collector2, Rec(farmer.HouseholdId!.Value, Today, "Morning", 12m, id));
+        var item = res.GetProperty("results")[0];
+        Assert.Equal("AlreadyExisted", item.GetProperty("outcome").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("record").GetProperty("collectorName").ValueKind);
+    }
+
+    [DbFact]
+    public async Task Collector_may_backdate_two_days_but_not_three_and_accounting_may_enter_older_records()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        Assert.Equal(HttpStatusCode.OK, (await Post(Collector, Rec(hh, Today.AddDays(-2), "Morning"))).StatusCode); // sınır günü dahil
+        var tooOld = await Post(Collector, Rec(hh, Today.AddDays(-3), "Morning"));
+        Assert.Equal(HttpStatusCode.Forbidden, tooOld.StatusCode);
+        Assert.Equal(ApiErrorCodes.MilkBackdateLimit, (await Body(tooOld)).GetProperty("code").GetString());
+        Assert.Equal(1, await F.WithDb((db, _) => db.MilkRecords.CountAsync()));
+
+        // toplu gönderim: öğe bazında ayrı hata, diğerleri kaydedilir
+        var res = await Batch(Collector, Rec(hh, Today.AddDays(-3), "Evening"), Rec(hh, Today.AddDays(-1), "Evening"), Rec(hh, Today.AddDays(-30), "Morning"));
+        var results = res.GetProperty("results").EnumerateArray().ToList();
+        Assert.Equal(["Error", "Created", "Error"], results.Select(r => r.GetProperty("outcome").GetString()));
+        Assert.Equal(ApiErrorCodes.MilkBackdateLimit, results[0].GetProperty("errorCode").GetString());
+        Assert.Equal(ApiErrorCodes.MilkBackdateLimit, results[2].GetProperty("errorCode").GetString());
+        Assert.Equal(2, await F.WithDb((db, _) => db.MilkRecords.CountAsync()));
+
+        // muhasebe (CorrectAny) daha eski tarihli kaydı girebilir
+        Assert.Equal(HttpStatusCode.OK, (await Post(Muh, Rec(hh, Today.AddDays(-3), "Morning"))).StatusCode);
+        Assert.Equal(3, await F.WithDb((db, _) => db.MilkRecords.CountAsync()));
+        // kasiyer, SS, YK ve çiftçi hâlâ kayıt giremez
+        foreach (var who in new[] { Cashier, Ss, Board, farmer })
+            Assert.Equal(HttpStatusCode.Forbidden, (await Post(who, Rec(hh, Today, "Evening"))).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Idempotent_repeat_of_a_backdated_record_still_returns_already_existed_after_the_limit_has_passed()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        var id = Guid.NewGuid(); var idBatch = Guid.NewGuid();
+        var first = await Ok(await Post(Collector, Rec(hh, Today.AddDays(-2), "Morning", 11m, id)));
+        await Ok(await Post(Collector, Rec(hh, Today.AddDays(-2), "Evening", 12m, idBatch)));
+        NextTurkeyDay(); // bugün-2 tarihli kayıt artık bugün-3: yeni kayıt reddedilir ama tekrar reddedilmez
+
+        var again = await Ok(await Post(Collector, Rec(hh, Today.AddDays(-3), "Morning", 11m, id)));
+        Assert.True(again.GetProperty("alreadyExisted").GetBoolean());
+        Assert.Equal(first.GetProperty("record").GetProperty("id").GetGuid(), again.GetProperty("record").GetProperty("id").GetGuid());
+        var batch = await Batch(Collector, Rec(hh, Today.AddDays(-3), "Evening", 12m, idBatch));
+        Assert.Equal("AlreadyExisted", batch.GetProperty("results")[0].GetProperty("outcome").GetString());
+        // aynı eski tarihe YENİ bir UUID ile kayıt hâlâ reddedilir
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(Collector, Rec(hh, Today.AddDays(-3), "Morning", 11m))).StatusCode);
+        Assert.Equal(2, await F.WithDb((db, _) => db.MilkRecords.CountAsync()));
+    }
+
+    [DbFact]
+    public async Task Records_entered_by_accounting_are_not_marked_off_route_but_a_collectors_are()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        var byCollector = await Record(Collector, hh, Today, "Morning");
+        Assert.True(byCollector.GetProperty("isOffRoute").GetBoolean()); // güzergah tanımsız -> toplayıcı için güzergah dışı
+        var byAccounting = (await Ok(await Post(Muh, Rec(hh, Today, "Evening")))).GetProperty("record");
+        Assert.False(byAccounting.GetProperty("isOffRoute").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(byAccounting.GetProperty("collectorName").GetString())); // giren kişi görünür
+        var detail = await Ok(await As(Muh).GetAsync($"/api/milk/records/{byAccounting.GetProperty("id").GetGuid()}"));
+        Assert.False(detail.GetProperty("record").GetProperty("isOffRoute").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(detail.GetProperty("record").GetProperty("collectorName").GetString()));
+    }
+
+    [DbFact]
+    public async Task Batch_with_a_null_element_is_a_400_not_a_500()
+    {
+        var farmer = await Farmer();
+        var good = JsonSerializer.Serialize(Rec(farmer.HouseholdId!.Value, Today));
+        var resp = await As(Collector).PostAsync("/api/milk/records/batch",
+            new StringContent($"{{\"items\":[null,{good}]}}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Equal(0, await F.WithDb((db, _) => db.MilkRecords.CountAsync()));
+    }
+
+    [DbFact]
+    public async Task Batch_audit_row_carries_the_household_for_single_household_batches_and_a_count_for_multi_household_ones()
+    {
+        var a = await Farmer(); var b = await Farmer();
+        await Batch(Collector, Rec(a.HouseholdId!.Value, Today, "Morning"), Rec(a.HouseholdId!.Value, Today, "Evening"));
+        await Batch(Collector, Rec(a.HouseholdId!.Value, Today.AddDays(-1), "Morning"), Rec(b.HouseholdId!.Value, Today.AddDays(-1), "Morning"));
+        var logs = await F.WithDb((db, _) => db.AuditLogs.AsNoTracking().Where(x => x.Operation == "RecordMilkBatchCommand" && x.ActorUserId == Collector.UserId).OrderBy(x => x.OccurredAt).ToListAsync());
+        Assert.Equal(2, logs.Count);
+        Assert.Equal(a.HouseholdId, logs[0].OnBehalfOfHouseholdId);
+        Assert.Null(logs[1].OnBehalfOfHouseholdId);
+        Assert.Contains("2 hane", logs[1].Details);
     }
 
     [DbFact]

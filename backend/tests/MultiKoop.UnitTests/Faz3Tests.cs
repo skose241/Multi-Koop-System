@@ -45,48 +45,77 @@ public class MilkCorrectionRulesTests
 {
     private static readonly Guid Collector = Guid.NewGuid(), Other = Guid.NewGuid();
 
-    // 2026-12-08 21:30 UTC = 2026-12-09 00:30 Türkiye
-    private static readonly DateTimeOffset CreatedLate = new(2026, 12, 8, 21, 30, 0, TimeSpan.Zero);
+    // Toplama günü: 9 Aralık 2026 (Türkiye). Pencere TOPLAMA gününe göre; kaydın sisteme yazıldığı an önemli değildir.
+    private static readonly DateOnly CollectionDay = new(2026, 12, 9);
+    private static readonly DateTimeOffset Created = new(2026, 12, 9, 3, 0, 0, TimeSpan.Zero); // toplama günü sabahı girildi
 
     [Fact]
-    public void Collector_can_correct_own_record_on_the_same_turkey_day()
+    public void Collector_can_correct_own_record_during_the_collection_day()
     {
-        var now = CreatedLate.AddHours(4); // 2026-12-09 04:30 Türkiye
-        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CreatedLate, now));
+        var now = new DateTimeOffset(2026, 12, 9, 1, 30, 0, TimeSpan.Zero); // 9 Aralık 04:30 Türkiye
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CollectionDay, Created, now));
     }
 
     [Fact]
     public void Day_boundary_is_turkey_midnight_not_utc()
     {
-        // UTC'de aynı gün (8 Aralık 21:30 -> 8 Aralık 23:00 UTC) ama Türkiye'de 00:30 -> 02:00 (aynı gün 9 Aralık): izinli.
-        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CreatedLate, new DateTimeOffset(2026, 12, 8, 23, 0, 0, TimeSpan.Zero)));
-        // UTC'de AYNI gün (9 Aralık 02:00 UTC) ama Türkiye'de yine 9 Aralık 05:00: izinli. Türkiye gece yarısı geçince (9 Aralık 21:00 UTC = 10 Aralık 00:00): kapanır.
-        Assert.Equal(CorrectionDecision.SameDayWindowClosed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CreatedLate, new DateTimeOffset(2026, 12, 9, 21, 0, 0, TimeSpan.Zero)));
+        // 8 Aralık 21:30 UTC = 9 Aralık 00:30 Türkiye: toplama günü başladı, izinli.
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CollectionDay, Created, new DateTimeOffset(2026, 12, 8, 21, 30, 0, TimeSpan.Zero)));
         // Türkiye günü içinde son an (23:59:59 TR = 20:59:59 UTC) hâlâ izinli.
-        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CreatedLate, new DateTimeOffset(2026, 12, 9, 20, 59, 59, TimeSpan.Zero)));
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CollectionDay, Created, new DateTimeOffset(2026, 12, 9, 20, 59, 59, TimeSpan.Zero)));
+        // Türkiye gece yarısı geçince (9 Aralık 21:00 UTC = 10 Aralık 00:00 TR) kapanır.
+        Assert.Equal(CorrectionDecision.SameDayWindowClosed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CollectionDay, Created, new DateTimeOffset(2026, 12, 9, 21, 0, 0, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public void Record_synced_the_next_day_cannot_be_corrected_by_the_collector_but_by_accounting()
+    {
+        // Toplama günü 8 Aralık; kayıt 9 Aralık'ta eşitlendi (bugün 9 Aralık): pencere toplama gününe bağlı olduğundan kapalı.
+        var yesterday = CollectionDay.AddDays(-1);
+        var now = new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero);
+        Assert.Equal(CorrectionDecision.SameDayWindowClosed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, yesterday, new DateTimeOffset(2026, 12, 8, 15, 0, 0, TimeSpan.Zero), now));
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(true, false, Other, Collector, yesterday, new DateTimeOffset(2026, 12, 8, 15, 0, 0, TimeSpan.Zero), now));
     }
 
     [Fact]
     public void Another_collector_cannot_correct()
     {
-        Assert.Equal(CorrectionDecision.NotOwnRecord, MilkCorrectionRules.Evaluate(false, true, Other, Collector, CreatedLate, CreatedLate.AddMinutes(5)));
+        Assert.Equal(CorrectionDecision.NotOwnRecord, MilkCorrectionRules.Evaluate(false, true, Other, Collector, CollectionDay, Created, new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero)));
     }
 
     [Fact]
     public void Accounting_can_correct_any_record_any_day_until_period_closes()
     {
-        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(true, false, Other, Collector, CreatedLate, CreatedLate.AddDays(20)));
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(true, false, Other, Collector, CollectionDay, Created, new DateTimeOffset(2026, 12, 29, 8, 0, 0, TimeSpan.Zero)));
     }
 
     [Fact]
     public void Without_any_correction_permission_it_is_denied() =>
-        Assert.Equal(CorrectionDecision.NoPermission, MilkCorrectionRules.Evaluate(false, false, Collector, Collector, CreatedLate, CreatedLate));
+        Assert.Equal(CorrectionDecision.NoPermission, MilkCorrectionRules.Evaluate(false, false, Collector, Collector, CollectionDay, Created, new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero)));
 
     [Fact]
     public void Messages_do_not_leak_details()
     {
         foreach (var d in Enum.GetValues<CorrectionDecision>().Where(d => d != CorrectionDecision.Allowed))
             Assert.False(string.IsNullOrWhiteSpace(MilkCorrectionRules.Message(d)));
+    }
+
+    [Fact]
+    public void Collector_can_correct_within_the_collection_day_or_the_day_it_was_entered_but_never_older_than_two_days()
+    {
+        var now = new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero); // 9 Aralık 11:00 TR
+        var yesterday = new DateOnly(2026, 12, 8);
+        var enteredToday = new DateTimeOffset(2026, 12, 9, 6, 0, 0, TimeSpan.Zero);
+        var enteredYesterday = new DateTimeOffset(2026, 12, 8, 15, 0, 0, TimeSpan.Zero);
+        // dünkü kayıt bugün girildi: bugün düzeltilebilir
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, yesterday, enteredToday, now));
+        // dünkü kayıt dün girildi: bugün düzeltilemez
+        Assert.Equal(CorrectionDecision.SameDayWindowClosed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, yesterday, enteredYesterday, now));
+        // bugün-2 bugün girildi: izinli (sınır dahil); bugün-3 bugün girilse bile düzeltilemez
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CollectionDay.AddDays(-2), enteredToday, now));
+        Assert.Equal(CorrectionDecision.SameDayWindowClosed, MilkCorrectionRules.Evaluate(false, true, Collector, Collector, CollectionDay.AddDays(-3), enteredToday, now));
+        // muhasebe her durumda
+        Assert.Equal(CorrectionDecision.Allowed, MilkCorrectionRules.Evaluate(true, false, Other, Collector, CollectionDay.AddDays(-3), enteredYesterday, now));
     }
 }
 
@@ -145,8 +174,41 @@ public class MilkTimeAndNotificationTests
     }
 }
 
+public class MilkBackdateRulesTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 9);
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(-1, true)]
+    [InlineData(-2, true)]   // sınır günü dahil
+    [InlineData(-3, false)]
+    [InlineData(-30, false)]
+    public void Collector_may_backdate_at_most_two_days(int offset, bool allowed) =>
+        Assert.Equal(allowed, MilkBackdateRules.IsAllowed(Today.AddDays(offset), Today, 2));
+
+    [Fact]
+    public void Limit_is_configurable_and_default_is_two()
+    {
+        Assert.Equal(2, new MilkOptions().MaxBackdateDays);
+        Assert.True(MilkBackdateRules.IsAllowed(Today.AddDays(-5), Today, 5));
+        Assert.False(MilkBackdateRules.IsAllowed(Today.AddDays(-1), Today, 0));
+        Assert.Contains("2", MilkBackdateRules.Message(2));
+    }
+}
+
 public class MilkPermissionTests
 {
+    [Fact]
+    public void CorrectAny_is_financial_and_not_available_to_roles_that_forbid_financial()
+    {
+        Assert.True(PermissionCatalog.IsFinancial(Perm.Milk.CorrectAny));
+        Assert.False(PermissionCatalog.IsFinancial(Perm.Milk.Create));
+        Assert.DoesNotContain(Perm.Milk.CorrectAny, RoleSeed.SystemOwnerAllowedPermissions);
+        foreach (var role in RoleSeed.Roles.Where(r => r.ForbidsFinancial))
+            Assert.DoesNotContain(Perm.Milk.CorrectAny, role.Permissions);
+    }
+
     [Fact]
     public void Routes_permission_is_not_financial_and_collector_sees_no_financial_permission()
     {

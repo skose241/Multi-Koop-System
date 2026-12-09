@@ -38,5 +38,7 @@ public static class ApiErrorCodes
     public const string DeviceUnavailable = "device_unavailable";
     /// <summary>Süt kaydının okunan değeri değişmez, kayıt silinmez (MKP08) / düzeltme geçmişi yalnızca eklenir (MKP09).</summary>
     public const string MilkRecordImmutable = "milk_record_immutable";
+    /// <summary>Toplayıcı, izin verilen geriye dönük gün sayısından eski tarihli süt kaydı girmeye çalıştı (yalnızca CorrectAny sahibi girebilir).</summary>
+    public const string MilkBackdateLimit = "milk_backdate_limit";
     public const string InternalError = "internal_error";
 }

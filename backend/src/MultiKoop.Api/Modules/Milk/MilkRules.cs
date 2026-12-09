@@ -18,6 +18,9 @@ public sealed class MilkOptions
     /// <summary>İstemci ölçüm zamanının sunucu saatinden en çok ne kadar ileride olabileceği (saat farkı toleransı, dakika).</summary>
     public int ClockSkewMinutes { get; set; } = 5;
 
+    /// <summary>Toplayıcının geriye dönük en çok kaç gün öncesine (Türkiye günü) kayıt girebileceği. Daha eski kaydı yalnızca <c>Milk.Record.CorrectAny</c> sahibi (muhasebe) girer.</summary>
+    public int MaxBackdateDays { get; set; } = 2;
+
     public MockDeviceOptions MockDevice { get; set; } = new();
 }
 
@@ -59,28 +62,40 @@ public static class MilkSessions
     public static DateTimeOffset LedgerTime(DateOnly date, MilkSession s) => TurkeyTime.StartOfDay(date).AddHours(s == MilkSession.Morning ? 6 : 18);
 }
 
+/// <summary>Geriye dönük kayıt sınırı (saf; birim testle korunur). Sınır günü dahildir: bugün-2 geçerli, bugün-3 değil.</summary>
+public static class MilkBackdateRules
+{
+    public static bool IsAllowed(DateOnly collectionDate, DateOnly today, int maxBackdateDays) => collectionDate >= today.AddDays(-maxBackdateDays);
+
+    public static string Message(int maxBackdateDays) =>
+        $"Toplayıcı en fazla {maxBackdateDays} gün öncesine kadar süt kaydı girebilir; daha eski kayıt için muhasebeye başvurun.";
+}
+
 public enum CorrectionDecision { Allowed, NoPermission, NotOwnRecord, SameDayWindowClosed }
 
 /// <summary>
 /// Düzeltme yetki kuralı (saf; birim testle korunur). Muhasebe (CorrectAny) dönem kilitlenene kadar her kaydı düzeltir
-/// (dönem kontrolü ayrıca yapılır). Süt toplayıcı (CorrectOwn) yalnızca KENDİ girdiği kaydı ve yalnızca kaydın sisteme girildiği
-/// Türkiye günü içinde düzeltir; başka toplayıcı düzeltemez.
+/// (dönem kontrolü ayrıca yapılır). Süt toplayıcı (CorrectOwn) yalnızca KENDİ girdiği kaydı ve yalnızca kaydın TOPLAMA günü
+/// VEYA sisteme girildiği gün (Türkiye günü) içinde düzeltir; toplama günü bugün-2'den eskiyse hiç düzeltemez, muhasebe düzeltir. Başka toplayıcı düzeltemez.
 /// </summary>
 public static class MilkCorrectionRules
 {
     public static CorrectionDecision Evaluate(
-        bool canCorrectAny, bool canCorrectOwn, Guid actorUserId, Guid recordCollectorUserId, DateTimeOffset recordCreatedAt, DateTimeOffset now)
+        bool canCorrectAny, bool canCorrectOwn, Guid actorUserId, Guid recordCollectorUserId, DateOnly recordCollectionDate, DateTimeOffset recordCreatedAt, DateTimeOffset now, int maxBackdateDays = 2)
     {
         if (canCorrectAny) return CorrectionDecision.Allowed;
         if (!canCorrectOwn) return CorrectionDecision.NoPermission;
         if (actorUserId != recordCollectorUserId) return CorrectionDecision.NotOwnRecord;
-        return TurkeyTime.ToLocalDate(recordCreatedAt) == TurkeyTime.ToLocalDate(now) ? CorrectionDecision.Allowed : CorrectionDecision.SameDayWindowClosed;
+        var today = TurkeyTime.ToLocalDate(now);
+        // Toplama günü bugün-2'den eskiyse hiçbir durumda düzeltemez; yeniyse toplama günü içinde VEYA kaydın sisteme girildiği gün içinde düzeltebilir.
+        if (!MilkBackdateRules.IsAllowed(recordCollectionDate, today, maxBackdateDays)) return CorrectionDecision.SameDayWindowClosed;
+        return recordCollectionDate == today || TurkeyTime.ToLocalDate(recordCreatedAt) == today ? CorrectionDecision.Allowed : CorrectionDecision.SameDayWindowClosed;
     }
 
     public static string Message(CorrectionDecision d) => d switch
     {
         CorrectionDecision.NotOwnRecord => "Bu kaydı başka bir toplayıcı girdi; yalnızca kendi girdiğiniz kaydı düzeltebilirsiniz. Düzeltme için muhasebeye başvurun.",
-        CorrectionDecision.SameDayWindowClosed => "Kendi kaydınızı yalnızca girdiğiniz gün içinde düzeltebilirsiniz; gün geçti. Düzeltme için muhasebeye başvurun.",
+        CorrectionDecision.SameDayWindowClosed => "Kendi kaydınızı yalnızca süt toplama günü ya da kaydı girdiğiniz gün içinde (ve en fazla 2 gün öncesine kadar) düzeltebilirsiniz; süre geçti. Düzeltme için muhasebeye başvurun.",
         _ => "Bu işlem için yetkiniz yok.",
     };
 }

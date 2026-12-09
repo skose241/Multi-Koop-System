@@ -66,6 +66,12 @@ internal sealed class MilkRecorder(
         var byClient = await db.MilkRecords.AsNoTracking().FirstOrDefaultAsync(r => r.ClientId == i.ClientId, ct);
         if (byClient is not null) return (Repeat(byClient, i, collectorUserId), true);
 
+        // Geriye dönük sınır: idempotent tekrardan SONRA (yanıtı kaybolan eski kaydın tekrarı her zaman AlreadyExisted döner), yeni kayıt kesinleşince.
+        // Yalnızca oturumlu toplayıcı için (CorrectAny sahibi muaf; kullanıcısız sistem işleri, örn. demo seed, muaf).
+        if (user.UserId is not null && !user.HasPermission(Perm.Milk.CorrectAny)
+            && !MilkBackdateRules.IsAllowed(i.CollectionDate, TurkeyTime.ToLocalDate(now), options.Value.MaxBackdateDays))
+            throw new ApiException(ApiErrorCodes.MilkBackdateLimit, MilkBackdateRules.Message(options.Value.MaxBackdateDays), StatusCodes.Status403Forbidden);
+
         // Kilit sırası: dönem (oluşturma kilidi gerekirse) -> süt hücresi kilidi -> defter.
         var period = await periods.EnsureForDate(i.CollectionDate, ct);
         if (period.Status != PeriodStatus.Open) throw PeriodClosed();
@@ -102,7 +108,7 @@ internal sealed class MilkRecorder(
         {
             Id = Guid.CreateVersion7(), ClientId = i.ClientId, HouseholdId = i.HouseholdId, CollectionDate = i.CollectionDate, Session = i.Session,
             ReadKg = i.Kg, Source = i.Source, DeviceReadingId = i.Source == MilkSource.Device ? i.DeviceReadingId : null,
-            Revision = 0, CollectorUserId = collectorUserId, IsOffRoute = !onRoute, MeasuredAt = (i.MeasuredAt ?? now).ToUniversalTime(), CreatedAt = now,
+            Revision = 0, CollectorUserId = collectorUserId, IsOffRoute = !onRoute && !(user.UserId is not null && user.HasPermission(Perm.Milk.CorrectAny)), MeasuredAt = (i.MeasuredAt ?? now).ToUniversalTime(), CreatedAt = now,
         };
         db.MilkRecords.Add(record);
         // Cari yansıma: süt alacağı (Credit), kg, işlem anındaki fiyat snapshot'ı. Aynı SaveChanges'te yazılır.
@@ -123,18 +129,13 @@ internal sealed class MilkRecorder(
             catch (ApiException ex) { results[n] = Failed(inputs[n], ex); }
         }
 
-        // 1) Dönemleri işin başında hazırla (dönem oluşturma kilidi: sıra 3); kapalı/geçersiz tarihli öğeler elenir.
+        // 1) Dönemleri işin başında hazırla (dönem oluşturma kilidi: sıra 3). Hazırlanamayan/kapalı dönemdeki öğe burada ELENMEZ:
+        //    Record aynı hatayı kendi savepoint'inde verir; böylece idempotent tekrar (zaten yazılmış kayıt) ve geriye dönük sınır
+        //    hatası, dönem hatasından önce doğru sonucu alır.
         foreach (var date in runnable.Select(n => inputs[n].CollectionDate).Distinct().Order().ToList())
         {
-            try
-            {
-                var period = await periods.EnsureForDate(date, ct);
-                if (period.Status != PeriodStatus.Open) throw PeriodClosed();
-            }
-            catch (ApiException ex)
-            {
-                foreach (var n in runnable.Where(n => inputs[n].CollectionDate == date).ToList()) { results[n] = Failed(inputs[n], ex); runnable.Remove(n); }
-            }
+            try { await periods.EnsureForDate(date, ct); }
+            catch (ApiException) { /* öğe bazında Record içinde yeniden denenir ve orada raporlanır */ }
         }
 
         // 2) Tüm süt hücre kilitleri BİRDEN ve SIRALI alınır (iki toplu istek ters sırayla kilitleyip kilitlenmesin; sıra 4).
@@ -185,7 +186,7 @@ internal sealed class MilkRecorder(
 
         var now = time.GetUtcNow();
         var decision = MilkCorrectionRules.Evaluate(user.HasPermission(Perm.Milk.CorrectAny), user.HasPermission(Perm.Milk.CorrectOwn),
-            actor, record.CollectorUserId, record.CreatedAt, now);
+            actor, record.CollectorUserId, record.CollectionDate, record.CreatedAt, now, options.Value.MaxBackdateDays);
         if (decision != CorrectionDecision.Allowed)
             throw new ApiException(ApiErrorCodes.Forbidden, MilkCorrectionRules.Message(decision), StatusCodes.Status403Forbidden);
 
