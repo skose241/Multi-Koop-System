@@ -253,6 +253,10 @@ Projede 2 farklı bildirim türü olacaktır:
 * **Ödeme:** Her işlemin ödenen tutarı tutulur (ödenmedi / kısmen / ödendi); tek ödeme birden çok işleme dağıtılabilir. Ödeme elden yapılır, cari hesaba girmez.
 * **Hatırlatma:** İşlemde isteğe bağlı sonraki kontrol/doz tarihi; çiftçiye bir gün önce uygulama içi hatırlatma gider, veterinerin yaklaşan kontroller listesi olur.
 * Veteriner kendi hizmet ve ilaç fiyat listesini tutar; işlem girerken fiyat değiştirilebilir, işlemde o anki fiyat saklanır.
+* Veteriner işlemlerindeki serbest metinler (açıklama, iç not, ödeme notu, hayvan notu) genel işlem kayıtlarına (audit) yazılmaz; yalnızca veteriner modülünde durur (KVKK). Fazla ödeme alınmaz; ödemesi olan işlem önce ödeme iptal edilmeden iptal edilemez.
+* Üye dışı müşterinin hayvanında sahip/durum/not değişikliği yalnızca o müşteriyi kaydeden veterinere açıktır; hayvan notları her veterinerin kendine özeldir. Üye hanelerin hayvanları veterinerler arasında ortaktır.
+* Hayvan başka haneye geçerse yeni sahip önceki tedavi geçmişini (tarih, işlem, ilaçlar) görür; önceki sahibin tutar/ödeme bilgisi ve veteriner notları görünmez.
+* Kontrol hatırlatması yalnızca uygulama içi bildirimdir; SMS tercihli hanelere SMS gönderilmez.
 
 ### Rezervasyon (Su + Makine)
 

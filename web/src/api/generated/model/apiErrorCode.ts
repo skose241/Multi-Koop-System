@@ -36,5 +36,9 @@ export const ApiErrorCode = {
   device_unavailable: 'device_unavailable',
   milk_record_immutable: 'milk_record_immutable',
   milk_backdate_limit: 'milk_backdate_limit',
+  vet_payment_exceeds_balance: 'vet_payment_exceeds_balance',
+  vet_record_has_payments: 'vet_record_has_payments',
+  vet_cancelled: 'vet_cancelled',
+  vet_history_immutable: 'vet_history_immutable',
   internal_error: 'internal_error',
 } as const;

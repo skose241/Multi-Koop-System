@@ -48,6 +48,7 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
             await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoSeed, "yalnızca Development: demo veri", DemoSeed.Run, ct);
             await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoLedgerSeed, "yalnızca Development: demo cari hesap", DemoLedgerSeed.Run, ct);
             await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoMilkSeed, "yalnızca Development: demo güzergah ve süt kayıtları", DemoMilkSeed.Run, ct);
+            await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.DemoVetSeed, "yalnızca Development: demo veteriner verisi", DemoVetSeed.Run, ct);
         }
     }
 
@@ -309,5 +310,105 @@ internal static class DemoMilkSeed
                 }
             }
         }
+    }
+}
+
+/// <summary>
+/// Yalnızca Development: Demo Veteriner için fiyat listesi, DEMO-001..003 hanelerinin hayvanları, bir üye dışı müşteri, birkaç işlem,
+/// kısmi ödeme ve yaklaşan bir kontrol (hatırlatmalı). Cari hesaba hiçbir şey yazmaz. Tekrar çalıştırılırsa yeniden eklemez.
+/// </summary>
+internal static class DemoVetSeed
+{
+    public static async Task Run(IServiceProvider sp)
+    {
+        var db = sp.GetRequiredService<AppDbContext>();
+        var time = sp.GetRequiredService<TimeProvider>().GetUtcNow();
+        var planner = sp.GetRequiredService<Modules.Veterinary.Services.IVetReminderPlanner>();
+        var vet = await db.Users.Where(u => u.Person.FullName == "Demo Veteriner").FirstOrDefaultAsync();
+        var households = await db.Households.Where(h => h.MemberNo.StartsWith("DEMO-")).OrderBy(h => h.MemberNo).Take(3).ToListAsync();
+        if (vet is null || households.Count < 3) return;
+        if (await db.VetPriceItems.AnyAsync(i => i.VetUserId == vet.Id)) return;
+
+        VetItem Item(string name, Modules.Veterinary.Domain.VetItemKind kind, Modules.Veterinary.Domain.VetUnit unit, decimal price)
+        {
+            var item = new Modules.Veterinary.Domain.VetPriceItem { Id = Guid.CreateVersion7(), VetUserId = vet.Id, Name = name, Kind = kind, Unit = unit, CreatedAt = time };
+            db.VetPriceItems.Add(item);
+            db.VetPriceVersions.Add(new Modules.Veterinary.Domain.VetPriceVersion { Id = Guid.CreateVersion7(), PriceItemId = item.Id, Price = price, ValidFrom = time.AddDays(-30), CreatedByUserId = vet.Id, CreatedAt = time });
+            return new VetItem(item, price);
+        }
+        var visit = Item("Muayene ve bakım", Modules.Veterinary.Domain.VetItemKind.Service, Modules.Veterinary.Domain.VetUnit.Service, 350m);
+        var vaccine = Item("Aşı uygulaması", Modules.Veterinary.Domain.VetItemKind.Service, Modules.Veterinary.Domain.VetUnit.Service, 150m);
+        var antibiotic = Item("Antibiyotik (şişe)", Modules.Veterinary.Domain.VetItemKind.Medicine, Modules.Veterinary.Domain.VetUnit.Package, 420m);
+        var vitamin = Item("Vitamin enjeksiyonu", Modules.Veterinary.Domain.VetItemKind.Medicine, Modules.Veterinary.Domain.VetUnit.Dose, 85m);
+
+        var customer = new Modules.Veterinary.Domain.VetCustomer
+        {
+            Id = Guid.CreateVersion7(), VetUserId = vet.Id, Name = "Demo Üye Dışı Müşteri", Phone = "+905550000300", Village = "Demo Köyü", CreatedAt = time, UpdatedAt = time,
+        };
+        db.VetCustomers.Add(customer);
+
+        var animals = new List<Modules.Veterinary.Domain.Animal>();
+        for (var i = 0; i < households.Count; i++)
+            for (var n = 1; n <= 2; n++)
+                animals.Add(NewAnimal(db, vet.Id, $"TR90000{i + 1}{n:00}", n == 1 ? Modules.Veterinary.Domain.AnimalSpecies.Cattle : Modules.Veterinary.Domain.AnimalSpecies.Sheep, households[i].Id, null, time));
+        var customerAnimal = NewAnimal(db, vet.Id, "TR900009001", Modules.Veterinary.Domain.AnimalSpecies.Goat, null, customer.Id, time);
+        await db.SaveChangesAsync();
+
+        var recordIds = new List<(Guid Id, Guid HouseholdId, decimal Total)>();
+        async Task<Guid> Record(Guid? householdId, Guid? customerId, int daysAgo, string description, IReadOnlyList<(VetItem Item, decimal Qty)> lines, IEnumerable<Guid> animalIds, DateOnly? nextCheck)
+        {
+            var built = lines.Select((l, idx) => new Modules.Veterinary.Domain.VetRecordLine
+            {
+                Id = Guid.CreateVersion7(), SortOrder = idx + 1, Kind = l.Item.Entity.Kind, PriceItemId = l.Item.Entity.Id, Name = l.Item.Entity.Name, Unit = l.Item.Entity.Unit,
+                Quantity = l.Qty, UnitPrice = l.Item.Price, Amount = Modules.Veterinary.VetCalculator.LineAmount(l.Qty, l.Item.Price),
+            }).ToList();
+            var (service, medicine, total) = Modules.Veterinary.VetCalculator.Totals(built.Select(l => (l.Kind, l.Amount)));
+            var record = new Modules.Veterinary.Domain.VetRecord
+            {
+                Id = Guid.CreateVersion7(), VetUserId = vet.Id, HouseholdId = householdId, CustomerId = customerId, PerformedAt = time.AddDays(-daysAgo), Description = description,
+                InternalNote = "DEMO: iç not (çiftçiye gösterilmez)", NextCheckDate = nextCheck, NextCheckKind = nextCheck is null ? (Modules.Veterinary.Domain.VetCheckKind?)null : Modules.Veterinary.Domain.VetCheckKind.NextDose,
+                ServiceTotal = service, MedicineTotal = medicine, Total = total, RequestId = Guid.CreateVersion7(), CreatedAt = time, UpdatedAt = time,
+            };
+            db.VetRecords.Add(record);
+            foreach (var l in built) { l.RecordId = record.Id; db.VetRecordLines.Add(l); }
+            foreach (var a in animalIds) db.VetRecordAnimals.Add(new Modules.Veterinary.Domain.VetRecordAnimal { RecordId = record.Id, AnimalId = a });
+            await planner.Sync(record, default);
+            await db.SaveChangesAsync();
+            return record.Id;
+        }
+
+        var today = Common.TurkeyTime.ToLocalDate(time);
+        var r1 = await Record(households[0].Id, null, 6, "Mastit tedavisi", [(visit, 1m), (antibiotic, 2m), (vitamin, 3m)], [animals[0].Id], null);
+        var r2 = await Record(households[0].Id, null, 2, "Aşılama (sürü)", [(vaccine, 2m)], [animals[0].Id, animals[1].Id], today.AddDays(3));
+        await Record(households[1].Id, null, 1, "Topallık muayenesi", [(visit, 1m), (vitamin, 1m)], [animals[2].Id], today.AddDays(10));
+        await Record(null, customer.Id, 1, "Keçi doğum yardımı", [(visit, 1m), (antibiotic, 1m)], [customerAnimal.Id], today.AddDays(7));
+
+        // DEMO-001: ilk işlemin bir kısmı elden ödenmiş (kısmi ödeme; ikinci işlem ödenmemiş).
+        var open = await db.VetRecords.AsNoTracking().Where(r => r.Id == r1).Select(r => new Modules.Veterinary.OpenVetRecord(r.Id, r.PerformedAt, r.Total)).ToListAsync();
+        var alloc = Modules.Veterinary.VetPaymentAllocator.Auto(open, 500m);
+        var payment = new Modules.Veterinary.Domain.VetPayment
+        {
+            Id = Guid.CreateVersion7(), VetUserId = vet.Id, HouseholdId = households[0].Id, PaidAt = time.AddDays(-4), Amount = 500m,
+            Method = Modules.Veterinary.Domain.VetPaymentMethod.Cash, Note = "DEMO: elden", RequestId = Guid.CreateVersion7(), CreatedAt = time,
+        };
+        db.VetPayments.Add(payment);
+        foreach (var a in alloc.Allocations)
+            db.VetPaymentAllocations.Add(new Modules.Veterinary.Domain.VetPaymentAllocation { Id = Guid.CreateVersion7(), PaymentId = payment.Id, RecordId = a.RecordId, Amount = a.Amount });
+        await db.SaveChangesAsync();
+        _ = r2;
+    }
+
+    private sealed record VetItem(Modules.Veterinary.Domain.VetPriceItem Entity, decimal Price);
+
+    private static Modules.Veterinary.Domain.Animal NewAnimal(AppDbContext db, Guid vetId, string tag, Modules.Veterinary.Domain.AnimalSpecies species, Guid? householdId, Guid? customerId, DateTimeOffset time)
+    {
+        var animal = new Modules.Veterinary.Domain.Animal
+        {
+            Id = Guid.CreateVersion7(), EarTag = tag, Species = species, Sex = Modules.Veterinary.Domain.AnimalSex.Female, Breed = species == Modules.Veterinary.Domain.AnimalSpecies.Cattle ? "Holstein" : null,
+            OwnerHouseholdId = householdId, OwnerCustomerId = customerId, CreatedByUserId = vetId, CreatedAt = time, UpdatedAt = time,
+        };
+        db.Animals.Add(animal);
+        db.AnimalOwnerships.Add(new Modules.Veterinary.Domain.AnimalOwnership { Id = Guid.CreateVersion7(), AnimalId = animal.Id, HouseholdId = householdId, CustomerId = customerId, ValidFrom = time, ChangedByUserId = vetId, Note = "Kayıt" });
+        return animal;
     }
 }

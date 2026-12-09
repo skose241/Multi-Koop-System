@@ -377,7 +377,7 @@ internal sealed class ListAuditOperationsHandler(ICurrentUser user) : IQueryHand
     {
         var all = user.HasPermission(Perm.Audit.View);
         var items = AuditOperationLabels.All
-            .Where(kv => all || TechnicalOperations.Names.Contains(kv.Key))
+            .Where(kv => !AuditPrivacy.HiddenOperations.Contains(kv.Key) && (all || TechnicalOperations.Names.Contains(kv.Key)))
             .Select(kv => new AuditOperationDto(kv.Key, kv.Value)).OrderBy(x => x.Label, StringComparer.Create(new global::System.Globalization.CultureInfo("tr-TR"), true)).ToList();
         return Task.FromResult<IReadOnlyList<AuditOperationDto>>(items);
     }
@@ -392,7 +392,8 @@ public static class SystemAuditOperations
     public const string PriceItemSeed = "FiyatKalemiSeed";
     public const string DemoLedgerSeed = "DemoCariHesapSeed";
     public const string DemoMilkSeed = "DemoSutSeed";
-    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed];
+    public const string DemoVetSeed = "DemoVeterinerSeed";
+    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed, DemoVetSeed];
 }
 
 /// <summary>Audit işlem türü etiketleri (TEK yer). Her komut tipi ve sistem/güvenlik olayı burada etiketlenmelidir (birim test korur).</summary>
@@ -443,6 +444,22 @@ public static class AuditOperationLabels
         [nameof(MultiKoop.Api.Modules.Milk.Features.SetMilkRouteHouseholdsCommand)] = "Güzergah hane ataması/sıralaması",
         [nameof(MultiKoop.Api.Modules.Milk.Features.SetMilkRouteCollectorsCommand)] = "Güzergah toplayıcı ataması",
         [nameof(MultiKoop.Api.Modules.Milk.Features.ExportMilkReconciliationCommand)] = "Süt mutabakat raporu dışa aktarma",
+        // Veteriner (Faz 4): etiketlidir ama audit GÖRÜNÜMÜNDEN hariç tutulur (bkz. AuditPrivacy).
+        [SystemAuditOperations.DemoVetSeed] = "Kurulum: demo veteriner verisi",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.CreateAnimalCommand)] = "Hayvan kaydı",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.UpdateAnimalCommand)] = "Hayvan düzenleme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.SetAnimalStatusCommand)] = "Hayvan durumu değişikliği",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.ChangeAnimalOwnerCommand)] = "Hayvan sahip değişikliği",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.CreateVetCustomerCommand)] = "Veteriner müşteri ekleme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.UpdateVetCustomerCommand)] = "Veteriner müşteri düzenleme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.CreateVetPriceItemCommand)] = "Veteriner fiyat kalemi ekleme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.UpdateVetPriceItemCommand)] = "Veteriner fiyat kalemi düzenleme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.SetVetPriceCommand)] = "Veteriner fiyat değişikliği",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.CreateVetRecordCommand)] = "Veteriner işlemi girme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.UpdateVetRecordCommand)] = "Veteriner işlemi düzeltme",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.CancelVetRecordCommand)] = "Veteriner işlemi iptali",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.RecordVetPaymentCommand)] = "Veteriner ödeme kaydı",
+        [nameof(MultiKoop.Api.Modules.Veterinary.Features.CancelVetPaymentCommand)] = "Veteriner ödeme iptali",
         [SecurityEvents.LockApplied] = "Giriş kilidi uygulandı",
         [SecurityEvents.PinInvalidated] = "PIN geçersiz kılındı",
         [SecurityEvents.TokenTheftDetected] = "Oturum çalınma şüphesi",
@@ -450,6 +467,20 @@ public static class AuditOperationLabels
     };
 
     public static string LabelFor(string operation) => All.GetValueOrDefault(operation, operation);
+}
+
+/// <summary>
+/// Audit GÖRÜNÜMÜ gizliliği (Faz 4): veteriner komutlarının işlem kayıtları (müşteri, tutar, hayvan, ödeme ayrıntıları içerir) hiçbir audit görünümünde
+/// listelenmez: yönetim kurulu (Audit.View) ve sistem sahibi (teknik kayıtlar) dahil. Kayıtlar yine yazılır ve değiştirilemezdir (veritabanında durur);
+/// veterinerin kendi geçmişi işlem düzeltme geçmişinden okunur. Küme, Veterinary ad alanındaki TÜM komutlardan yansıma ile üretilir:
+/// yeni veteriner komutu eklenince kendiliğinden gizlenir (birim test korur).
+/// </summary>
+public static class AuditPrivacy
+{
+    public static readonly string[] HiddenOperations = typeof(AuditPrivacy).Assembly.GetTypes()
+        .Where(t => t is { IsAbstract: false, Namespace: not null } && t.Namespace.StartsWith("MultiKoop.Api.Modules.Veterinary", StringComparison.Ordinal)
+            && t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICommand<>)))
+        .Select(t => t.Name).Append(SystemAuditOperations.DemoVetSeed).ToArray();
 }
 
 public static class TechnicalOperations
@@ -471,6 +502,7 @@ internal sealed class ListAuditLogsHandler(AppDbContext db, ICurrentUser user) :
     public async Task<PagedResult<AuditLogDto>> Handle(ListAuditLogsQuery q, CancellationToken ct)
     {
         var query = db.AuditLogs.AsNoTracking().AsQueryable();
+        query = query.Where(a => !AuditPrivacy.HiddenOperations.Contains(a.Operation)); // veteriner kayıtları kimseye listelenmez
         if (!user.HasPermission(Perm.Audit.View)) query = query.Where(a => TechnicalOperations.Names.Contains(a.Operation));
         if (!string.IsNullOrWhiteSpace(q.Operation)) query = query.Where(a => a.Operation == q.Operation);
         if (q.HouseholdId is { } hid) query = query.Where(a => a.OnBehalfOfHouseholdId == hid);

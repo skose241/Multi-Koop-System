@@ -97,7 +97,10 @@ public static class PermissionCatalog
         Own(Perm.Vet.RecordsViewOwn, "Kendi hanesinin veteriner işlemlerini görme", Vet, "Veteriner işlemlerini görme", financial: true),
         All(Perm.Vet.RecordsView, "Veteriner işlemlerini görme", Vet, "Veteriner işlemlerini görme", financial: true),
         All(Perm.Vet.RecordsManage, "Veteriner işlemi girme/düzeltme", Vet, "Veteriner işlemi girme/düzeltme", financial: true),
-        All(Perm.Vet.MarkPaid, "Ödendi/ödenmedi işaretleme", Vet, "Ödendi/ödenmedi işaretleme", financial: true),
+        All(Perm.Vet.MarkPaid, "Elden ödeme kaydı ve iptali (ödendi/ödenmedi takibi)", Vet, "Ödeme kaydı (elden ödeme)", financial: true),
+        All(Perm.Vet.PricesManage, "Veteriner fiyat listesi yönetimi", Vet, "Veteriner fiyat listesi yönetimi", financial: true),
+        All(Perm.Vet.CustomersManage, "Üye dışı müşteri kaydı", Vet, "Üye dışı müşteri kaydı", financial: true),
+        All(Perm.Vet.ReportsView, "Veteriner gelir takibi", Vet, "Gelir takibi (veteriner)", financial: true),
 
         // Alışveriş, Avans, Yem, Gübre/İlaç, Depo (Faz 6-7)
         All(Perm.Credit.SaleCreate, "Veresiye satış girme", Shop, "Veresiye satış girme", financial: true),
@@ -185,6 +188,9 @@ public static class Perm
         public const string RecordsView = "Vet.Records.View";
         public const string RecordsManage = "Vet.Records.Manage";
         public const string MarkPaid = "Vet.Records.MarkPaid";
+        public const string PricesManage = "Vet.Prices.Manage";
+        public const string CustomersManage = "Vet.Customers.Manage";
+        public const string ReportsView = "Vet.Reports.View";
     }
     public static class Credit { public const string SaleCreate = "Credit.Sale.Create"; }
     public static class Advance

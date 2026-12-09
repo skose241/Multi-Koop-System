@@ -40,5 +40,13 @@ public static class ApiErrorCodes
     public const string MilkRecordImmutable = "milk_record_immutable";
     /// <summary>Toplayıcı, izin verilen geriye dönük gün sayısından eski tarihli süt kaydı girmeye çalıştı (yalnızca CorrectAny sahibi girebilir).</summary>
     public const string MilkBackdateLimit = "milk_backdate_limit";
+    /// <summary>Veteriner (Faz 4): ödeme, açık borcun toplamını aşıyor (fazla ödeme/alacak bakiyesi tutulmaz).</summary>
+    public const string VetPaymentExceedsBalance = "vet_payment_exceeds_balance";
+    /// <summary>Veteriner: işlem tutarı ödenen tutarın altına düşürülemez ya da ödemesi olan işlem iptal edilemez (önce ödeme geri alınır).</summary>
+    public const string VetRecordHasPayments = "vet_record_has_payments";
+    /// <summary>Veteriner: iptal edilmiş işlem/ödeme üzerinde işlem yapılamaz.</summary>
+    public const string VetCancelled = "vet_cancelled";
+    /// <summary>Veteriner geçmişi (fiyat sürümleri, ödeme dağıtımları, düzeltme geçmişi, işlem silme) değiştirilemez (MKP10-MKP13).</summary>
+    public const string VetHistoryImmutable = "vet_history_immutable";
     public const string InternalError = "internal_error";
 }

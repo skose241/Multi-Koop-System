@@ -1516,6 +1516,824 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.ToTable("settlement_runs", (string)null);
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.Animal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
+                    b.Property<string>("Breed")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("breed");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("EarTag")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("ear_tag");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("OwnerCustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_customer_id");
+
+                    b.Property<Guid?>("OwnerHouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_household_id");
+
+                    b.Property<string>("Sex")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("sex");
+
+                    b.Property<string>("Species")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("species");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateOnly?>("StatusDate")
+                        .HasColumnType("date")
+                        .HasColumnName("status_date");
+
+                    b.Property<string>("TurkvetRef")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("turkvet_ref");
+
+                    b.Property<string>("TurkvetStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("turkvet_status");
+
+                    b.Property<DateTimeOffset?>("TurkvetSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("turkvet_synced_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_animals");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_vet_animals_created_by_user_id");
+
+                    b.HasIndex("EarTag")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_animals_ear_tag");
+
+                    b.HasIndex("OwnerCustomerId")
+                        .HasDatabaseName("ix_vet_animals_owner_customer_id");
+
+                    b.HasIndex("OwnerHouseholdId")
+                        .HasDatabaseName("ix_vet_animals_owner_household_id");
+
+                    b.ToTable("vet_animals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_animals_ear_tag", "ear_tag ~ '^[A-Z0-9-]{4,20}$'");
+
+                            t.HasCheckConstraint("ck_vet_animals_one_owner", "(owner_household_id IS NOT NULL)::int + (owner_customer_id IS NOT NULL)::int = 1");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.AnimalOwnership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("animal_id");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by_user_id");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid?>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateTimeOffset?>("ValidTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_animal_ownerships");
+
+                    b.HasIndex("AnimalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_animal_ownerships_current")
+                        .HasFilter("valid_to IS NULL");
+
+                    b.HasIndex("ChangedByUserId")
+                        .HasDatabaseName("ix_vet_animal_ownerships_changed_by_user_id");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_vet_animal_ownerships_customer_id");
+
+                    b.HasIndex("HouseholdId")
+                        .HasDatabaseName("ix_vet_animal_ownerships_household_id");
+
+                    b.HasIndex("AnimalId", "ValidFrom")
+                        .HasDatabaseName("ix_vet_animal_ownerships_animal_id_valid_from");
+
+                    b.ToTable("vet_animal_ownerships", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_animal_ownerships_one_owner", "(household_id IS NOT NULL)::int + (customer_id IS NOT NULL)::int = 1");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetAnimalNote", b =>
+                {
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("animal_id");
+
+                    b.Property<Guid>("VetUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vet_user_id");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("AnimalId", "VetUserId")
+                        .HasName("pk_vet_animal_notes");
+
+                    b.HasIndex("VetUserId")
+                        .HasDatabaseName("ix_vet_animal_notes_vet_user_id");
+
+                    b.ToTable("vet_animal_notes", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetCustomer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .HasColumnType("character varying(13)")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("VetUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vet_user_id");
+
+                    b.Property<string>("Village")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("village");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_customers");
+
+                    b.HasIndex("VetUserId", "Phone")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_customers_vet_phone");
+
+                    b.ToTable("vet_customers", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<Guid?>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("VetUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vet_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_payments");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_vet_payments_customer")
+                        .HasFilter("customer_id IS NOT NULL");
+
+                    b.HasIndex("HouseholdId")
+                        .HasDatabaseName("ix_vet_payments_household")
+                        .HasFilter("household_id IS NOT NULL");
+
+                    b.HasIndex("VetUserId", "PaidAt")
+                        .HasDatabaseName("ix_vet_payments_vet_user_id_paid_at");
+
+                    b.HasIndex("VetUserId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_payments_vet_request");
+
+                    b.ToTable("vet_payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_payments_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_vet_payments_one_party", "(household_id IS NOT NULL)::int + (customer_id IS NOT NULL)::int = 1");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPaymentAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_payment_allocations");
+
+                    b.HasIndex("RecordId")
+                        .HasDatabaseName("ix_vet_payment_allocations_record_id");
+
+                    b.HasIndex("PaymentId", "RecordId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_payment_allocations_pair");
+
+                    b.ToTable("vet_payment_allocations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_payment_allocations_amount", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPriceItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("unit");
+
+                    b.Property<Guid>("VetUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vet_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_price_items");
+
+                    b.HasIndex("VetUserId", "Kind", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_price_items_vet_kind_name");
+
+                    b.ToTable("vet_price_items", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPriceVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("price");
+
+                    b.Property<Guid>("PriceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_item_id");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_price_versions");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_vet_price_versions_created_by_user_id");
+
+                    b.HasIndex("PriceItemId", "ValidFrom")
+                        .HasDatabaseName("ix_vet_price_versions_price_item_id_valid_from");
+
+                    b.ToTable("vet_price_versions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_price_versions_price", "price >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid?>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("InternalNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("internal_note");
+
+                    b.Property<decimal>("MedicineTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("medicine_total");
+
+                    b.Property<DateOnly?>("NextCheckDate")
+                        .HasColumnType("date")
+                        .HasColumnName("next_check_date");
+
+                    b.Property<string>("NextCheckKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("next_check_kind");
+
+                    b.Property<DateTimeOffset>("PerformedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("performed_at");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<decimal>("ServiceTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("service_total");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("VetUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vet_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_records");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_vet_records_customer_id");
+
+                    b.HasIndex("HouseholdId", "PerformedAt")
+                        .HasDatabaseName("ix_vet_records_household_id_performed_at");
+
+                    b.HasIndex("VetUserId", "CustomerId")
+                        .HasDatabaseName("ix_vet_records_vet_user_id_customer_id");
+
+                    b.HasIndex("VetUserId", "NextCheckDate")
+                        .HasDatabaseName("ix_vet_records_vet_next_check")
+                        .HasFilter("next_check_date IS NOT NULL");
+
+                    b.HasIndex("VetUserId", "PerformedAt")
+                        .HasDatabaseName("ix_vet_records_vet_user_id_performed_at");
+
+                    b.HasIndex("VetUserId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_records_vet_request");
+
+                    b.ToTable("vet_records", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_records_one_party", "(household_id IS NOT NULL)::int + (customer_id IS NOT NULL)::int = 1");
+
+                            t.HasCheckConstraint("ck_vet_records_totals", "service_total >= 0 AND medicine_total >= 0 AND total = service_total + medicine_total");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecordAnimal", b =>
+                {
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<Guid>("AnimalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("animal_id");
+
+                    b.HasKey("RecordId", "AnimalId")
+                        .HasName("pk_vet_record_animals");
+
+                    b.HasIndex("AnimalId")
+                        .HasDatabaseName("ix_vet_record_animals_animal_id");
+
+                    b.ToTable("vet_record_animals", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecordLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("PriceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_item_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("unit");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_record_lines");
+
+                    b.HasIndex("PriceItemId")
+                        .HasDatabaseName("ix_vet_record_lines_price_item_id");
+
+                    b.HasIndex("RecordId")
+                        .HasDatabaseName("ix_vet_record_lines_record_id");
+
+                    b.ToTable("vet_record_lines", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vet_record_lines_price", "unit_price >= 0 AND amount >= 0");
+
+                            t.HasCheckConstraint("ck_vet_record_lines_qty", "quantity > 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecordRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by_user_id");
+
+                    b.Property<string>("NewSnapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("new_snapshot");
+
+                    b.Property<decimal>("NewTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("new_total");
+
+                    b.Property<string>("OldSnapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("old_snapshot");
+
+                    b.Property<decimal>("OldTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("old_total");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_record_revisions");
+
+                    b.HasIndex("ChangedByUserId")
+                        .HasDatabaseName("ix_vet_record_revisions_changed_by_user_id");
+
+                    b.HasIndex("RecordId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_record_revisions_revision");
+
+                    b.ToTable("vet_record_revisions", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetReminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<DateOnly>("CheckDate")
+                        .HasColumnType("date")
+                        .HasColumnName("check_date");
+
+                    b.Property<string>("CheckKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("check_kind");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<DateTimeOffset>("SendAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("send_at");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vet_reminders");
+
+                    b.HasIndex("HouseholdId")
+                        .HasDatabaseName("ix_vet_reminders_household_id");
+
+                    b.HasIndex("RecordId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_vet_reminders_record");
+
+                    b.HasIndex("SendAt")
+                        .HasDatabaseName("ix_vet_reminders_due")
+                        .HasFilter("sent_at IS NULL AND cancelled_at IS NULL");
+
+                    b.ToTable("vet_reminders", (string)null);
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Access.Domain.RolePermission", b =>
                 {
                     b.HasOne("MultiKoop.Api.Modules.Access.Domain.Role", null)
@@ -1832,6 +2650,241 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasForeignKey("PreparedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_settlement_runs_users_prepared_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.Animal", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_animals_users_created_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetCustomer", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerCustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_animals_vet_customers_owner_customer_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerHouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_animals_households_owner_household_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.AnimalOwnership", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.Animal", null)
+                        .WithMany()
+                        .HasForeignKey("AnimalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_animal_ownerships_vet_animals_animal_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_animal_ownerships_users_changed_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetCustomer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_animal_ownerships_vet_customers_customer_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_animal_ownerships_households_household_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetAnimalNote", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.Animal", null)
+                        .WithMany()
+                        .HasForeignKey("AnimalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_animal_notes_vet_animals_animal_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("VetUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_animal_notes_users_vet_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetCustomer", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("VetUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_customers_users_vet_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPayment", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetCustomer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_payments_vet_customers_customer_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_payments_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("VetUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_payments_users_vet_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPaymentAllocation", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetPayment", "Payment")
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_payment_allocations_vet_payments_payment_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_payment_allocations_vet_records_record_id");
+
+                    b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPriceItem", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("VetUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_price_items_users_vet_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetPriceVersion", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_price_versions_users_created_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetPriceItem", null)
+                        .WithMany()
+                        .HasForeignKey("PriceItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_price_versions_vet_price_items_price_item_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetCustomer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_records_vet_customers_customer_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_records_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("VetUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_records_users_vet_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecordAnimal", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.Animal", null)
+                        .WithMany()
+                        .HasForeignKey("AnimalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_record_animals_vet_animals_animal_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_record_animals_vet_records_record_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecordLine", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetPriceItem", null)
+                        .WithMany()
+                        .HasForeignKey("PriceItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vet_record_lines_vet_price_items_price_item_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_record_lines_vet_records_record_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetRecordRevision", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_record_revisions_users_changed_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_record_revisions_vet_records_record_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.VetReminder", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_reminders_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Veterinary.Domain.VetRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vet_reminders_vet_records_record_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Access.Domain.Role", b =>

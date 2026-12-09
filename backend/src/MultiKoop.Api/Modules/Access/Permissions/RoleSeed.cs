@@ -68,7 +68,7 @@ public static class RoleSeed
         new("veterinarian", "Veteriner", false,
         [
             Perm.Households.ViewBasic, Perm.Vet.AnimalsManage, Perm.Vet.RecordsView,
-            Perm.Vet.RecordsManage, Perm.Vet.MarkPaid, Perm.Stock.View,
+            Perm.Vet.RecordsManage, Perm.Vet.MarkPaid, Perm.Vet.PricesManage, Perm.Vet.CustomersManage, Perm.Vet.ReportsView, Perm.Stock.View,
         ]),
         new(SystemOwnerKey, "Sistem sahibi", true, SystemOwnerAllowedPermissions),
     ];

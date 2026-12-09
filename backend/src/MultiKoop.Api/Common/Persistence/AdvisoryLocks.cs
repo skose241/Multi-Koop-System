@@ -18,11 +18,24 @@ public static class AdvisoryLocks
     //   5. "payout|hane" (hanenin ödeme ve ters kayıtları)
     //   6. kayıt anahtarı ("ledger|..." / "reverse|...")
     //   7. dönem satırı (veritabanı satır kilidi: dönemi kapatan onay ya da ekleme tetikleyicisinin paylaşımlı kilidi)
+    //   8. Veteriner (cari defterden bağımsız; defter/süt kilitleriyle BİRLİKTE ALINMAZ). İstek işleyicileri işlem başına tek kilit alır:
+    //      "vet|veteriner|müşteri" (müşteri/hane bazında ödeme, işlem düzeltme ve iptal sıraya girer), "vetreq|veteriner|istek" (oluşturma idempotency).
+    //      Hatırlatma işçisi: önce VetReminderRun, sonra (aday satırın) TEK müşteri kilidi; istek işleyicileri VetReminderRun almaz, bu yüzden
+    //      sıra hep VetReminderRun -> müşteri kilididir (çıkmaz yok). Müşteri kilidi, işlem düzeltme (tarih değişimi) ile gönderimin yarışını önler.
     // Süt işleri: dönem(ler) önce hazırlanır (3), sonra süt kilidi/kilitleri (4), en sonda defter (5-7). Süt kilidi alındıktan sonra
     // dönem oluşturma kilidi İSTENMEZ (süt düzeltmesi ters kaydı orijinal dönemine yazar; dönem zaten vardır).
     // Yeni kilit eklerken bu sıraya uyun.
     /// <summary>Güzergah tanımı/atama değişiklikleri: tek kilit altında serileşir (sıra 0; başka kilitle birlikte alınmaz).</summary>
     public const long MilkRoutes = 7_301_004;
+
+    /// <summary>Veteriner müşterisi (hane ya da üye dışı müşteri) bazında serileşme: ödeme, işlem düzeltme/iptal. Sıra 8; başka kilitle birlikte alınmaz.</summary>
+    public static long VetParty(Guid vetUserId, string partyKey) => KeyFor($"vet|{vetUserId}|{partyKey}");
+
+    /// <summary>Veteriner işlem oluşturma isteği (istemci UUID'si) bazında serileşme: aynı istek iki kez yazılmaz. Sıra 8.</summary>
+    public static long VetRequest(Guid vetUserId, Guid requestId) => KeyFor($"vetreq|{vetUserId}|{requestId}");
+
+    /// <summary>Hatırlatma işçisi: birden çok API örneğinde aynı anda yalnızca biri hatırlatma gönderir. Sıra 8.</summary>
+    public const long VetReminderRun = 7_301_005;
 
     /// <summary>Rol/kullanıcı-rol/rol izni değişiklikleri ve kullanıcı pasifleştirme: tek kilit altında serileşir.</summary>
     public const long RoleMutations = 7_301_001;

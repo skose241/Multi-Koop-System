@@ -44,7 +44,7 @@ public class PermissionDocTests
         : null;
 
     [Fact]
-    public void Document_has_the_expected_number_of_matrix_rows() => Assert.Equal(42, ParseRows().Count);
+    public void Document_has_the_expected_number_of_matrix_rows() => Assert.Equal(45, ParseRows().Count);
 
     [Fact]
     public void Every_catalog_row_exists_in_document_and_vice_versa()
