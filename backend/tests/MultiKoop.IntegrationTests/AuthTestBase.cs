@@ -14,12 +14,16 @@ public abstract class AuthTestBase : IAsyncLifetime
     protected virtual Dictionary<string, string?>? Settings => null;
     protected virtual Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? Services => null;
 
-    public virtual Task InitializeAsync()
+    public virtual async Task InitializeAsync()
     {
-        if (string.IsNullOrWhiteSpace(DbFactAttribute.ConnectionString)) return Task.CompletedTask;
+        if (string.IsNullOrWhiteSpace(DbFactAttribute.ConnectionString)) return;
         F = new ApiFactory(Settings, Services);
         F.CreateClient();
-        return Task.CompletedTask;
+        // Ortak test veritabanı: önceki testlerden kalan bekleyen kuyruk işleri (yeniden deneme bekleyen SMS, OTP işi) bu testin RunJobs
+        // çağrılarında işlenip SMS/sayaç sonuçlarını kirletmesin; yarım kalmış işler kapatılır.
+        await F.WithDb((db, _) => db.Database.ExecuteSqlRawAsync(
+            "UPDATE sms_outbox SET processed_at = now() WHERE processed_at IS NULL AND failed_at IS NULL;" +
+            "UPDATE otp_request_jobs SET processed_at = now() WHERE processed_at IS NULL AND failed_at IS NULL;"));
     }
 
     public async Task DisposeAsync() { if (F is not null) await F.DisposeAsync(); }

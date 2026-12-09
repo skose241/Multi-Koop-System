@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MultiKoop.Api.Common.Persistence;
+using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Common.Sms;
 using MultiKoop.Api.Modules.Auth.Domain;
 using MultiKoop.Api.Modules.Auth.Services;
@@ -388,7 +389,9 @@ public sealed class AuthQueueTests : AuthTestBase
         Sender.Inner.Clear();
         F.Clock.Advance(TimeSpan.FromSeconds(31));
         await F.RunJobs();
-        Assert.Single(Sender.Inner.Messages, m => m.Kind == SmsKind.Alert);
+        // Ortak kuyrukta başka testlerden kalan işler de işlenir; yalnızca bu kullanıcının telefonuna giden uyarıya bakılır.
+        var phone = PhoneNumber.TryNormalize(u.Phone, out var e164) ? e164 : u.Phone;
+        Assert.Single(Sender.Inner.Messages, m => m.Kind == SmsKind.Alert && m.PhoneE164 == phone);
         var row = await Db(db => db.SmsOutbox.SingleAsync(x => x.Id == item.Id));
         Assert.NotNull(row.ProcessedAt);
         Assert.Equal(1, row.Attempts);
