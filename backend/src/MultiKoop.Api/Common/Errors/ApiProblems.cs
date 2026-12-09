@@ -17,7 +17,7 @@ public static class ApiProblems
             Detail = "Bir veya daha fazla alan geçersiz.",
             Extensions = { [CodeKey] = ApiErrorCodes.ValidationFailed },
         },
-        ApiException a => Create(a.StatusCode, a.Code, a.Message),
+        ApiException a => WithExtensions(Create(a.StatusCode, a.Code, a.Message), a.Extensions),
         // Eşzamanlı isteklerde tekillik kısıtı ihlali: 500 değil 409 (genel mesaj; kişisel veri yok).
         _ when DatabaseErrors.ToConflict(exception) is { } c => Create(c.StatusCode, c.Code, c.Message),
         // Beklenmeyen hatada ayrıntı sızdırılmaz.
@@ -46,8 +46,16 @@ public static class ApiProblems
         StatusCodes.Status405MethodNotAllowed => "Yöntem desteklenmiyor",
         StatusCodes.Status409Conflict => "Çakışma",
         StatusCodes.Status429TooManyRequests => "Çok fazla deneme",
+        StatusCodes.Status503ServiceUnavailable => "Hizmet şu an kullanılamıyor",
         _ => "Beklenmeyen bir hata oluştu",
     };
+
+    private static ProblemDetails WithExtensions(ProblemDetails problem, IReadOnlyDictionary<string, object?>? extensions)
+    {
+        if (extensions is not null)
+            foreach (var (key, value) in extensions) problem.Extensions[key] = value;
+        return problem;
+    }
 
     private static ProblemDetails Create(int status, string code, string detail) => new()
     {

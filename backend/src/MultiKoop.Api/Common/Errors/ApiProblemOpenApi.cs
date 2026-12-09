@@ -63,6 +63,20 @@ public static class ApiProblemOpenApi
                     ["detail"] = new OpenApiSchema { Type = JsonSchemaType.String },
                     ["traceId"] = new OpenApiSchema { Type = JsonSchemaType.String },
                     ["code"] = new OpenApiSchemaReference(CodeSchemaName, document),
+                    ["existingRecord"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.Object,
+                        Description = "Yalnızca süt kaydı çakışmasında (milk_record_exists / client_id_conflict): mevcut kaydın bilgisi.",
+                        Properties = new Dictionary<string, IOpenApiSchema>
+                        {
+                            ["id"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" },
+                            ["collectionDate"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                            ["session"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                            ["kg"] = new OpenApiSchema { Type = JsonSchemaType.Number, Format = "double" },
+                            ["recordedAt"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date-time" },
+                            ["recordedByMe"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
+                        },
+                    },
                     ["errors"] = new OpenApiSchema
                     {
                         Type = JsonSchemaType.Object,

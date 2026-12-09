@@ -10,13 +10,20 @@ namespace MultiKoop.Api.Common.Persistence;
 public static class AdvisoryLocks
 {
     // TEK SABİT KİLİT SIRASI (deadlock'u önler; her işlem kilitleri yalnızca bu sırayla ve yalnızca ihtiyaç duyduklarını alır):
+    //   0. MilkRoutes (güzergah değişiklikleri; başka kilitle BİRLİKTE alınmaz)
     //   1. "settlement|dönem" (hakediş hazırlama/onay)
     //   2. LedgerBulk (toplu defter yazımı: açılış bakiyesi, devir)
     //   3. PeriodCreation (dönem oluşturma)
-    //   4. "payout|hane" (hanenin ödeme ve ters kayıtları)
-    //   5. kayıt anahtarı ("ledger|..." / "reverse|...")
-    //   6. dönem satırı (veritabanı satır kilidi: dönemi kapatan onay ya da ekleme tetikleyicisinin paylaşımlı kilidi)
+    //   4. "milk|hane|gün|sağım" (süt kaydı/düzeltmesi; toplu gönderimde SIRALI ve işin başında hepsi birden alınır)
+    //   5. "payout|hane" (hanenin ödeme ve ters kayıtları)
+    //   6. kayıt anahtarı ("ledger|..." / "reverse|...")
+    //   7. dönem satırı (veritabanı satır kilidi: dönemi kapatan onay ya da ekleme tetikleyicisinin paylaşımlı kilidi)
+    // Süt işleri: dönem(ler) önce hazırlanır (3), sonra süt kilidi/kilitleri (4), en sonda defter (5-7). Süt kilidi alındıktan sonra
+    // dönem oluşturma kilidi İSTENMEZ (süt düzeltmesi ters kaydı orijinal dönemine yazar; dönem zaten vardır).
     // Yeni kilit eklerken bu sıraya uyun.
+    /// <summary>Güzergah tanımı/atama değişiklikleri: tek kilit altında serileşir (sıra 0; başka kilitle birlikte alınmaz).</summary>
+    public const long MilkRoutes = 7_301_004;
+
     /// <summary>Rol/kullanıcı-rol/rol izni değişiklikleri ve kullanıcı pasifleştirme: tek kilit altında serileşir.</summary>
     public const long RoleMutations = 7_301_001;
 

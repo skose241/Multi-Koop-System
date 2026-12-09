@@ -463,7 +463,7 @@ public sealed class SystemOwnerUnionIntegrationTests : IAsyncLifetime
         return (id, key);
     }
 
-    private static readonly string[] Overflow = [Perm.Households.Manage, Perm.Households.Import, Perm.Audit.View, Perm.Milk.CorrectAny];
+    private static readonly string[] Overflow = [Perm.Households.Manage, Perm.Households.Import, Perm.Audit.View, Perm.Milk.Create];
 
     [DbFact]
     public async Task Owner_cannot_escape_whitelist_by_adding_permissions_to_a_role_then_assigning_it_to_self()

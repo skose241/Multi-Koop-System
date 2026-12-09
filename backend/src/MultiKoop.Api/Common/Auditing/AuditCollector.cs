@@ -18,6 +18,9 @@ public interface IAuditCollector
     IReadOnlyList<EntityChange> Changes { get; }
     void Capture(ChangeTracker tracker);
     void Clear();
+    /// <summary>Toplu işlemde kısmi başarı için: savepoint'e dönülen öğenin yakalanmış değişikliklerini (henüz yazılmamış) atmak üzere işaret/geri alma.</summary>
+    int Mark();
+    void TruncateTo(int mark);
 }
 
 public sealed class AuditCollector : IAuditCollector
@@ -25,6 +28,8 @@ public sealed class AuditCollector : IAuditCollector
     private readonly List<EntityChange> _changes = [];
     public IReadOnlyList<EntityChange> Changes => _changes;
     public void Clear() => _changes.Clear();
+    public int Mark() => _changes.Count;
+    public void TruncateTo(int mark) { if (mark >= 0 && mark < _changes.Count) _changes.RemoveRange(mark, _changes.Count - mark); }
 
     private enum Kind { Normal, Personal, Ignored }
     private static readonly ConcurrentDictionary<IReadOnlyProperty, Kind> Kinds = new();

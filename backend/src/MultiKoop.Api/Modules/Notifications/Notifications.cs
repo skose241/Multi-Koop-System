@@ -27,6 +27,9 @@ public static class NotificationTypes
     /// <summary>Fiyat değişimi (Faz 2): herkese; içerik kişisel veri taşımaz.</summary>
     public const string PriceChanged = "prices.changed";
     public const string PriceChangeVoided = "prices.change_voided";
+    /// <summary>Süt kaydı (Faz 3): hanenin sorumlusuna; yalnızca miktar (hanenin kendi bilgisi), kişisel veri yok.</summary>
+    public const string MilkRecorded = "milk.recorded";
+    public const string MilkCorrected = "milk.corrected";
 }
 
 public sealed record NotificationDto(Guid Id, string Type, string Title, string Body, DateTimeOffset CreatedAt, bool IsRead);

@@ -1018,6 +1018,238 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CorrectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("corrected_at");
+
+                    b.Property<Guid>("CorrectedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("corrected_by_user_id");
+
+                    b.Property<Guid>("MilkRecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("milk_record_id");
+
+                    b.Property<decimal>("NewKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("new_kg");
+
+                    b.Property<decimal>("OldKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("old_kg");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_milk_corrections");
+
+                    b.HasIndex("CorrectedByUserId")
+                        .HasDatabaseName("ix_milk_corrections_corrected_by_user_id");
+
+                    b.HasIndex("MilkRecordId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_milk_corrections_revision");
+
+                    b.ToTable("milk_corrections", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_milk_corrections_new_kg", "new_kg > 0");
+
+                            t.HasCheckConstraint("ck_milk_corrections_old_kg", "old_kg > 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateOnly>("CollectionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("collection_date");
+
+                    b.Property<Guid>("CollectorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("collector_user_id");
+
+                    b.Property<decimal?>("CorrectedKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("corrected_kg");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeviceReadingId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("device_reading_id");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<bool>("IsOffRoute")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_off_route");
+
+                    b.Property<DateTimeOffset?>("LastCorrectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_corrected_at");
+
+                    b.Property<DateTimeOffset>("MeasuredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("measured_at");
+
+                    b.Property<decimal>("ReadKg")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("read_kg");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Session")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("session");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_milk_records");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_milk_records_client");
+
+                    b.HasIndex("CollectionDate", "Session")
+                        .HasDatabaseName("ix_milk_records_collection_date_session");
+
+                    b.HasIndex("CollectorUserId", "CollectionDate")
+                        .HasDatabaseName("ix_milk_records_collector_user_id_collection_date");
+
+                    b.HasIndex("HouseholdId", "CollectionDate", "Session")
+                        .IsUnique()
+                        .HasDatabaseName("ux_milk_records_cell");
+
+                    b.ToTable("milk_records", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_milk_records_corrected_kg", "corrected_kg IS NULL OR corrected_kg > 0");
+
+                            t.HasCheckConstraint("ck_milk_records_read_kg", "read_kg > 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRoute", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_milk_routes");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_milk_routes_name");
+
+                    b.ToTable("milk_routes", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRouteCollector", b =>
+                {
+                    b.Property<Guid>("RouteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("route_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("RouteId", "UserId")
+                        .HasName("pk_milk_route_collectors");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_milk_route_collectors_user_id");
+
+                    b.ToTable("milk_route_collectors", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRouteHousehold", b =>
+                {
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<Guid>("RouteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("route_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("HouseholdId")
+                        .HasName("pk_milk_route_households");
+
+                    b.HasIndex("HouseholdId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_milk_route_households_household");
+
+                    b.HasIndex("RouteId", "SortOrder")
+                        .HasDatabaseName("ix_milk_route_households_route_id_sort_order");
+
+                    b.ToTable("milk_route_households", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_milk_route_households_order", "sort_order >= 1");
+                        });
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1461,6 +1693,74 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasForeignKey("ClosedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_settlement_periods_users_closed_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkCorrection", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_corrections_users_corrected_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Milk.Domain.MilkRecord", null)
+                        .WithMany()
+                        .HasForeignKey("MilkRecordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_corrections_milk_records_milk_record_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRecord", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CollectorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_records_users_collector_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_records_households_household_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRouteCollector", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Milk.Domain.MilkRoute", null)
+                        .WithMany()
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_route_collectors_milk_routes_route_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_route_collectors_users_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Milk.Domain.MilkRouteHousehold", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_route_households_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Milk.Domain.MilkRoute", null)
+                        .WithMany()
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_milk_route_households_milk_routes_route_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.Notification", b =>

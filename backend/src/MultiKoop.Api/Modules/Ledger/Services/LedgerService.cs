@@ -54,6 +54,13 @@ public interface ILedger
     /// ters kayıt şimdiki (açık) döneme yazılır. Aynı kayıt iki kez ters çevrilemez; ters kayıt tekrar ters çevrilemez.
     /// </summary>
     Task<LedgerAppendResult> Reverse(Guid entryId, string reason, CancellationToken ct);
+
+    /// <summary>
+    /// Kaynak modülün KENDİ düzeltmesi için (örn. süt düzeltmesi): ters kayıt orijinalin DÖNEMİNE ve iş zamanına yazılır
+    /// (şimdiki döneme değil; böylece düzeltilen dönemin hakedişi doğru kalır). Orijinalin dönemi kilitliyse 409 <c>period_closed</c>.
+    /// Dönem oluşturma kilidi İSTENMEZ (orijinalin dönemi vardır); çağıran kaynak kilidini (AdvisoryLocks sırası) önceden almış olmalıdır.
+    /// </summary>
+    Task<LedgerAppendResult> ReverseInSamePeriod(Guid entryId, string reason, CancellationToken ct);
 }
 
 internal sealed class LedgerService(
@@ -121,6 +128,41 @@ internal sealed class LedgerService(
             SourceModule = LedgerSources.Ledger, SourceRecordId = original.Id, SourceRevision = 0,
             Description = $"Ters kayıt: {reason.Trim()}",
             ActorUserId = user.UserId, OnBehalfOfHouseholdId = original.HouseholdId, ReversesEntryId = original.Id, CreatedAt = now,
+        };
+        db.LedgerEntries.Add(entry);
+        await Save(ct);
+        return new LedgerAppendResult(entry.Id, false);
+    }
+
+    public async Task<LedgerAppendResult> ReverseInSamePeriod(Guid entryId, string reason, CancellationToken ct)
+    {
+        RequireTransaction();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3)
+            throw new ApiException(ApiErrorCodes.BadRequest, "Ters kayıt için gerekçe (en az 3 karakter) gerekli.");
+        var householdId = await db.LedgerEntries.AsNoTracking().Where(e => e.Id == entryId).Select(e => (Guid?)e.HouseholdId).FirstOrDefaultAsync(ct)
+            ?? throw new ApiException(ApiErrorCodes.NotFound, "Cari hesap kaydı bulunamadı.", StatusCodes.Status404NotFound);
+        await AdvisoryLocks.Acquire(db, AdvisoryLocks.KeyFor($"payout|{householdId}"), ct);
+        await AdvisoryLocks.Acquire(db, AdvisoryLocks.KeyFor($"reverse|{entryId}"), ct);
+
+        var original = await db.LedgerEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == entryId, ct)
+            ?? throw new ApiException(ApiErrorCodes.NotFound, "Cari hesap kaydı bulunamadı.", StatusCodes.Status404NotFound);
+        if (original.ReversesEntryId is not null)
+            throw new ApiException(ApiErrorCodes.Conflict, "Bu bir ters kayıt; ters kayıt tekrar ters çevrilemez.", StatusCodes.Status409Conflict);
+        if (original.Category == LedgerCategory.CarryOver)
+            throw new ApiException(ApiErrorCodes.Conflict, "Dönem devir kaydı ters çevrilemez.", StatusCodes.Status409Conflict);
+        if (await db.LedgerEntries.AnyAsync(e => e.ReversesEntryId == entryId, ct))
+            throw new ApiException(ApiErrorCodes.Conflict, "Bu kayıt zaten ters çevrilmiş.", StatusCodes.Status409Conflict);
+        var period = await db.SettlementPeriods.AsNoTracking().FirstAsync(p => p.Id == original.PeriodId, ct);
+        if (period.Status != PeriodStatus.Open) throw PeriodClosed();
+
+        var entry = new LedgerEntry
+        {
+            Id = Guid.CreateVersion7(), HouseholdId = original.HouseholdId, PeriodId = original.PeriodId, OccurredAt = original.OccurredAt,
+            Direction = original.Direction == LedgerDirection.Credit ? LedgerDirection.Debit : LedgerDirection.Credit,
+            Category = original.Category, Amount = original.Amount, Unit = original.Unit, Quantity = original.Quantity, UnitPrice = original.UnitPrice, PaymentMethod = original.PaymentMethod,
+            SourceModule = LedgerSources.Ledger, SourceRecordId = original.Id, SourceRevision = 0,
+            Description = $"Ters kayıt: {reason.Trim()}",
+            ActorUserId = user.UserId, OnBehalfOfHouseholdId = original.HouseholdId, ReversesEntryId = original.Id, CreatedAt = time.GetUtcNow(),
         };
         db.LedgerEntries.Add(entry);
         await Save(ct);

@@ -26,6 +26,11 @@ public static class DatabaseErrors
         ("ux_settlement_periods_start", "Bu dönem zaten var."),
         ("ux_settlement_runs_period", "Bu dönemin hakediş taslağı aynı anda başka biri tarafından hazırlandı; yenileyip tekrar deneyin."),
         ("ux_price_versions_item_valid_from", "Bu fiyat kalemi için aynı geçerlilik tarihli bir fiyat zaten var."),
+        ("ux_milk_records_cell", "Bu hane için bu gün ve sağımda zaten bir süt kaydı var."),
+        ("ux_milk_records_client", "Bu istemci kimliğiyle başka bir süt kaydı zaten var."),
+        ("ux_milk_corrections_revision", "Bu süt kaydı aynı anda başka biri tarafından düzeltildi; yenileyip tekrar deneyin."),
+        ("ux_milk_routes_name", "Aynı adlı bir güzergah zaten var."),
+        ("ux_milk_route_households_household", "Bir hane yalnızca bir güzergahta olabilir."),
         ("ix_price_items_code", "Aynı kodlu bir fiyat kalemi zaten var."),
     ];
 
@@ -50,6 +55,8 @@ public static class DatabaseErrors
         ["MKP04"] = (StatusCodes.Status409Conflict, ApiErrorCodes.LedgerImmutable, "Cari hesap defteri yalnızca eklenir; düzeltme ters kayıtla yapılır."),
         ["MKP05"] = (StatusCodes.Status409Conflict, ApiErrorCodes.SettlementLocked, "Onaylanmış hakediş değiştirilemez."),
         ["MKP06"] = (StatusCodes.Status409Conflict, ApiErrorCodes.PriceHistoryImmutable, "Fiyat geçmişi değiştirilemez; yalnızca henüz yürürlüğe girmemiş sürüm iptal edilebilir."),
+        ["MKP08"] = (StatusCodes.Status409Conflict, ApiErrorCodes.MilkRecordImmutable, "Süt kaydının okunan değeri değiştirilemez ve kayıt silinemez; değişiklik düzeltme ile yapılır."),
+        ["MKP09"] = (StatusCodes.Status409Conflict, ApiErrorCodes.MilkRecordImmutable, "Süt düzeltme geçmişi yalnızca eklenir."),
         ["MKP07"] = (StatusCodes.Status409Conflict, ApiErrorCodes.PeriodImmutable, "Kapanmış dönem yeniden açılamaz ya da silinemez; dönem tarih aralığı değiştirilemez."),
     };
 

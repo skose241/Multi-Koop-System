@@ -28,5 +28,17 @@ public static class ApiErrorCodes
     public const string PriceHistoryImmutable = "price_history_immutable";
     /// <summary>Kapanmış dönem yeniden açılamaz/silinemez, tarih aralığı değişmez (MKP07).</summary>
     public const string PeriodImmutable = "period_immutable";
+    /// <summary>Aynı hane, gün ve sağım için süt kaydı zaten var (Faz 3); yanıtta mevcut kaydın bilgisi döner.</summary>
+    public const string MilkRecordExists = "milk_record_exists";
+    /// <summary>Aynı istemci UUID'si farklı veriyle yeniden kullanıldı (Faz 3).</summary>
+    public const string ClientIdReused = "client_id_conflict";
+    /// <summary>Süt fiyatı tanımlı değil; kayıt cari hesaba yazılamayacağı için reddedildi (Faz 3).</summary>
+    public const string PriceNotDefined = "price_not_defined";
+    /// <summary>Ölçüm cihazına ulaşılamıyor / bağlı değil (Faz 3).</summary>
+    public const string DeviceUnavailable = "device_unavailable";
+    /// <summary>Süt kaydının okunan değeri değişmez, kayıt silinmez (MKP08) / düzeltme geçmişi yalnızca eklenir (MKP09).</summary>
+    public const string MilkRecordImmutable = "milk_record_immutable";
+    /// <summary>Toplayıcı, izin verilen geriye dönük gün sayısından eski tarihli süt kaydı girmeye çalıştı (yalnızca CorrectAny sahibi girebilir).</summary>
+    public const string MilkBackdateLimit = "milk_backdate_limit";
     public const string InternalError = "internal_error";
 }

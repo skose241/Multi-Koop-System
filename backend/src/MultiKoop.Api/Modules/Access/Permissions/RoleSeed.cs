@@ -55,7 +55,7 @@ public static class RoleSeed
             Perm.Households.View, Perm.Households.Manage, Perm.Households.Import, Perm.Households.ChangeChannel,
             Perm.Households.OtpQuotaReset, Perm.Ledger.View, Perm.Prices.Manage, Perm.Ledger.OpeningBalanceImport,
             Perm.Settlement.Prepare, Perm.Settlement.PayoutRecord, Perm.Reports.View, Perm.Ledger.EntryReverse,
-            Perm.Milk.View, Perm.Milk.CorrectAny, Perm.Advance.Request, Perm.Advance.Approve,
+            Perm.Milk.View, Perm.Milk.CorrectAny, Perm.Milk.RoutesManage, Perm.Advance.Request, Perm.Advance.Approve,
             Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage,
         ]),
         new("board", "Yönetim kurulu", false,

@@ -236,6 +236,13 @@ Projede 2 farklı bildirim türü olacaktır:
 * Ölçüm cihazının API üzerinden veri paylaştığı varsayılır. Cihaz bir arayüz arkasında soyutlanır (`IMilkReadingSource` vb.); prototipte sahte (mock) uygulama kullanılır.
 * Elle giriş ve düzeltme her zaman mümkündür. Okunan değer, düzeltilen değer, düzelten kişi ve gerekçe ayrı ayrı saklanır.
 * Toplayıcı uygulaması offline-first çalışır (`expo-sqlite`); her kayıt istemcide üretilen UUID ile idempotent gönderilir.
+* *(2026-12-08, kullanıcı kararları)* Her hane için sağım başına (sabah/akşam) **tek ölçüm** kaydı vardır; aynı sağıma ikinci kayıt girilemez, değişiklik düzeltme ile yapılır.
+* **Güzergah:** Haneler güzergahlara atanır (atamayı muhasebe yapar). Toplayıcı kendi güzergahının hanelerini sıralı liste olarak görür; aramayla güzergah dışı haneye de kayıt girebilir (yedek toplayıcı), bu kayıt "güzergah dışı" olarak işaretlenir.
+* **Düzeltme:** Kaydı yalnızca onu giren toplayıcı ve aynı gün içinde düzeltebilir; başka toplayıcı düzeltemez. Sonraki düzeltmeleri muhasebe dönem kapanana kadar yapar. Gerekçe zorunlu, eski değer saklanır.
+* **Bildirim:** Her süt kaydında ve düzeltmede çiftçiye uygulama içi bildirim gider (SMS tercihli hanelere süt bildirimi SMS olarak gitmez).
+* Toplayıcı kendi kaydını **toplama günü içinde veya kaydı sisteme girdiği gün içinde** düzeltebilir (toplama günü en çok 2 gün geride); daha sonrasını muhasebe düzeltir. Muhasebenin girdiği kayıtlar güzergah dışı sayılmaz. Pasif haneye süt kaydı girilemez. Toplayıcı tutar/fiyat görmez. Süt kaydından doğan cari kayıt yalnızca süt düzeltmesiyle düzeltilir.
+* Bir fiyat kaleminin **hiç fiyatı yoksa ilk fiyat bugünden** geçerli girilebilir; sonraki fiyatlar en erken yarın.
+* Toplayıcı geçmiş tarihli süt kaydını **en çok 2 gün geriye** girebilir; daha eskisini muhasebe girer. "Her süt kaydını düzeltme" izni **mali izindir** (yalnızca YK yönetir).
 
 ### Veteriner
 

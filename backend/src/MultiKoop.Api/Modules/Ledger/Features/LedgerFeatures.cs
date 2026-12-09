@@ -201,8 +201,12 @@ internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger,
 {
     public async Task<LedgerEntryIdResult> Handle(ReverseLedgerEntryCommand c, CancellationToken ct)
     {
-        var household = await db.LedgerEntries.AsNoTracking().Where(e => e.Id == c.EntryId).Select(e => (Guid?)e.HouseholdId).FirstOrDefaultAsync(ct)
+        var found = await db.LedgerEntries.AsNoTracking().Where(e => e.Id == c.EntryId).Select(e => new { e.HouseholdId, e.SourceModule, e.SourceRecordId }).FirstOrDefaultAsync(ct)
             ?? throw new ApiException(ApiErrorCodes.NotFound, "Cari hesap kaydı bulunamadı.", StatusCodes.Status404NotFound);
+        var household = (Guid?)found.HouseholdId;
+        // Süt kaydından doğan cari kayıt yalnızca süt düzeltmesiyle düzeltilir (aksi halde süt kaydı ile defter ayrışır).
+        if (found.SourceModule == LedgerSources.Milk && await db.MilkRecords.AnyAsync(r => r.Id == found.SourceRecordId, ct))
+            throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir süt kaydından doğdu; düzeltmek için süt kaydı düzeltmesini kullanın.", StatusCodes.Status409Conflict);
         audit.OnBehalfOfHouseholdId = household; // "kim adına": düzeltilen kaydın hanesi (başarısız denemede de görünür)
         audit.Note = c.Reason.Trim();
         var result = await ledger.Reverse(c.EntryId, c.Reason, ct);

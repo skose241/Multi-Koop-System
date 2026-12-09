@@ -5,6 +5,8 @@ import {
   AUDIT_ANY,
   HOUSEHOLD_VIEW_ANY,
   LEDGER_VIEW_ANY,
+  MILK_ENTRY_ANY,
+  MILK_VIEW_ANY,
   P,
   ROLES_ANY,
   SETTLEMENT_VIEW_ANY,
@@ -28,6 +30,14 @@ const PricesPage = lazy(() => import('./features/prices/PricesPage'));
 const PeriodsPage = lazy(() => import('./features/settlement/PeriodsPage'));
 const SettlementPage = lazy(() => import('./features/settlement/SettlementPage'));
 const PayoutPage = lazy(() => import('./features/settlement/PayoutPage'));
+const MilkDailyListPage = lazy(() => import('./features/milk/DailyListPage'));
+const MilkMyRoutePage = lazy(() => import('./features/milk/MyRoutePage'));
+const MilkRecordEntryPage = lazy(() => import('./features/milk/RecordEntryPage'));
+const MilkRecordDetailPage = lazy(() => import('./features/milk/RecordDetailPage'));
+const MyMilkPage = lazy(() => import('./features/milk/MyMilkPage'));
+const MilkRoutesPage = lazy(() => import('./features/milk/RoutesPage'));
+const MilkRouteDetailPage = lazy(() => import('./features/milk/RouteDetailPage'));
+const MilkReconciliationPage = lazy(() => import('./features/milk/ReconciliationPage'));
 const UsersPage = lazy(() => import('./features/users/UsersPage'));
 const RolesPage = lazy(() => import('./features/roles/RolesPage'));
 const AuditLogPage = lazy(() => import('./features/audit/AuditLogPage'));
@@ -73,6 +83,17 @@ export const routes: RouteObject[] = [
           { path: 'donemler', element: guard(SETTLEMENT_VIEW_ANY, <PeriodsPage />) },
           { path: 'donemler/:periodId', element: guard(SETTLEMENT_VIEW_ANY, <SettlementPage />) },
           { path: 'odemeler', element: guard([P.SettlementPayoutRecord], <PayoutPage />) },
+          { path: 'sut/gunluk', element: guard([P.MilkView], <MilkDailyListPage />) },
+          { path: 'sut/listem', element: guard([P.MilkRecordCreate], <MilkMyRoutePage />) },
+          { path: 'sut/kayit', element: guard(MILK_ENTRY_ANY, <MilkRecordEntryPage />) },
+          { path: 'sut/kayitlar/:id', element: guard(MILK_VIEW_ANY, <MilkRecordDetailPage />) },
+          { path: 'sut/guzergahlar', element: guard([P.MilkRoutesManage], <MilkRoutesPage />) },
+          {
+            path: 'sut/guzergahlar/:id',
+            element: guard([P.MilkRoutesManage], <MilkRouteDetailPage />),
+          },
+          { path: 'sut/mutabakat', element: guard([P.ReportsView], <MilkReconciliationPage />) },
+          { path: 'sutum', element: guard([P.MilkViewOwn], <MyMilkPage />) },
           { path: 'kullanicilar', element: guard(USERS_ANY, <UsersPage />) },
           { path: 'roller', element: guard(ROLES_ANY, <RolesPage />) },
           { path: 'islem-kayitlari', element: guard(AUDIT_ANY, <AuditLogPage />) },

@@ -391,7 +391,8 @@ public static class SystemAuditOperations
     public const string DemoSeed = "DemoSeed";
     public const string PriceItemSeed = "FiyatKalemiSeed";
     public const string DemoLedgerSeed = "DemoCariHesapSeed";
-    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed];
+    public const string DemoMilkSeed = "DemoSutSeed";
+    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed];
 }
 
 /// <summary>Audit işlem türü etiketleri (TEK yer). Her komut tipi ve sistem/güvenlik olayı burada etiketlenmelidir (birim test korur).</summary>
@@ -433,6 +434,15 @@ public static class AuditOperationLabels
         [nameof(MultiKoop.Api.Modules.Settlement.Features.PrepareSettlementCommand)] = "Hakediş taslağı hazırlama",
         [nameof(MultiKoop.Api.Modules.Settlement.Features.ApproveSettlementCommand)] = "Hakediş onayı ve dönem kilidi",
         [nameof(MultiKoop.Api.Modules.Settlement.Features.RecordPayoutCommand)] = "Çiftçiye ödeme kaydı",
+        [SystemAuditOperations.DemoMilkSeed] = "Kurulum: demo güzergah ve süt kayıtları",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.RecordMilkCommand)] = "Süt kaydı",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.RecordMilkBatchCommand)] = "Toplu süt kaydı (offline eşitleme)",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.CorrectMilkRecordCommand)] = "Süt kaydı düzeltme",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.CreateMilkRouteCommand)] = "Güzergah oluşturma",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.UpdateMilkRouteCommand)] = "Güzergah düzenleme",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.SetMilkRouteHouseholdsCommand)] = "Güzergah hane ataması/sıralaması",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.SetMilkRouteCollectorsCommand)] = "Güzergah toplayıcı ataması",
+        [nameof(MultiKoop.Api.Modules.Milk.Features.ExportMilkReconciliationCommand)] = "Süt mutabakat raporu dışa aktarma",
         [SecurityEvents.LockApplied] = "Giriş kilidi uygulandı",
         [SecurityEvents.PinInvalidated] = "PIN geçersiz kılındı",
         [SecurityEvents.TokenTheftDetected] = "Oturum çalınma şüphesi",
