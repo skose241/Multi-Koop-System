@@ -248,6 +248,11 @@ Projede 2 farklı bildirim türü olacaktır:
 
 * Hayvanlar **küpe numarası** ile tanımlanır.
 * TÜRKVET entegrasyonu yayın öncesine bırakılmıştır; test sürecinde yokmuş gibi çalışılır, ileride bağlanabilmesi için arayüz bırakılır.
+* *(2026-12-09, kullanıcı kararları)* Birden çok veteriner desteklenir; **her veteriner yalnızca kendi işlemlerini ve gelirini görür**, hayvan kayıtları ortaktır. Hayvanları veteriner kaydeder, çiftçi kendi hanesinin hayvanlarını ve işlemlerini görür.
+* **Üye dışı müşteri:** Veteriner, kooperatif üyesi olmayan müşteriyi (ad + telefon) kaydedebilir; bu müşterilerin sisteme girişi yoktur, yalnızca kaydı oluşturan veteriner görür.
+* **Ödeme:** Her işlemin ödenen tutarı tutulur (ödenmedi / kısmen / ödendi); tek ödeme birden çok işleme dağıtılabilir. Ödeme elden yapılır, cari hesaba girmez.
+* **Hatırlatma:** İşlemde isteğe bağlı sonraki kontrol/doz tarihi; çiftçiye bir gün önce uygulama içi hatırlatma gider, veterinerin yaklaşan kontroller listesi olur.
+* Veteriner kendi hizmet ve ilaç fiyat listesini tutar; işlem girerken fiyat değiştirilebilir, işlemde o anki fiyat saklanır.
 
 ### Rezervasyon (Su + Makine)
 
