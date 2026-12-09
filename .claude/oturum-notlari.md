@@ -9,16 +9,34 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Faz 1B reviewer düzeltmeleri tamamlandı** (2026-12-08, commit `1934bf7`, dal GitHub'a gönderildi). Kullanıcı tüm sorularda önerileri kabul etti; CLAUDE.md güncellendi. Reviewer kısa turu: temiz (önemli bulgu düzeltildi).
-2. **Faz 1C (web ekranları) tamamlandı** (2026-12-08): giriş akışları, haneler, Excel içe aktarma, kullanıcılar/roller, audit (sunucu süzgeçleri + işlem türleri ucu), bildirimler; reviewer turu + düzeltmeler yapıldı. Production'da `Auth__AllowedOrigins__0` zorunlu (yoksa açılmaz), `Proxy__KnownNetworks` gerekli (uyarı). Refresh'te oturum yalnızca 401/403'te biter.
-3. **Faz 1 PR'ı (#2) açık** — birleştirme kararı kullanıcıda. Kullanıcı ekranları elle denedi, "güzel çalışıyor".
-4. **Faz 2 (cari hesap, fiyatlar, hakediş) tamamlandı** (2026-12-08), dal `faz-2-cari-hesap` (Faz 1 dalının üzerinde; #2 birleşince main'e taşınacak). Backend + web, iki reviewer turu + kısa tur temiz. Kararlar CLAUDE.md'de. Ekranlar tarayıcıda henüz elle denenmedi (fiyat grafiği gerçek çizimi testte yok). Sıradaki: Faz 3 (süt takip).
-
-5. **Faz 3 (süt takip)** PR #4 birleşti. **Faz 4 (veteriner) tamamlandı** (2026-12-09), dal `faz-4-veteriner`, PR açıldı. Backend + web, reviewer turları temiz; kullanıcı kararları CLAUDE.md 'Veteriner'. Entegrasyon paketi artık her koşuda test DB'sini sıfırlıyor (`_test` koruması), süre ~6 dk. Testler: birim 412, entegrasyon 261, web 306. Açık: veteriner işlem düzeltmesinde sürüm kontrolü (expectedRevision) yok; testhost belleği ~2 GB; ekranlar tarayıcıda denenmedi; dev DB'ye Faz 3+4 migration'ları API açılınca uygulanır (sonra API yeniden başlatılmalı). Bildirim saklama süresi kuralı Faz 10'a. **Sıradaki: Faz 5 (mobil temel).**
+1. **Durum (2026-12-09 sonu):** Faz 0–3 main'de (PR #1–#4 birleşti). **Faz 4 (veteriner) PR #5 açık**, dal `faz-4-veteriner` — birleştirme kararı kullanıcıda. Testler: backend birim 412, entegrasyon 261 (~6 dk), web 306.
+2. **Kullanıcı tarayıcıda deneyecek:** Faz 3 (süt) ve Faz 4 (veteriner) ekranları henüz elle denenmedi. API ilk açılışta Faz 3+4 migration'larını ve demo veteriner verisini yükler; **ardından API bir kez yeniden başlatılmalı** (izin önbelleği). `DemoVetSeed` gerçek açılışta hiç çalıştırılmadı — hata çıkarsa ilk iş o.
+3. **Sıradaki: Faz 5 (mobil temel)** — çiftçi + çalışan uygulaması, offline süt toplama (`expo-sqlite`). Başlamadan önce yol haritasındaki Faz 5 kapsamını kullanıcıyla konuş.
+4. **Açık teknik notlar:** veteriner işlem düzeltmesi ve süt güzergah düzenlemesinde sunucu sürüm kontrolü yok (son yazan kazanır; geçmiş korunur); testhost belleği ~2 GB (WebApplicationFactory örnekleri); bildirim saklama kuralı ve DB kullanıcı ayrımı Faz 10'da.
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz ayrı dalda. Uzun işlerde ajan 10 dk sessiz kalınca durdurulabiliyor: ajanlara "uzun tek komut çalıştırma, testleri proje proje" de; takılırsa SendMessage ile kaldığı yerden devam ettir.
 
-**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Demo sistem sahibi (yalnızca yerel, sahte): TC `10000000146`, telefon `5550000000`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+
+---
+
+## 2026-12-09 — Oturum: Faz 3 web, Faz 4 (veteriner), test altyapısı
+
+### Yapılanlar
+* **Faz 3 web** (süt takip ekranları) yazıldı, reviewer bulguları düzeltildi (güzergah düzenlemede eşzamanlı değişiklik uyarısı, Enter ile çift gönderim, Excel indirme dosya adı vb.). Backend'e güzergah seçenekleri ucu ve günlük listede hane sayısı eklendi. PR #4 açıldı, kullanıcı birleştirdi.
+* **Dalgalı auth testleri** kök nedeniyle düzeltildi (paylaşılan test DB'sinde kalan kuyruk işleri, büyüyen audit tablosunda tesadüfi eşleşme, zamanlama testi).
+* **Faz 4 veteriner** backend + web yapıldı: hayvan kaydı, üye dışı müşteri, fiyat listesi, işlem/düzeltme/iptal, elden kısmi ödeme ve dağıtım, gelir takibi, yaklaşan kontroller, hatırlatma, çiftçi "Hayvanlarım". İki backend reviewer turu + kısa tur, bir web turu; bulgular düzeltildi. PR #5 açık.
+* **Docker boyutu:** 2,1 GB'ın 1,6 GB'ı şişmiş test DB'siydi (19.600 test kullanıcısı, 3,7 milyon bildirim). Test DB sıfırlandı; entegrasyon paketi artık her koşuda test DB'sini kendisi sıfırlıyor (adı `_test` ile bitmeyen DB'ye dokunmaz). Kullanılmayan imajlar silindi (pgadmin, postgres:16-alpine, hello-world). Test süresi ~11 → ~6 dk. Geliştirme DB'si 10 MB.
+
+### Alınan kararlar
+* Veteriner kararları CLAUDE.md "Veteriner" bölümünde: birden çok veteriner, her biri yalnızca kendi kayıtlarını görür; üye dışı müşteri; kısmi ödeme; bir gün önce uygulama içi hatırlatma (SMS yok); serbest metinler audit'e yazılmaz; üye dışı müşterinin hayvanı korumalı, notlar veterinere özel; satılan hayvanda yeni sahip önceki tedavi geçmişini tutarsız görür (müşteri döneminde açıklama da gizli).
+* Fazla ödeme yok; ödemesi olan işlem önce ödeme iptal edilmeden iptal edilemez. Formu değiştirip aynı istekle yeniden gönderme çift kayıt yerine uyarı verir.
+* Bildirim saklama kuralı (ör. okunmuş + 6 aydan eski bildirimler silinir) Faz 10'a eklendi.
+
+### Açık konular / Sıradaki adımlar
+* PR #5 (Faz 4) birleştirme kararı kullanıcıda.
+* Faz 3–4 ekranlarının tarayıcıda denenmesi (demo hesaplar yukarıda). Not: Faz 3 notlarında süt toplayıcı TC'si yanlış verilmişti, doğrusu `40000000396`.
+* Faz 5 (mobil temel).
 
 ---
 
