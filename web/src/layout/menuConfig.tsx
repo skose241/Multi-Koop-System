@@ -1,13 +1,19 @@
 import {
   AuditOutlined,
   BankOutlined,
+  BarChartOutlined,
   BellOutlined,
   CalendarOutlined,
+  ContactsOutlined,
   ExperimentOutlined,
   FileSearchOutlined,
+  FileTextOutlined,
   ForkOutlined,
   FormOutlined,
+  HeartOutlined,
+  MedicineBoxOutlined,
   OrderedListOutlined,
+  PlusCircleOutlined,
   ProfileOutlined,
   DollarOutlined,
   LineChartOutlined,
@@ -15,6 +21,9 @@ import {
   DashboardOutlined,
   HomeOutlined,
   SafetyCertificateOutlined,
+  ScheduleOutlined,
+  TagOutlined,
+  TagsOutlined,
   TeamOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
@@ -23,16 +32,18 @@ import {
   AUDIT_ANY,
   HOUSEHOLD_VIEW_ANY,
   MILK_ENTRY_ANY,
+  MY_ANIMALS_ANY,
   P,
   ROLES_ANY,
   SETTLEMENT_VIEW_ANY,
   USERS_ANY,
 } from '../auth/permissions';
 
-export type MenuGroupKey = 'milk';
+export type MenuGroupKey = 'milk' | 'vet';
 
 export const menuGroups: Record<MenuGroupKey, { label: string; icon: ReactNode }> = {
   milk: { label: 'Süt', icon: <ExperimentOutlined /> },
+  vet: { label: 'Veteriner', icon: <MedicineBoxOutlined /> },
 };
 
 export interface AppMenuItem {
@@ -133,6 +144,77 @@ export const menuItems: AppMenuItem[] = [
     icon: <ExperimentOutlined />,
     group: 'milk',
     permissions: [P.MilkViewOwn],
+  },
+  {
+    key: 'vet-records',
+    path: '/veteriner/islemler',
+    label: 'İşlemlerim',
+    icon: <FileTextOutlined />,
+    group: 'vet',
+    permissions: [P.VetRecordsView],
+  },
+  {
+    key: 'vet-new-record',
+    path: '/veteriner/islemler/yeni',
+    label: 'Yeni işlem',
+    icon: <PlusCircleOutlined />,
+    group: 'vet',
+    permissions: [P.VetRecordsManage],
+  },
+  {
+    key: 'vet-payments',
+    path: '/veteriner/odemeler',
+    label: 'Ödeme al',
+    icon: <DollarOutlined />,
+    group: 'vet',
+    permissions: [P.VetMarkPaid],
+  },
+  {
+    key: 'vet-customers',
+    path: '/veteriner/musteriler',
+    label: 'Müşteriler',
+    icon: <ContactsOutlined />,
+    group: 'vet',
+    permissions: [P.VetCustomersManage],
+  },
+  {
+    key: 'vet-animals',
+    path: '/veteriner/hayvanlar',
+    label: 'Hayvanlar',
+    icon: <TagsOutlined />,
+    group: 'vet',
+    permissions: [P.VetAnimalsManage],
+  },
+  {
+    key: 'vet-prices',
+    path: '/veteriner/fiyatlar',
+    label: 'Fiyat listem',
+    icon: <TagOutlined />,
+    group: 'vet',
+    permissions: [P.VetPricesManage],
+  },
+  {
+    key: 'vet-income',
+    path: '/veteriner/gelir',
+    label: 'Gelir takibi',
+    icon: <BarChartOutlined />,
+    group: 'vet',
+    permissions: [P.VetReportsView],
+  },
+  {
+    key: 'vet-checks',
+    path: '/veteriner/kontroller',
+    label: 'Yaklaşan kontroller',
+    icon: <ScheduleOutlined />,
+    group: 'vet',
+    permissions: [P.VetRecordsView],
+  },
+  {
+    key: 'my-animals',
+    path: '/hayvanlarim',
+    label: 'Hayvanlarım',
+    icon: <HeartOutlined />,
+    permissions: MY_ANIMALS_ANY,
   },
   {
     key: 'periods',

@@ -31,6 +31,15 @@ export const P = {
   MilkRecordCorrectAny: 'Milk.Record.CorrectAny',
   MilkRoutesManage: 'Milk.Routes.Manage',
   ReportsView: 'Reports.View',
+  VetAnimalsViewOwn: 'Vet.Animals.View.Own',
+  VetAnimalsManage: 'Vet.Animals.Manage',
+  VetRecordsViewOwn: 'Vet.Records.View.Own',
+  VetRecordsView: 'Vet.Records.View',
+  VetRecordsManage: 'Vet.Records.Manage',
+  VetMarkPaid: 'Vet.Records.MarkPaid',
+  VetPricesManage: 'Vet.Prices.Manage',
+  VetCustomersManage: 'Vet.Customers.Manage',
+  VetReportsView: 'Vet.Reports.View',
 } as const;
 
 export const HOUSEHOLD_VIEW_ANY = [P.HouseholdsView, P.HouseholdsViewBasic, P.HouseholdsViewOwn];
@@ -46,3 +55,6 @@ export const SETTLEMENT_VIEW_ANY = [P.LedgerView, P.SettlementPrepare, P.Settlem
 export const MILK_ENTRY_ANY = [P.MilkRecordCreate, P.MilkRecordCorrectAny];
 /** Süt kayıtlarını ya da yalnızca kendi hanesinin kayıtlarını görenler. */
 export const MILK_VIEW_ANY = [P.MilkView, P.MilkViewOwn];
+
+/** Çiftçi: kendi hanesinin hayvanları ya da veteriner işlemleri. */
+export const MY_ANIMALS_ANY = [P.VetAnimalsViewOwn, P.VetRecordsViewOwn];

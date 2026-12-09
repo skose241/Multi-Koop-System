@@ -48,3 +48,16 @@ describe('describeError (Faz 3 süt hata kodları)', () => {
     expect(error.existingRecord?.id).toBe('r-1');
   });
 });
+
+describe('describeError (Faz 4 veteriner hata kodları)', () => {
+  it.each([
+    [409, 'vet_payment_exceeds_balance', /Fazla ödeme/],
+    [409, 'vet_record_has_payments', /önce ilgili ödemeyi iptal edin/],
+    [409, 'vet_cancelled', /İptal edilmiş/],
+    [409, 'vet_history_immutable', /değiştirilemez ve silinemez/],
+    [409, 'client_id_conflict', /gönderim kimliği/],
+  ])('%i %s anlaşılır Türkçe mesaja çevrilir', (status, code, pattern) => {
+    const error = new ApiError({ status, code: code as never, detail: 'sunucu metni' });
+    expect(describeError(error)).toMatch(pattern);
+  });
+});
