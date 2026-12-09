@@ -20,7 +20,7 @@ public static class RoleSeed
     public static IReadOnlyList<string> SystemOwnerAllowedPermissions { get; } =
     [
         Perm.Households.View, Perm.Households.Deactivate,
-        Perm.Users.Manage, Perm.Roles.Manage, Perm.Audit.ViewTechnical, Perm.Prices.View,
+        Perm.Users.Manage, Perm.Roles.Manage, Perm.Audit.ViewTechnical,
     ];
 
     /// <summary>Sistem sahibi rolünden hiçbir zaman çıkarılamayan izinler (sistem yönetilemez hâle gelmesin; Alınan Kararlar 7).</summary>
@@ -30,31 +30,31 @@ public static class RoleSeed
     [
         new("cashier", "Kasiyer", false,
         [
-            Perm.Households.ViewBasic, Perm.Prices.View, Perm.Credit.SaleCreate, Perm.Advance.Request,
+            Perm.Households.ViewBasic, Perm.Credit.SaleCreate, Perm.Advance.Request,
             Perm.Advance.Payout, Perm.Stock.View,
         ]),
         new("waterman", "Sucu", false,
         [
-            Perm.Households.ViewBasic, Perm.Prices.View, Perm.Stock.View, Perm.Water.Request, Perm.Water.Approve,
+            Perm.Households.ViewBasic, Perm.Stock.View, Perm.Water.Request, Perm.Water.Approve,
         ]),
         new("milk-collector", "Süt toplayıcı", false,
         [
-            Perm.Households.ViewBasic, Perm.Prices.View, Perm.Milk.View, Perm.Milk.Create, Perm.Milk.CorrectOwn,
+            Perm.Households.ViewBasic, Perm.Milk.View, Perm.Milk.Create, Perm.Milk.CorrectOwn,
             Perm.Orders.Create, Perm.Stock.View,
         ]),
         new("machine-operator", "Makine operatörü", false,
         [
-            Perm.Households.ViewBasic, Perm.Prices.View, Perm.Stock.View, Perm.Machine.Request, Perm.Machine.Approve,
+            Perm.Households.ViewBasic, Perm.Stock.View, Perm.Machine.Request, Perm.Machine.Approve,
         ]),
         new("warehouse", "Depocu", false,
         [
-            Perm.Households.ViewBasic, Perm.Prices.View, Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage,
+            Perm.Households.ViewBasic, Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage,
         ]),
         new("accounting", "Muhasebe", false,
         [
             Perm.Households.View, Perm.Households.Manage, Perm.Households.Import, Perm.Households.ChangeChannel,
-            Perm.Households.OtpQuotaReset, Perm.Ledger.View, Perm.Prices.View, Perm.Prices.Manage, Perm.Ledger.OpeningBalanceImport,
-            Perm.Settlement.Prepare, Perm.Settlement.PayoutRecord, Perm.Reports.View,
+            Perm.Households.OtpQuotaReset, Perm.Ledger.View, Perm.Prices.Manage, Perm.Ledger.OpeningBalanceImport,
+            Perm.Settlement.Prepare, Perm.Settlement.PayoutRecord, Perm.Reports.View, Perm.Ledger.EntryReverse,
             Perm.Milk.View, Perm.Milk.CorrectAny, Perm.Advance.Request, Perm.Advance.Approve,
             Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage,
         ]),
@@ -62,12 +62,12 @@ public static class RoleSeed
         [
             Perm.Households.View, Perm.Households.Deactivate, Perm.Audit.View,
             Perm.Users.FinancialRolesManage, Perm.Roles.FinancialPermissionsManage,
-            Perm.Ledger.View, Perm.Prices.View, Perm.Settlement.Approve, Perm.Reports.View,
+            Perm.Ledger.View, Perm.Settlement.Approve, Perm.Settlement.PeriodSettingsManage, Perm.Reports.View,
             Perm.Milk.View, Perm.Stock.View, Perm.Orders.PeriodsManage, Perm.Reservations.RulesManage,
         ]),
         new("veterinarian", "Veteriner", false,
         [
-            Perm.Households.ViewBasic, Perm.Prices.View, Perm.Vet.AnimalsManage, Perm.Vet.RecordsView,
+            Perm.Households.ViewBasic, Perm.Vet.AnimalsManage, Perm.Vet.RecordsView,
             Perm.Vet.RecordsManage, Perm.Vet.MarkPaid, Perm.Stock.View,
         ]),
         new(SystemOwnerKey, "Sistem sahibi", true, SystemOwnerAllowedPermissions),

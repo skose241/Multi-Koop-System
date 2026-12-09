@@ -1,6 +1,11 @@
 import {
   AuditOutlined,
+  BankOutlined,
   BellOutlined,
+  CalendarOutlined,
+  DollarOutlined,
+  LineChartOutlined,
+  WalletOutlined,
   DashboardOutlined,
   HomeOutlined,
   SafetyCertificateOutlined,
@@ -8,7 +13,14 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
-import { AUDIT_ANY, HOUSEHOLD_VIEW_ANY, P, ROLES_ANY, USERS_ANY } from '../auth/permissions';
+import {
+  AUDIT_ANY,
+  HOUSEHOLD_VIEW_ANY,
+  P,
+  ROLES_ANY,
+  SETTLEMENT_VIEW_ANY,
+  USERS_ANY,
+} from '../auth/permissions';
 
 export interface AppMenuItem {
   key: string;
@@ -36,6 +48,42 @@ export const menuItems: AppMenuItem[] = [
     label: 'Excel Üye Aktarma',
     icon: <UploadOutlined />,
     permissions: [P.HouseholdsImport],
+  },
+  {
+    key: 'my-ledger',
+    path: '/cari-hesabim',
+    label: 'Cari Hesabım',
+    icon: <WalletOutlined />,
+    permissions: [P.LedgerViewOwn],
+  },
+  {
+    key: 'balances',
+    path: '/cari-hesap',
+    label: 'Cari Hesap Bakiyeleri',
+    icon: <BankOutlined />,
+    permissions: [P.LedgerView],
+  },
+  {
+    key: 'opening-import',
+    path: '/cari-hesap/acilis-bakiyesi',
+    label: 'Açılış Bakiyesi Aktarma',
+    icon: <UploadOutlined />,
+    permissions: [P.LedgerOpeningBalanceImport],
+  },
+  { key: 'prices', path: '/fiyatlar', label: 'Fiyatlar', icon: <LineChartOutlined /> },
+  {
+    key: 'periods',
+    path: '/donemler',
+    label: 'Dönemler ve Hakediş',
+    icon: <CalendarOutlined />,
+    permissions: SETTLEMENT_VIEW_ANY,
+  },
+  {
+    key: 'payouts',
+    path: '/odemeler',
+    label: 'Ödeme Kaydı',
+    icon: <DollarOutlined />,
+    permissions: [P.SettlementPayoutRecord],
   },
   {
     key: 'users',

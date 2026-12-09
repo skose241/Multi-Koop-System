@@ -95,7 +95,7 @@ function HouseholdForm({ onClose, household }: { onClose: () => void; household?
         household ? { displayName: household.displayName } : { notificationChannel: 'App' }
       }
     >
-      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
       {!editing && (
         <Form.Item
           label="Üye no"

@@ -6,6 +6,7 @@ import { API_URL, server } from '../../../test/server';
 import { loginAs } from '../../../test/session';
 
 const T = { timeout: 10000 };
+const HASH = 'a'.repeat(64);
 
 const row = (n: number, extra: Record<string, unknown> = {}) => ({
   rowNumber: n,
@@ -44,6 +45,7 @@ describe('Excel üye içe aktarma', () => {
           unchangedCount: 0,
           errorCount: 1,
           canApply: false,
+          fileSha256: HASH,
           rows: [row(2), row(3, { action: 'Error', errors: ['TC kimlik no geçersiz.'] })],
         }),
       ),
@@ -68,6 +70,15 @@ describe('Excel üye içe aktarma', () => {
 
   it('uyarılı ama hatasız önizlemede uygulanır ve sonuç özeti gösterilir', async () => {
     loginAs(['Households.Import']);
+    // İstemci, önizlemedeki özeti form alanı olarak ekler (jsdom'da istek gövdesi okunamadığı için FormData izlenir).
+    const appended: Record<string, unknown> = {};
+    const spy = vi.spyOn(FormData.prototype, 'append').mockImplementation(function (
+      this: FormData,
+      name: string,
+      value: unknown,
+    ) {
+      appended[name] = value;
+    });
     server.use(
       http.post(`${API_URL}/api/households/import/preview`, () =>
         HttpResponse.json({
@@ -76,6 +87,7 @@ describe('Excel üye içe aktarma', () => {
           unchangedCount: 0,
           errorCount: 0,
           canApply: true,
+          fileSha256: HASH,
           rows: [row(2, { warnings: ['Telefon biçimi düzeltildi.'] }), row(3)],
         }),
       ),
@@ -93,5 +105,47 @@ describe('Excel üye içe aktarma', () => {
     await user.click(apply);
     expect(await screen.findByText('İçe aktarma tamamlandı', {}, T)).toBeInTheDocument();
     expect(screen.getByText(/2 hane eklendi/)).toBeInTheDocument();
+    // önizlemedeki dosya özeti uygulamada geri gönderilir
+    expect(appended.expectedSha256).toBe(HASH);
+    spy.mockRestore();
+  });
+
+  it('uygulamada dosya farklıysa (409) hata gösterilir ve sonuç ekranına geçilmez', async () => {
+    loginAs(['Households.Import']);
+    server.use(
+      http.post(`${API_URL}/api/households/import/preview`, () =>
+        HttpResponse.json({
+          addCount: 1,
+          updateCount: 0,
+          unchangedCount: 0,
+          errorCount: 0,
+          canApply: true,
+          fileSha256: HASH,
+          rows: [row(2)],
+        }),
+      ),
+      http.post(`${API_URL}/api/households/import/apply`, () =>
+        HttpResponse.json(
+          {
+            title: 'Çakışma',
+            status: 409,
+            code: 'conflict',
+            detail: 'Gönderilen dosya, önizlemede incelenen dosyadan farklı.',
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/haneler/ice-aktar');
+    await screen.findByText(/Excel dosyasını buraya/, {}, T);
+    await upload(user);
+    const apply = await screen.findByRole('button', { name: 'Uygula' }, T);
+    await waitFor(() => expect(apply).toBeEnabled());
+    await user.click(apply);
+    expect(
+      await screen.findByText(/önizlemede incelenen dosyadan farklı/, {}, T),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('İçe aktarma tamamlandı')).not.toBeInTheDocument();
   });
 });

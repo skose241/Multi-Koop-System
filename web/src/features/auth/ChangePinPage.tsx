@@ -43,7 +43,7 @@ export default function ChangePinPage() {
     <Card title="PIN değiştir" style={{ maxWidth: 480 }}>
       <Form<Values> form={form} layout="vertical" onFinish={onFinish} requiredMark={false}>
         {error && (
-          <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error.message} />
+          <Alert type="error" showIcon style={{ marginBottom: 16 }} title={error.message} />
         )}
         <Form.Item label="Mevcut PIN" name="currentPin" rules={PIN_RULES}>
           <PinInput autoComplete="current-password" />

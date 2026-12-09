@@ -62,13 +62,16 @@ Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **
 | İzin | Hane | Kas | Su | Süt | Mak | Dep | Muh | YK | Vet | SS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Cari hesap dökümünü görme | 👤 | | | | | | ✅ | ✅ | | |
-| Fiyatları ve fiyat geçmişini görme | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Fiyat ve işlem bedeli girme | | | | | | | ✅ | | | |
 | Açılış bakiyesi içe aktarma | | | | | | | ✅ | | | |
 | Hakedişi hazırlama (taslak) | | | | | | | ✅ | | | |
 | Hakedişi onaylama ve dönemi kilitleme | | | | | | | | ✅ | | |
 | Çiftçiye ödemeyi kaydetme | | | | | | | ✅ | | | |
 | Raporlar ve dışa aktarma | | | | | | | ✅ | ✅ | | |
+| Cari hesap kaydını ters çevirme (mali düzeltme) | | | | | | | ✅ | | | |
+| Hakediş dönem başlangıç gününü belirleme | | | | | | | | ✅ | | |
+
+**Fiyatlar herkese açıktır:** fiyat listesi, geçmişi ve grafiği giriş yapmış **her kullanıcıya** (rolü ya da hanesi olmayan personel ve sistem sahibi dahil) izin gerekmeden gösterilir; bunun için ayrı bir izin yoktur. Fiyat girme ve henüz yürürlüğe girmemiş sürümü iptal etme "Fiyat ve işlem bedeli girme" iznine bağlıdır. Yeni fiyat en erken **yarın** için girilir; yürürlüğe girmiş fiyat değiştirilmez ve iptal edilemez.
 
 ### Süt (Faz 3)
 
@@ -112,6 +115,8 @@ Kısaltmalar: **Hane** = hane sorumlusu (her kullanıcı), **Kas** = Kasiyer, **
 | Makine hizmet talebi | 👤 | | | | ✅ | | | | | |
 | Makine talebini onaylama, kullanım saati girme | | | | | ✅ | | | | | |
 | Kuyu/makine ve sınır kurallarını tanımlama | | | | | | | | ✅ | | |
+
+Faz 2 notları *(2026-12-08)*: **Mali düzeltme** her zaman ters kayıtla yapılır (kayıt silinmez/değiştirilmez); ters kayıt şimdiki açık döneme yazılır, orijinal kilitli dönemde olsa bile. **Dönem başlangıç günü** kooperatif kuralıdır (yönetim kurulu); değişiklik yalnızca henüz oluşmamış dönemleri etkiler. **Hakediş görünümü** (dönem listesi, taslak/sonuç) `Cari hesap dökümünü görme` (✅), `Hakedişi hazırlama` ya da `Hakedişi onaylama` izninden biriyle görülür; sistem sahibinde bu izinlerin hiçbiri yoktur.
 
 ## Alınan Kararlar (2026-12-04)
 

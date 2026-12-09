@@ -817,6 +817,207 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Ledger.Domain.LedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("direction");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("OnBehalfOfHouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("on_behalf_of_household_id");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("payment_method");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<decimal?>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid?>("ReversesEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reverses_entry_id");
+
+                    b.Property<string>("SourceModule")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source_module");
+
+                    b.Property<Guid>("SourceRecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_record_id");
+
+                    b.Property<int>("SourceRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_revision");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("unit");
+
+                    b.Property<decimal?>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ledger_entries");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_ledger_entries_actor_user_id");
+
+                    b.HasIndex("OnBehalfOfHouseholdId")
+                        .HasDatabaseName("ix_ledger_entries_on_behalf_of_household_id");
+
+                    b.HasIndex("PeriodId")
+                        .HasDatabaseName("ix_ledger_entries_period_id");
+
+                    b.HasIndex("ReversesEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ledger_entries_reverses")
+                        .HasFilter("reverses_entry_id IS NOT NULL");
+
+                    b.HasIndex("HouseholdId", "PeriodId", "OccurredAt")
+                        .HasDatabaseName("ix_ledger_entries_household_id_period_id_occurred_at");
+
+                    b.HasIndex("SourceModule", "SourceRecordId", "Category", "SourceRevision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ledger_entries_source");
+
+                    b.ToTable("ledger_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_ledger_entries_amount_positive", "amount > 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Ledger.Domain.PeriodSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<int>("StartDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("start_day");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_period_settings");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_period_settings_updated_by_user_id");
+
+                    b.ToTable("period_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_period_settings_start_day", "start_day BETWEEN 1 AND 28");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Ledger.Domain.SettlementPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_settlement_periods");
+
+                    b.HasIndex("ClosedByUserId")
+                        .HasDatabaseName("ix_settlement_periods_closed_by_user_id");
+
+                    b.HasIndex("StartDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_settlement_periods_start");
+
+                    b.ToTable("settlement_periods", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_settlement_periods_range", "end_date >= start_date");
+                        });
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -864,6 +1065,223 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasDatabaseName("ix_notifications_user_id_type_created_at");
 
                     b.ToTable("notifications", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Prices.Domain.PriceItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("module");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_items");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_price_items_code");
+
+                    b.ToTable("price_items", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Prices.Domain.PriceVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("price");
+
+                    b.Property<Guid>("PriceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_item_id");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.Property<Guid?>("VoidedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voided_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_versions");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_price_versions_created_by_user_id");
+
+                    b.HasIndex("VoidedByUserId")
+                        .HasDatabaseName("ix_price_versions_voided_by_user_id");
+
+                    b.HasIndex("PriceItemId", "ValidFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ux_price_versions_item_valid_from")
+                        .HasFilter("voided_at IS NULL");
+
+                    b.ToTable("price_versions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_price_versions_price", "price >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("CarryIn")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("carry_in");
+
+                    b.Property<decimal>("ClosingBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("closing_balance");
+
+                    b.Property<decimal>("Deductions")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("deductions");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<decimal>("MilkEarnings")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("milk_earnings");
+
+                    b.Property<decimal>("Payouts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("payouts");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_settlement_lines");
+
+                    b.HasIndex("HouseholdId")
+                        .HasDatabaseName("ix_settlement_lines_household_id");
+
+                    b.HasIndex("RunId", "HouseholdId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_settlement_lines_run_id_household_id");
+
+                    b.ToTable("settlement_lines", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("period_id");
+
+                    b.Property<DateTimeOffset>("PreparedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("prepared_at");
+
+                    b.Property<Guid?>("PreparedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prepared_by_user_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_settlement_runs");
+
+                    b.HasIndex("ApprovedByUserId")
+                        .HasDatabaseName("ix_settlement_runs_approved_by_user_id");
+
+                    b.HasIndex("PeriodId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_settlement_runs_period");
+
+                    b.HasIndex("PreparedByUserId")
+                        .HasDatabaseName("ix_settlement_runs_prepared_by_user_id");
+
+                    b.ToTable("settlement_runs", (string)null);
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Access.Domain.RolePermission", b =>
@@ -991,6 +1409,60 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.Navigation("Person");
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Ledger.Domain.LedgerEntry", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ledger_entries_users_actor_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("OnBehalfOfHouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_households_on_behalf_of_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Ledger.Domain.SettlementPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_settlement_periods_period_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Ledger.Domain.LedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("ReversesEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ledger_entries_ledger_entries_reverses_entry_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Ledger.Domain.PeriodSettings", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_period_settings_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Ledger.Domain.SettlementPeriod", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_settlement_periods_users_closed_by_user_id");
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.Notification", b =>
                 {
                     b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
@@ -1001,6 +1473,67 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasConstraintName("fk_notifications_users_user_id");
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Prices.Domain.PriceVersion", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_price_versions_users_created_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Prices.Domain.PriceItem", null)
+                        .WithMany()
+                        .HasForeignKey("PriceItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_price_versions_price_items_price_item_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_price_versions_users_voided_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementLine", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_settlement_lines_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Settlement.Domain.SettlementRun", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_settlement_lines_settlement_runs_run_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementRun", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_settlement_runs_users_approved_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Ledger.Domain.SettlementPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_settlement_runs_settlement_periods_period_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("PreparedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_settlement_runs_users_prepared_by_user_id");
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Access.Domain.Role", b =>
                 {
                     b.Navigation("Permissions");
@@ -1009,6 +1542,11 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
             modelBuilder.Entity("MultiKoop.Api.Modules.Access.Domain.User", b =>
                 {
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementRun", b =>
+                {
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }

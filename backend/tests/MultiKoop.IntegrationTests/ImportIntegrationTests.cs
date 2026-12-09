@@ -62,6 +62,7 @@ public sealed class ImportIntegrationTests : IAsyncLifetime
         var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         content.Add(file, "file", fileName);
+        content.Add(new StringContent(MultiKoop.Api.Common.Excel.ImportFileHash.Compute(bytes)), "expectedSha256"); // önizlemedeki özet (uygulamada zorunlu)
         return content;
     }
 
@@ -188,5 +189,33 @@ public sealed class ImportIntegrationTests : IAsyncLifetime
         var owner = _f.ClientFor((await _f.CreateUser(["system-owner"])).UserId);
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync("/api/households/import/apply", Upload(Workbook([NewRow()])))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsync("/api/households/import/preview", Upload(Workbook([NewRow()])))).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Apply_requires_the_previewed_file_hash_and_rejects_a_different_file()
+    {
+        var row = NewRow();
+        var bytes = Workbook([row]);
+        var preview = await Json(await _importer.PostAsync("/api/households/import/preview", Upload(bytes)));
+        var hash = preview.GetProperty("fileSha256").GetString()!;
+        Assert.Equal(MultiKoop.Api.Common.Excel.ImportFileHash.Compute(bytes), hash);
+
+        // önizlemedeki dosyadan farklı dosya + eski özet: 409, hiçbir şey yazılmaz
+        var different = Workbook([row, NewRow()]);
+        var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent(different);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        content.Add(file, "file", "uyeler.xlsx");
+        content.Add(new StringContent(hash), "expectedSha256");
+        Assert.Equal(HttpStatusCode.Conflict, (await _importer.PostAsync("/api/households/import/apply", content)).StatusCode);
+
+        // özet yok: 400
+        var noHash = new MultipartFormDataContent();
+        var f2 = new ByteArrayContent(bytes);
+        f2.Headers.ContentType = new MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        noHash.Add(f2, "file", "uyeler.xlsx");
+        Assert.Equal(HttpStatusCode.BadRequest, (await _importer.PostAsync("/api/households/import/apply", noHash)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _importer.PostAsync("/api/households/import/apply", Upload(bytes))).StatusCode);
     }
 }

@@ -31,7 +31,7 @@ export function SystemStatusPage() {
         <Alert
           type="error"
           showIcon
-          message="Sistem durumu alınamadı"
+          title="Sistem durumu alınamadı"
           description={errorMessage(error)}
         />
       )}
@@ -42,7 +42,7 @@ export function SystemStatusPage() {
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
-              message="Veritabanına erişilemiyor"
+              title="Veritabanına erişilemiyor"
               description="API çalışıyor ancak veritabanı şu anda kullanılamıyor."
             />
           )}

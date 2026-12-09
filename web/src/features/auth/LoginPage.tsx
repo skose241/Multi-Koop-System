@@ -41,7 +41,7 @@ export default function LoginPage() {
             type="error"
             showIcon
             style={{ marginBottom: 16 }}
-            message={error.message}
+            title={error.message}
             description={
               error.suggestForgotPin ? (
                 <Link to="/giris/ilk-giris">PIN&apos;imi unuttum / İlk giriş</Link>

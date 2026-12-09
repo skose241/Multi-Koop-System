@@ -44,7 +44,7 @@ public class PermissionDocTests
         : null;
 
     [Fact]
-    public void Document_has_the_expected_number_of_matrix_rows() => Assert.Equal(40, ParseRows().Count);
+    public void Document_has_the_expected_number_of_matrix_rows() => Assert.Equal(41, ParseRows().Count);
 
     [Fact]
     public void Every_catalog_row_exists_in_document_and_vice_versa()
@@ -163,7 +163,7 @@ public class RoleRulesTests
 
     [Fact]
     public void System_owner_role_accepts_non_financial_permissions() =>
-        RoleRules.EnsurePermissionsAllowed(SystemOwner(), [Perm.Users.Manage, Perm.Roles.Manage, Perm.Prices.View]);
+        RoleRules.EnsurePermissionsAllowed(SystemOwner(), [Perm.Users.Manage, Perm.Roles.Manage, Perm.Audit.ViewTechnical]);
 
     [Fact]
     public void Ordinary_role_may_hold_financial_permissions() =>

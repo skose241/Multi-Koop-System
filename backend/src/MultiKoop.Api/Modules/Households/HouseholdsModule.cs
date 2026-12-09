@@ -75,19 +75,19 @@ public static class HouseholdsModule
             .WithName("PreviewMemberImport").WithSummary("Excel üye listesi önizlemesi (satır bazında eklenecek/güncellenecek/hata). Veri yazmaz.")
             .Accepts<IFormFile>("multipart/form-data").Produces<MemberImportPreviewDto>();
 
-        g.MapPost("import/apply", async (IDispatcher d, IFormFile file, IOptions<ExcelLimits> limits, CancellationToken ct) =>
+        g.MapPost("import/apply", async (IDispatcher d, IFormFile file, [FromForm] string expectedSha256, IOptions<ExcelLimits> limits, CancellationToken ct) =>
             {
                 var (name, bytes) = await ReadUpload(file, limits.Value, ct);
-                return await d.Send(new ApplyMemberImportCommand(name, bytes), ct);
+                return await d.Send(new ApplyMemberImportCommand(name, bytes, expectedSha256), ct);
             })
             .DisableAntiforgery()
-            .WithName("ApplyMemberImport").WithSummary("Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Aynı dosya yeniden gönderilir.")
+            .WithName("ApplyMemberImport").WithSummary("Excel üye listesini uygular (hepsi ya da hiçbiri; hata varsa hiçbir şey yazılmaz). Önizlemedeki dosya ve özeti (expectedSha256) gönderilir; farklı dosya 409 ile reddedilir.")
             .Accepts<IFormFile>("multipart/form-data").Produces<MemberImportResultDto>();
 
         return app;
     }
 
-    private static async Task<(string Name, byte[] Content)> ReadUpload(IFormFile file, ExcelLimits limits, CancellationToken ct)
+    internal static async Task<(string Name, byte[] Content)> ReadUpload(IFormFile file, ExcelLimits limits, CancellationToken ct)
     {
         if (file.Length > limits.MaxFileBytes)
             throw new ApiException(ApiErrorCodes.BadRequest, $"Dosya çok büyük (en fazla {limits.MaxFileBytes / (1024 * 1024)} MB).");

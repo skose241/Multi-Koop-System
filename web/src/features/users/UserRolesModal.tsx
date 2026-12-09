@@ -52,9 +52,9 @@ export function UserRolesModal({ user, onClose }: { user: UserDto | null; onClos
             type="info"
             showIcon
             style={{ marginBottom: 12 }}
-            message="Mali rolleri yalnızca yönetim kurulu, mali olmayan rolleri yalnızca sistem sahibi atar. Sistem sahibi rolüne sahip kullanıcıya mali rol atanamaz."
+            title="Mali rolleri yalnızca yönetim kurulu, mali olmayan rolleri yalnızca sistem sahibi atar. Sistem sahibi rolüne sahip kullanıcıya mali rol atanamaz."
           />
-          {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={error} />}
+          {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={error} />}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {(roles?.data ?? []).map((role) => {
               const assigned = user.roles.some((r) => r.id === role.id);

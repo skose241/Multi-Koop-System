@@ -86,17 +86,17 @@ export function RolePermissionsModal({
             type="info"
             showIcon
             style={{ marginBottom: 12 }}
-            message="Mali izinleri yalnızca yönetim kurulu, mali olmayan izinleri yalnızca sistem sahibi düzenler. Kilitli kutular sizin yetkinizde değildir; mevcut hâlleriyle korunur."
+            title="Mali izinleri yalnızca yönetim kurulu, mali olmayan izinleri yalnızca sistem sahibi düzenler. Kilitli kutular sizin yetkinizde değildir; mevcut hâlleriyle korunur."
           />
           {role.isFinancial && (
             <Alert
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
-              message="Bu rol mali rol sayılır (en az bir mali izin içeriyor)."
+              title="Bu rol mali rol sayılır (en az bir mali izin içeriyor)."
             />
           )}
-          {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={error} />}
+          {error && <Alert type="error" showIcon style={{ marginBottom: 12 }} title={error} />}
           {isPending && <Typography.Text>İzinler yükleniyor...</Typography.Text>}
           {groups.map(([group, perms]) => (
             <div key={group} style={{ marginBottom: 12 }}>

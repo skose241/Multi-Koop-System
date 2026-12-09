@@ -9,6 +9,7 @@ import {
   Skeleton,
   Space,
   Table,
+  Tabs,
   Tag,
 } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,6 +28,7 @@ import { P } from '../../auth/permissions';
 import { describeError } from '../../lib/errorMessages';
 import { formatDate, formatDateTime } from '../../lib/format';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
+import { StatementView } from '../ledger/StatementView';
 import { ChangeResponsibleModal } from './ChangeResponsibleModal';
 import { HouseholdFormModal } from './HouseholdFormModal';
 import { channelLabel, statusLabel } from './labels';
@@ -78,7 +80,7 @@ export default function HouseholdDetailPage() {
 
   if (isPending) return <Skeleton active />;
   if (error || !data) {
-    return <Alert type="error" showIcon message={describeError(error, 'Hane yüklenemedi.')} />;
+    return <Alert type="error" showIcon title={describeError(error, 'Hane yüklenemedi.')} />;
   }
   const { household, responsibleHistory } = data.data;
   const canManage = hasPermission(P.HouseholdsManage);
@@ -97,9 +99,12 @@ export default function HouseholdDetailPage() {
       onOk: () => resetQuota.mutateAsync({ id: household.id }).catch(() => undefined),
     });
 
-  return (
+  const canLedger =
+    hasPermission(P.LedgerView) ||
+    (hasPermission(P.LedgerViewOwn) && me?.householdId === household.id);
+
+  const info = (
     <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
-      <Link to="/haneler">← Hane listesi</Link>
       <Card
         title={`${household.displayName} (Üye no: ${household.memberNo})`}
         extra={
@@ -188,6 +193,30 @@ export default function HouseholdDetailPage() {
             ]}
           />
         </Card>
+      )}
+    </Space>
+  );
+
+  return (
+    <Space orientation="vertical" size="middle" style={{ display: 'flex' }}>
+      <Link to="/haneler">← Hane listesi</Link>
+      {canLedger ? (
+        <Tabs
+          items={[
+            { key: 'info', label: 'Hane bilgileri', children: info },
+            {
+              key: 'ledger',
+              label: 'Cari hesap',
+              children: (
+                <Card>
+                  <StatementView householdId={household.id} />
+                </Card>
+              ),
+            },
+          ]}
+        />
+      ) : (
+        info
       )}
       <HouseholdFormModal
         open={editOpen}

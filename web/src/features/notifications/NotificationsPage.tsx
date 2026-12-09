@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useListMyNotifications } from '../../api/generated/endpoints/bildirimler/bildirimler';
 import { describeError } from '../../lib/errorMessages';
 import { formatDateTime, toNumber } from '../../lib/format';
+import { NotificationLink, NotificationTypeTag } from './notificationTypes';
 import {
   useMarkAllNotificationsReadAction,
   useMarkNotificationReadAction,
@@ -46,7 +47,7 @@ export default function NotificationsPage() {
         </>
       }
     >
-      {error && <Alert type="error" showIcon message={describeError(error)} />}
+      {error && <Alert type="error" showIcon title={describeError(error)} />}
       <List
         loading={isPending}
         locale={{ emptyText: 'Bildirim yok' }}
@@ -72,13 +73,19 @@ export default function NotificationsPage() {
           >
             <List.Item.Meta
               avatar={<Badge status={n.isRead ? 'default' : 'processing'} />}
-              title={<Typography.Text strong={!n.isRead}>{n.title}</Typography.Text>}
+              title={
+                <>
+                  <NotificationTypeTag type={n.type} />
+                  <Typography.Text strong={!n.isRead}>{n.title}</Typography.Text>
+                </>
+              }
               description={
                 <>
                   <div>{n.body}</div>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {formatDateTime(n.createdAt)}
-                  </Typography.Text>
+                  </Typography.Text>{' '}
+                  <NotificationLink type={n.type} />
                 </>
               }
             />

@@ -101,6 +101,8 @@ Bu belge, projenin hangi sırayla geliştirileceğini tanımlar. Sıra, modülle
 
 * Hostinger VPS kurulumu, Docker Compose, Caddy (HTTPS), günlük `pg_dump` yedeği ve sunucu dışı kopya
 * Güvenlik: anahtar yönetimi (TC şifreleme, JWT), CORS, güvenlik başlıkları, proxy arkasında gerçek IP testi
+* Veritabanı kullanıcılarının ayrılması: migration (tablo sahibi) kullanıcısı yalnızca dağıtımda kullanılır; uygulama tablo sahibi olmayan, TRIGGER yetkisi olmayan ayrı kullanıcıyla bağlanır. Aksi hâlde append-only defter, audit ve dönem kilidi tetikleyicileri uygulama kullanıcısınca kapatılabilir.
+* Production ayarları: `Auth__AllowedOrigins__0` (zorunlu), `Proxy__KnownNetworks` (Caddy ağı), gerçek SMS sağlayıcısı; yayın öncesi duman testi (`backend/README.md`)
 * KVKK: aydınlatma metni, açık rıza, log saklama süresi
 * Gerçek üye verisinin içe aktarılması ve tek seferlik şifrelerin dağıtımı
 * Sonrası: 1 aylık sahte veriyle kullanılabilirlik testi → 2 aylık demo (mevcut sistemlerle paralel)

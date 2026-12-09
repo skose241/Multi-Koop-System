@@ -69,10 +69,13 @@ export default function MemberImportPage() {
   };
 
   const runApply = async () => {
-    if (!file) return;
+    if (!file || !result) return;
     setError(null);
     try {
-      const response = await apply.mutateAsync({ data: { file } });
+      // Önizlemedeki dosya özeti geri gönderilir: farklı dosya sunucuda 409 ile reddedilir.
+      const response = await apply.mutateAsync({
+        data: { file, expectedSha256: result.fileSha256 },
+      });
       setApplied(response.data);
       setResult(null);
       void message.success('Üyeler içe aktarıldı.');
@@ -129,7 +132,7 @@ export default function MemberImportPage() {
           </p>
           <p>Excel dosyasını buraya sürükleyin veya seçmek için tıklayın</p>
         </Upload.Dragger>
-        {error && <Alert type="error" showIcon message={error} style={{ marginTop: 16 }} />}
+        {error && <Alert type="error" showIcon title={error} style={{ marginTop: 16 }} />}
       </Card>
 
       {preview.isPending && <Card loading />}
@@ -165,7 +168,7 @@ export default function MemberImportPage() {
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
-              message="Hatalı satırlar var; aktarım yapılamaz. Dosyayı düzeltip yeniden yükleyin."
+              title="Hatalı satırlar var; aktarım yapılamaz. Dosyayı düzeltip yeniden yükleyin."
             />
           )}
           <Table<ImportRowPreviewDto>

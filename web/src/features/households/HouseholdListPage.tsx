@@ -64,7 +64,7 @@ export default function HouseholdListPage() {
         />
       </Space>
       {error && (
-        <Alert type="error" showIcon message={describeError(error)} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={describeError(error)} style={{ marginBottom: 16 }} />
       )}
       <Table<HouseholdDto>
         rowKey="id"

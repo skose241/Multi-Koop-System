@@ -89,7 +89,7 @@ public sealed class AuditRecorder(
             var code = ex switch
             {
                 ApiException a => a.Code,
-                _ when DatabaseErrors.IsUniqueViolation(ex) => ApiErrorCodes.Conflict,
+                _ when DatabaseErrors.ToConflict(ex) is { } db => db.Code,
                 RequestValidationException => ApiErrorCodes.ValidationFailed,
                 _ => ApiErrorCodes.InternalError,
             };

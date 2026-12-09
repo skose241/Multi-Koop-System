@@ -24,5 +24,11 @@ export const ApiErrorCode = {
   too_many_attempts: 'too_many_attempts',
   too_many_requests: 'too_many_requests',
   invalid_otp: 'invalid_otp',
+  period_closed: 'period_closed',
+  stale_settlement_draft: 'stale_settlement_draft',
+  ledger_immutable: 'ledger_immutable',
+  settlement_locked: 'settlement_locked',
+  price_history_immutable: 'price_history_immutable',
+  period_immutable: 'period_immutable',
   internal_error: 'internal_error',
 } as const;

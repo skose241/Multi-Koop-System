@@ -316,7 +316,7 @@ public class SystemOwnerUnionRuleTests
     [Fact]
     public void Union_inside_whitelist_is_fine_and_non_owners_are_unrestricted()
     {
-        RoleRules.EnsureCompatible([Owner(), Plain(Perm.Prices.View, Perm.Users.Manage)]);
+        RoleRules.EnsureCompatible([Owner(), Plain(Perm.Audit.ViewTechnical, Perm.Users.Manage)]);
         RoleRules.EnsureCompatible([Plain(Perm.Households.Manage, Perm.Milk.CorrectAny), Plain(Perm.Water.Approve)]);
     }
 

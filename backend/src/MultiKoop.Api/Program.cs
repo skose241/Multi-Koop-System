@@ -9,6 +9,9 @@ using MultiKoop.Api.Modules.Access;
 using MultiKoop.Api.Modules.Auth;
 using MultiKoop.Api.Modules.Notifications;
 using MultiKoop.Api.Modules.Households;
+using MultiKoop.Api.Modules.Ledger;
+using MultiKoop.Api.Modules.Prices;
+using MultiKoop.Api.Modules.Settlement;
 using MultiKoop.Api.Modules.System;
 using Serilog;
 
@@ -51,6 +54,8 @@ builder.Services.AddSystemModule();
 builder.Services.AddAccessModule();
 builder.Services.AddHouseholdsModule(builder.Configuration);
 builder.Services.AddAuthModule(builder.Configuration, builder.Environment);
+builder.Services.AddLedgerModule(builder.Configuration);
+builder.Services.AddPricesModule();
 
 // Açılış: migration (Development/Testing), rol seed, değişmez kontrolü, ilk sistem sahibi, demo veri (yalnızca Development).
 builder.Services.AddHostedService<StartupInitializer>();
@@ -71,7 +76,7 @@ app.UseAuthorization();
 app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
     ex is OperationCanceledException && ctx.RequestAborted.IsCancellationRequested
         ? Serilog.Events.LogEventLevel.Information // istemci iptali hata değildir
-        : ex is not null && DatabaseErrors.IsUniqueViolation(ex)
+        : ex is not null && DatabaseErrors.IsExpected(ex)
             ? Serilog.Events.LogEventLevel.Warning // eşzamanlı tekillik çakışması: 409, hata değil
         : ex is not null || ctx.Response.StatusCode >= 500
             ? Serilog.Events.LogEventLevel.Error
@@ -88,6 +93,9 @@ app.MapAccessEndpoints();
 app.MapHouseholdsEndpoints();
 app.MapAuthEndpoints();
 app.MapNotificationsEndpoints();
+app.MapLedgerEndpoints();
+app.MapSettlementEndpoints();
+app.MapPricesEndpoints();
 
 app.Run();
 

@@ -24,6 +24,9 @@ public static class NotificationTypes
     public const string UnrecognizedDeviceAttempt = "security.unrecognized_device_attempt";
     public const string PinInvalidated = "security.pin_invalidated";
     public const string SessionTheftSuspected = "security.session_theft_suspected";
+    /// <summary>Fiyat değişimi (Faz 2): herkese; içerik kişisel veri taşımaz.</summary>
+    public const string PriceChanged = "prices.changed";
+    public const string PriceChangeVoided = "prices.change_voided";
 }
 
 public sealed record NotificationDto(Guid Id, string Type, string Title, string Body, DateTimeOffset CreatedAt, bool IsRead);

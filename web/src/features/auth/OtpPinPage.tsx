@@ -64,10 +64,10 @@ export default function OtpPinPage() {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message="TC kimlik numaranızı ve kooperatife kayıtlı telefon numaranızı girin. Bilgiler kayıtlıysa telefonunuza tek kullanımlık bir kod SMS ile gönderilir."
+            title="TC kimlik numaranızı ve kooperatife kayıtlı telefon numaranızı girin. Bilgiler kayıtlıysa telefonunuza tek kullanımlık bir kod SMS ile gönderilir."
           />
           {error && (
-            <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error.message} />
+            <Alert type="error" showIcon style={{ marginBottom: 16 }} title={error.message} />
           )}
           <Form.Item label="TC kimlik no" name="nationalId" rules={NATIONAL_ID_RULES}>
             <NationalIdInput />
@@ -105,12 +105,12 @@ export default function OtpPinPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message={`Bilgileriniz kayıtlıysa telefonunuza SMS gönderildi${
+          title={`Bilgileriniz kayıtlıysa telefonunuza SMS gönderildi${
             validMinutes ? ` (kod ${validMinutes} dakika geçerlidir)` : ''
           }. SMS gelmediyse bilgilerinizi kontrol edip yeniden isteyebilirsiniz.`}
         />
         {error && (
-          <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error.message} />
+          <Alert type="error" showIcon style={{ marginBottom: 16 }} title={error.message} />
         )}
         <Form.Item
           label="SMS kodu"

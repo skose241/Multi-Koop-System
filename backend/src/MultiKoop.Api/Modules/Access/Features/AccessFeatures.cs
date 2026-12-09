@@ -389,7 +389,9 @@ public static class SystemAuditOperations
     public const string RoleSeed = "RolSeed";
     public const string FirstSystemOwner = "IlkSistemSahibiKurulumu";
     public const string DemoSeed = "DemoSeed";
-    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed];
+    public const string PriceItemSeed = "FiyatKalemiSeed";
+    public const string DemoLedgerSeed = "DemoCariHesapSeed";
+    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed];
 }
 
 /// <summary>Audit işlem türü etiketleri (TEK yer). Her komut tipi ve sistem/güvenlik olayı burada etiketlenmelidir (birim test korur).</summary>
@@ -420,6 +422,17 @@ public static class AuditOperationLabels
         [SystemAuditOperations.RoleSeed] = "Kurulum: rol ekleme",
         [SystemAuditOperations.FirstSystemOwner] = "Kurulum: ilk sistem sahibi",
         [SystemAuditOperations.DemoSeed] = "Kurulum: demo veri",
+        [SystemAuditOperations.PriceItemSeed] = "Kurulum: fiyat kalemleri",
+        [SystemAuditOperations.DemoLedgerSeed] = "Kurulum: demo cari hesap ve fiyatlar",
+        [nameof(MultiKoop.Api.Modules.Prices.Features.CreatePriceItemCommand)] = "Fiyat kalemi tanımlama",
+        [nameof(MultiKoop.Api.Modules.Prices.Features.SetPriceCommand)] = "Fiyat girme",
+        [nameof(MultiKoop.Api.Modules.Prices.Features.VoidPriceVersionCommand)] = "Fiyat sürümü iptali",
+        [nameof(MultiKoop.Api.Modules.Ledger.Features.ReverseLedgerEntryCommand)] = "Cari kaydı ters çevirme",
+        [nameof(MultiKoop.Api.Modules.Ledger.Features.ApplyOpeningBalanceImportCommand)] = "Açılış bakiyesi içe aktarma",
+        [nameof(MultiKoop.Api.Modules.Settlement.Features.SetPeriodStartDayCommand)] = "Dönem başlangıç günü ayarı",
+        [nameof(MultiKoop.Api.Modules.Settlement.Features.PrepareSettlementCommand)] = "Hakediş taslağı hazırlama",
+        [nameof(MultiKoop.Api.Modules.Settlement.Features.ApproveSettlementCommand)] = "Hakediş onayı ve dönem kilidi",
+        [nameof(MultiKoop.Api.Modules.Settlement.Features.RecordPayoutCommand)] = "Çiftçiye ödeme kaydı",
         [SecurityEvents.LockApplied] = "Giriş kilidi uygulandı",
         [SecurityEvents.PinInvalidated] = "PIN geçersiz kılındı",
         [SecurityEvents.TokenTheftDetected] = "Oturum çalınma şüphesi",
