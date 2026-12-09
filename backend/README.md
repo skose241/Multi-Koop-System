@@ -113,6 +113,10 @@ Modül: `Modules/Milk` (`Domain`, `Services`, `Features`, `MilkRules.cs`). Belge
 * **Yapılandırma** (`Milk`): `MaxKgPerSession`=2000, `MaxBatchSize`=200, `ClockSkewMinutes`=5, `MaxBackdateDays`=2, `MockDevice:FixedKg` (boş), `MockDevice:MinKg`=3, `MaxKg`=60.
 * **Demo (yalnızca Development)**: "Demo Güzergah" (DEMO-001..003 sıralı, Demo Süt Toplayıcı atanmış) ve bu haneler için dönem içindeki son birkaç günün sabah/akşam kayıtları (`DemoMilkSeed`; kayıtlar gerçek süt çekirdeğinden geçer, cari kayıtlarla tutarlıdır).
 
+## Entegrasyon testleri ve test veritabanı
+
+Entegrasyon testleri `MULTIKOOP_TEST_DB` (ör. `Host=localhost;Port=5434;Database=multikoop_test;...`) ile çalışır. **Paket her koşunun başında bu veritabanını sıfırlar** (`TestDatabaseReset`: `DROP DATABASE ... WITH (FORCE)` + yeniden oluşturma; şemayı ilk uygulama açılışı migration ile kurar); böylece birikmiş test verisi (kullanıcılar, "herkese bildirim" çarpanı) koşuları şişirmez. **Güvenlik:** veritabanı adı `_test` ile bitmiyorsa sıfırlama yapılmaz ve paket hata verir; dev/production veritabanı kullanmayın. Testler paylaşılan veritabanında kendi verilerine göre süzmeye devam eder (paket içi paralellik kapalı). Bağlantı rolü `CREATEDB` yetkisine sahip olmalıdır (yerel Docker kullanıcısı süper kullanıcıdır).
+
 ## Veteriner (Faz 4)
 
 Modül: `Modules/Veterinary` (`Domain`, `Services`, `Features`, `VetRules.cs`). Belge: `docs/roller-ve-izinler.md` (Veteriner tablosu + Faz 4 notları). Uçlar `/api/vet/...` altındadır.
