@@ -93,7 +93,8 @@ describe('Dönemler', () => {
     expect(await screen.findByText('Kapatılmamış önceki dönem var', {}, T)).toBeInTheDocument();
     expect(screen.getByText(/Taslak \(revizyon 2\)/)).toBeInTheDocument();
     expect(screen.getByText('Şimdiki')).toBeInTheDocument();
-    expect(screen.getByText(/Her ayın 15\. günü/)).toBeInTheDocument();
+    // ayarlar ayrı bir istekle gelir; dönem listesinden sonra yüklenebilir
+    expect(await screen.findByText(/Her ayın 15\. günü/, {}, T)).toBeInTheDocument();
     expect(screen.getByText('15.12.2026 - 14.01.2027')).toBeInTheDocument();
     // başlangıç günü yalnızca YK iznidir
     expect(
