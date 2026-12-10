@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Multi-Koop",
+    "slug": "multikoop-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["android"],
+    "android": {
+      "package": "tr.multikoop.mobil",
+      "allowBackup": false,
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "plugins": ["expo-secure-store", "expo-font"]
+  }
+}

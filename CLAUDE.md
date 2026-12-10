@@ -177,6 +177,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * Yanlış OTP denemeleri TC+IP bazında sayılır; başka yerden gelen yanlış denemeler kişinin geçerli kodunu geçersiz kılamaz
 * OTP isteğinde IP başına sınır yüksek tutulur (ortak Wi-Fi/CGNAT); asıl sınır kişi (TC+telefon) bazındadır
 * Aynı refresh token kısa tolerans (30 sn) içinde tekrar gelirse çalınma sayılmaz; çalınma bildirimleri saatte bire seyreltilir
+* Tolerans dışında tekrar gelen eski refresh token, yerine verilen yeni token **hiç kullanılmadıysa** (zayıf ağda yanıt kaybolmuştur) kabul edilir ve kullanılmayan iptal edilir; yeni token kullanıldıysa ya da iptal edilen sonradan gelirse çalınma sayılır *(2026-12-10, kullanıcı kararı)*
 
 ---
 

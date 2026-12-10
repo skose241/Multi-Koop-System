@@ -219,44 +219,133 @@ public sealed class AuthRefreshToleranceTests : AuthTestBase
     }
 
     [DbFact]
-    public async Task Reuse_after_the_tolerance_or_beyond_the_replay_limit_is_theft()
+    public async Task Reuse_after_a_successor_was_used_is_theft_outside_the_tolerance_or_replay_limit()
     {
         var (u, first) = await UserWithPin();
-        await Tokens(await Refresh(first.RefreshToken));
+        var next = await Tokens(await Refresh(first.RefreshToken));
         for (var i = 0; i < 3; i++) await Tokens(await Refresh(first.RefreshToken)); // 3 kardeş (üst sınır)
+        await Tokens(await Refresh(next.RefreshToken)); // yerine verilen kullanıldı
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(first.RefreshToken)).StatusCode); // 4. yeniden oynatma: çalınma
-        Assert.True(await Db(db => db.AuditLogs.AnyAsync(x => x.Operation == "TokenTheftDetected")));
+        Assert.Equal(1, await AuditCount("TokenTheftDetected", u.UserId));
 
         var (v, s2) = await UserWithPin();
-        await Tokens(await Refresh(s2.RefreshToken));
+        await Tokens(await Refresh((await Tokens(await Refresh(s2.RefreshToken))).RefreshToken));
         F.Clock.Advance(TimeSpan.FromSeconds(31));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(s2.RefreshToken)).StatusCode); // tolerans dışı
-        Assert.Equal(1, await Db(db => db.Notifications.CountAsync(n => n.UserId == v.UserId && n.Type == "security.session_theft_suspected")));
-        _ = u;
+        Assert.Equal(1, await TheftNotifications(v.UserId));
+    }
+
+    private Task<int> TokenVersion(Guid userId) => Db(db => db.Users.Where(x => x.Id == userId).Select(x => x.TokenVersion).SingleAsync());
+
+    private Task<int> TheftNotifications(Guid userId) =>
+        Db(db => db.Notifications.CountAsync(n => n.UserId == userId && n.Type == "security.session_theft_suspected"));
+
+    [DbFact]
+    public async Task Lost_response_is_recovered_long_after_the_tolerance_even_repeatedly()
+    {
+        var (u, first) = await UserWithPin();
+        await Tokens(await Refresh(first.RefreshToken)); // yanıt telefona ulaşmadı
+        F.Clock.Advance(TimeSpan.FromHours(5));
+        await Tokens(await Refresh(first.RefreshToken)); // bu yanıt da kayboldu
+        F.Clock.Advance(TimeSpan.FromDays(2));
+        var recovered = await Tokens(await Refresh(first.RefreshToken));
+
+        await Tokens(await Refresh(recovered.RefreshToken));
+        Assert.Equal(0, await AuditCount("TokenTheftDetected", u.UserId));
+        Assert.Equal(0, await TheftNotifications(u.UserId));
+        Assert.Equal(HttpStatusCode.OK, (await Login(u.Tc, ApiFactory.StrongPin, first.DeviceToken)).StatusCode);
+        // Cihaz hâlâ tanınıyor
+        var hash = AuthCrypto.Sha256(first.DeviceToken!);
+        Assert.Null(await Db(db => db.TrustedDevices.Where(d => d.TokenHash == hash).Select(d => d.RevokedAt).SingleAsync()));
+    }
+
+    [DbFact]
+    public async Task Replays_beyond_the_limit_replace_unused_successors_instead_of_theft()
+    {
+        var (u, first) = await UserWithPin();
+        for (var i = 0; i < 5; i++) await Tokens(await Refresh(first.RefreshToken)); // 1 rotasyon + 3 kardeş + sınır aşımı
+        Assert.Equal(1, await Db(db => db.RefreshTokens.CountAsync(t => t.UserId == u.UserId && t.UsedAt == null && t.RevokedAt == null)));
+        Assert.Equal(0, await AuditCount("TokenTheftDetected", u.UserId));
+    }
+
+    [DbFact]
+    public async Task Stolen_old_token_is_detected_when_the_owner_comes_back()
+    {
+        var (u, first) = await UserWithPin();
+        var version = await TokenVersion(u.UserId);
+        var owner = await Tokens(await Refresh(first.RefreshToken)); // sahibin telefonundaki güncel belirteç
+        F.Clock.Advance(TimeSpan.FromMinutes(10));
+        var attacker = await Tokens(await Refresh(first.RefreshToken)); // çalınmış eski belirteç
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(owner.RefreshToken)).StatusCode);
+        // Saldırganın oturumu da hemen biter; sahip uyarılır. (Erişim belirteci sürümle kesilir; JWT ömrü gerçek saatle doğrulandığından uçtan sınanmaz.)
+        Assert.Equal(version + 1, await TokenVersion(u.UserId));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(attacker.RefreshToken)).StatusCode);
+        Assert.Equal(1, await AuditCount("TokenTheftDetected", u.UserId));
+        Assert.Equal(1, await TheftNotifications(u.UserId));
+    }
+
+    [DbFact]
+    public async Task Old_token_cannot_reopen_a_session_after_logout()
+    {
+        var (u, first) = await UserWithPin();
+        var current = await Tokens(await Refresh(first.RefreshToken));
+        Assert.Equal(HttpStatusCode.NoContent, (await Post("/api/auth/logout", new { refreshToken = current.RefreshToken })).StatusCode);
+        F.Clock.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(first.RefreshToken)).StatusCode);
+        Assert.Equal(0, await Db(db => db.RefreshTokens.CountAsync(t => t.UserId == u.UserId && t.RevokedAt == null)));
+        Assert.Equal(0, await TheftNotifications(u.UserId));
+    }
+
+    [DbFact]
+    public async Task Superseded_token_after_logout_is_rejected_without_a_theft_alarm()
+    {
+        var (u, first) = await UserWithPin();
+        var lost = await Tokens(await Refresh(first.RefreshToken));
+        F.Clock.Advance(TimeSpan.FromMinutes(5));
+        var current = await Tokens(await Refresh(first.RefreshToken)); // `lost` yerine verildi
+        await Post("/api/auth/logout", new { refreshToken = current.RefreshToken });
+        var version = await TokenVersion(u.UserId);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(lost.RefreshToken)).StatusCode);
+        Assert.Equal(version, await TokenVersion(u.UserId));
+        Assert.Equal(0, await TheftNotifications(u.UserId));
+    }
+
+    [DbFact]
+    public async Task Logout_racing_with_refresh_leaves_no_open_session()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var (u, first) = await UserWithPin();
+            await Task.WhenAll(Refresh(first.RefreshToken), Post("/api/auth/logout", new { refreshToken = first.RefreshToken }));
+            Assert.Equal(0, await Db(db => db.RefreshTokens.CountAsync(t => t.UserId == u.UserId && t.RevokedAt == null)));
+        }
     }
 
     [DbFact]
     public async Task Theft_notifications_are_diluted_to_one_per_hour_per_user()
     {
         var (u, first) = await UserWithPin();
-        var next = await Tokens(await Refresh(first.RefreshToken));
+        await RotateTwice(first);
         F.Clock.Advance(TimeSpan.FromSeconds(31));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(first.RefreshToken)).StatusCode);
         // Yeniden giriş, yeniden çalınma (aynı saat içinde)
         var s2 = await Tokens(await Login(u.Tc, ApiFactory.StrongPin));
-        await Tokens(await Refresh(s2.RefreshToken));
+        await RotateTwice(s2);
         F.Clock.Advance(TimeSpan.FromSeconds(31));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(s2.RefreshToken)).StatusCode);
         Assert.Equal(2, await AuditCount("TokenTheftDetected", u.UserId));
         Assert.Equal(1, await Db(db => db.Notifications.CountAsync(n => n.UserId == u.UserId && n.Type == "security.session_theft_suspected")));
         // Bir saat sonra yeniden bildirim
         var s3 = await Tokens(await Login(u.Tc, ApiFactory.StrongPin));
-        await Tokens(await Refresh(s3.RefreshToken));
+        await RotateTwice(s3);
         F.Clock.Advance(TimeSpan.FromMinutes(61));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(s3.RefreshToken)).StatusCode);
         Assert.Equal(2, await Db(db => db.Notifications.CountAsync(n => n.UserId == u.UserId && n.Type == "security.session_theft_suspected")));
-        _ = next;
     }
+
+    /// <summary>İki yenileme: ilk belirtecin yerine verilen belirteç de kullanılmış olur.</summary>
+    private async Task RotateTwice(ApiFactory.TokenBody session) =>
+        await Tokens(await Refresh((await Tokens(await Refresh(session.RefreshToken))).RefreshToken));
 }
 
 /// <summary>Ö7: OTP isteği kuyruğu sınırları ve yanıt eşitliği. (IP'ler rastgele: önceki koşulardan kalan saatlik kuyruk satırlarıyla çakışmasın.)</summary>

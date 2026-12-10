@@ -34,6 +34,9 @@ public sealed class TrustedDevice
 /// <summary>Yenileme belirteci (rotasyonlu). Aynı oturum zinciri <see cref="FamilyId"/> ile bağlıdır; yalnızca SHA-256 özeti saklanır.</summary>
 public sealed class RefreshToken
 {
+    /// <summary>Yanıtı istemciye ulaşmadığı (hiç kullanılmadığı) için yerine yenisi verilen belirtecin iptal nedeni; sonradan gelirse çalınma sayılır.</summary>
+    public const string SupersededReason = "superseded";
+
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
     public Guid FamilyId { get; set; }
@@ -49,8 +52,8 @@ public sealed class RefreshToken
     public DateTimeOffset? RevokedAt { get; set; }
     public string? RevokeReason { get; set; }
     /// <summary>
-    /// Doluysa bu belirteç, <see cref="UsedAt"/> toleransı içinde yeniden gelen bir ESKİ belirtecin kardeş yenilemesi olarak verildi
-    /// (eşzamanlı yenileme / yeniden deneme). Tolerans içindeki yeniden oynatma sayısını sınırlamak için tutulur.
+    /// Bu belirtecin yerine verildiği ESKİ belirteç (ilk rotasyon ve yeniden denemelerde verilen kardeşler; girişte boş).
+    /// Eski belirteç yeniden gelince yerine verilenlerin kullanılıp kullanılmadığına ve kaç kez verildiğine buradan bakılır.
     /// </summary>
     public Guid? PreviousTokenId { get; set; }
 }

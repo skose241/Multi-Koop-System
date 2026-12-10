@@ -57,11 +57,11 @@ public sealed class SessionService(AppDbContext db, IJwtTokenService jwt, IOptio
         var now = time.GetUtcNow();
         used.UsedAt = now;
         device.LastSeenAt = now;
-        return NewRefresh(user, used.DeviceId, used.FamilyId, used.FamilyExpiresAt, now, null);
+        return NewRefresh(user, used.DeviceId, used.FamilyId, used.FamilyExpiresAt, now, null, used.Id);
     }
 
     /// <summary>
-    /// Tolerans içinde yeniden gelen kullanılmış belirteç için aynı zincirde EŞDEĞER yeni (kardeş) belirteç verir; kullanılmış belirteç
+    /// Yeniden gelen ve kabul edilen kullanılmış belirteç için aynı zincirde EŞDEĞER yeni (kardeş) belirteç verir; kullanılmış belirteç
     /// olduğu gibi kalır. (İlk yanıtın belirteci yalnızca özetle saklandığından aynı belirteç yeniden verilemez.)
     /// </summary>
     public AuthTokensDto IssueReplay(User user, RefreshToken used, TrustedDevice device)
