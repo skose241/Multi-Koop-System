@@ -1,6 +1,6 @@
 import { secureStoreData, secureStoreFailures } from '../test/secureStoreMock';
 import { json, mockFetch, problem, tokens } from '../test/fetchMock';
-import { apiFetch, persistTokens, refreshSession } from './client';
+import { apiFetch, beginCredentialChange, persistTokens, refreshSession } from './client';
 import { ApiError, STORAGE_ERROR_CODE } from './errors';
 import { accessTokenStore, setSessionExpiredHandler } from './session';
 
@@ -64,9 +64,7 @@ describe('API istemcisi: oturum yenileme', () => {
         'POST /api/auth/refresh': () => problem(status, 'unauthorized'),
       });
 
-      await expect(apiFetch('/api/me'))
-        .resolves.toBeDefined()
-        .catch(() => undefined);
+      await expect(apiFetch('/api/me')).rejects.toMatchObject({ status: 401 });
       expect(expired).toHaveBeenCalledTimes(1);
       expect(accessTokenStore.get()).toBeNull();
       expect(secureStoreData.has(REFRESH_KEY)).toBe(false);
@@ -217,5 +215,154 @@ describe('API istemcisi: zayıf ağda refresh', () => {
     const api = mockFetch({ 'POST /api/auth/refresh': () => problem(status, 'x') });
     await refreshSession();
     expect(api.count('POST /api/auth/refresh')).toBe(1);
+  });
+});
+
+describe('API istemcisi: PIN değişimi sırasında oturum', () => {
+  const gate = () => {
+    let open!: () => void;
+    const promise = new Promise<void>((r) => (open = r));
+    return { promise, open };
+  };
+
+  it('değişim sürerken yeni istekler bekletilir; bitince yeni belirteçle gider (401 yok, refresh yok)', async () => {
+    const expired = jest.fn();
+    setSessionExpiredHandler(expired);
+    const api = mockFetch({
+      'GET /api/me': me,
+      'POST /api/auth/refresh': () => json(200, tokens('9')),
+    });
+    const end = beginCredentialChange();
+    const pending = apiFetch('/api/me');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(api.count('GET /api/me')).toBe(0); // bekliyor
+    await persistTokens(tokens('2'));
+    end();
+    const res = (await pending) as { status: number };
+    expect(res.status).toBe(200);
+    expect(api.count('POST /api/auth/refresh')).toBe(0);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('değişim sırasında uçuştaki isteğe 401 gelirse oturum bitmez; yeni belirteçle bir kez tekrar denenir', async () => {
+    const expired = jest.fn();
+    setSessionExpiredHandler(expired);
+    const held = gate();
+    const api = mockFetch({
+      'GET /api/me': async (req) => {
+        if (req.headers.get('Authorization') === 'Bearer access-old') {
+          await held.promise;
+          return problem(401, 'unauthorized'); // sunucu eski belirteçleri iptal etti
+        }
+        return me(req);
+      },
+      'POST /api/auth/refresh': () => json(200, tokens('9')),
+    });
+    const inFlight = apiFetch('/api/me');
+    await new Promise((r) => setTimeout(r, 10));
+    const end = beginCredentialChange();
+    await persistTokens(tokens('2'));
+    end();
+    held.open();
+    const res = (await inFlight) as { status: number };
+    expect(res.status).toBe(200);
+    expect(api.count('GET /api/me')).toBe(2);
+    expect(api.count('POST /api/auth/refresh')).toBe(0);
+    expect(expired).not.toHaveBeenCalled();
+    expect(secureStoreData.get(REFRESH_KEY)).toBe('refresh-2');
+  });
+
+  it('değişim başarısız olursa (belirteçler aynı) 401 normal yenileme yoluna düşer', async () => {
+    const held = gate();
+    const api = mockFetch({
+      'GET /api/me': async (req) => {
+        if (req.headers.get('Authorization') === 'Bearer access-old') {
+          await held.promise;
+          return problem(401, 'unauthorized');
+        }
+        return me(req);
+      },
+      'POST /api/auth/refresh': () => json(200, tokens('2')),
+    });
+    const inFlight = apiFetch('/api/me');
+    await new Promise((r) => setTimeout(r, 10));
+    const end = beginCredentialChange();
+    end(); // PIN değişmedi
+    held.open();
+    const res = (await inFlight) as { status: number };
+    expect(res.status).toBe(200);
+    expect(api.count('POST /api/auth/refresh')).toBe(1);
+  });
+
+  it('yenileme sonrası son deneme PIN değişimine denk gelip 401 alırsa oturum bitmez', async () => {
+    const expired = jest.fn();
+    setSessionExpiredHandler(expired);
+    const held = gate();
+    const api = mockFetch({
+      'GET /api/me': async (req) => {
+        if (req.headers.get('Authorization') === 'Bearer access-2') await held.promise;
+        return problem(401, 'unauthorized');
+      },
+      'POST /api/auth/refresh': () => json(200, tokens('2')),
+    });
+    const inFlight = apiFetch('/api/me').catch((e: unknown) => e);
+    while (api.count('GET /api/me') < 2) await new Promise((r) => setTimeout(r, 5));
+    const end = beginCredentialChange();
+    held.open(); // 401, yeni belirteçler yazılmadan gelir
+    await new Promise((r) => setTimeout(r, 10));
+    await persistTokens(tokens('3'));
+    end();
+    await inFlight;
+    expect(expired).not.toHaveBeenCalled();
+    expect(secureStoreData.get(REFRESH_KEY)).toBe('refresh-3');
+    expect(accessTokenStore.get()).toBe('access-3');
+  });
+
+  it('değişim bittikten sonra gerçek bir 401 oturumu yine bitirir', async () => {
+    const expired = jest.fn();
+    setSessionExpiredHandler(expired);
+    mockFetch({
+      'GET /api/me': () => problem(401, 'unauthorized'),
+      'POST /api/auth/refresh': () => problem(401, 'unauthorized'),
+    });
+    const end = beginCredentialChange();
+    end();
+    await expect(apiFetch('/api/me')).rejects.toMatchObject({ status: 401 });
+    expect(expired).toHaveBeenCalled();
+  });
+});
+
+describe('API istemcisi: okuma zaman aşımı', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('GET 12 sn içinde yanıt gelmezse iptal edilir ve ağ hatası (status 0) olur', async () => {
+    const api = mockFetch({ 'GET /api/me': () => new Promise<Response>(() => undefined) });
+    const pending = apiFetch('/api/me').catch((e: unknown) => e);
+    await jest.advanceTimersByTimeAsync(11_900);
+    expect(api.count('GET /api/me')).toBe(1);
+    let settled = false;
+    void pending.then(() => (settled = true));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(200);
+    const error = (await pending) as ApiError;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.isNetworkError).toBe(true);
+    expect(api.count('GET /api/me')).toBe(1); // GET'te yeniden deneme yok (sorgu katmanı da denemez)
+  });
+
+  it("yazan istek (POST) 12 sn'de iptal edilmez; 20 sn'de edilir", async () => {
+    const api = mockFetch({ 'POST /api/things': () => new Promise<Response>(() => undefined) });
+    const pending = apiFetch('/api/things', { method: 'POST', body: '{}' }).catch(
+      (e: unknown) => e,
+    );
+    let settled = false;
+    void pending.then(() => (settled = true));
+    await jest.advanceTimersByTimeAsync(13_000);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(7_100);
+    expect(((await pending) as ApiError).isNetworkError).toBe(true);
+    expect(api.count('POST /api/things')).toBe(1);
   });
 });

@@ -1,18 +1,21 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PaperProvider, Text } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { checkApiConfig } from './api/config';
 import { AuthProvider } from './auth/AuthContext';
 import { Screen } from './components/Screen';
 import { RootNavigator } from './navigation/RootNavigator';
+import { setupQueryLifecycle } from './lib/queryLifecycle';
 import { createQueryClient } from './queryClient';
 import { theme } from './theme/theme';
 
-export default function App() {
-  const [queryClient] = useState(createQueryClient);
+/** Uygulama gövdesi; testler kendi (zamanlayıcıları kısaltılmış) QueryClient'ını verebilir. */
+export function AppContent({ queryClient: injected }: { queryClient?: QueryClient }) {
+  const [queryClient] = useState(() => injected ?? createQueryClient());
   const [configError] = useState(checkApiConfig);
+  useEffect(() => setupQueryLifecycle(), []);
 
   return (
     <SafeAreaProvider>
@@ -35,4 +38,8 @@ export default function App() {
       </PaperProvider>
     </SafeAreaProvider>
   );
+}
+
+export default function App() {
+  return <AppContent />;
 }

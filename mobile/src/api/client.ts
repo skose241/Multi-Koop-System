@@ -5,7 +5,10 @@ import { rawStorage, tokenStorage } from './tokenStorage';
 
 const AUTH_PREFIX = '/api/auth/';
 const REFRESH_URL = '/api/auth/refresh';
+/** Yazan istekler (POST vb.) için; yanıt gelmeden iptal etmek sonucu belirsiz bırakır, bu yüzden daha uzun. */
 const REQUEST_TIMEOUT_MS = 20_000;
+/** Okuma (GET) istekleri için: çekmeyen ağda ekran dakikalarca "Yükleniyor" kalmasın. */
+export const READ_TIMEOUT_MS = 12_000;
 /** Refresh için kısa zaman aşımı ve en çok 1 otomatik tekrar: toplam 16 sn < sunucunun 30 sn tolerans süresi. */
 const REFRESH_TIMEOUT_MS = 8_000;
 const REFRESH_NETWORK_RETRIES = 1;
@@ -41,11 +44,10 @@ function isAbort(cause: unknown): boolean {
  * Ham istek. Mobil, belirteç modunu kullanır: `X-Auth-Mode: cookie` başlığı GÖNDERİLMEZ;
  * refresh/cihaz belirteçleri yanıt gövdesinde gelir. Zaman aşımı ve ağ hataları ApiError(status 0) olur.
  */
-async function rawFetch(
-  url: string,
-  options: RequestInit,
-  timeoutMs: number = REQUEST_TIMEOUT_MS,
-): Promise<Response> {
+async function rawFetch(url: string, options: RequestInit, timeoutMs?: number): Promise<Response> {
+  const timeout =
+    timeoutMs ??
+    ((options.method ?? 'GET').toUpperCase() === 'GET' ? READ_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
   const headers = new Headers(options.headers);
   if (!headers.has('Accept')) headers.set('Accept', 'application/json');
   const token = accessTokenStore.get();
@@ -53,7 +55,7 @@ async function rawFetch(
     headers.set('Authorization', `Bearer ${token}`);
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeout);
   const outer = options.signal;
   const onOuterAbort = () => controller.abort();
   outer?.addEventListener('abort', onOuterAbort);
@@ -110,6 +112,44 @@ export async function persistTokens(tokens: TokenBody, expectedEpoch?: number): 
     accessTokenStore.set(accessToken);
     return true;
   });
+}
+
+/**
+ * Kimlik bilgisi değişimi (PIN değiştirme). Sunucu PIN değişince TÜM eski belirteçleri iptal eder; bu sırada
+ * arka planda çalışan sorgular eski belirteçle 401 alıp refresh'i düşürerek kullanıcıyı atmamalıdır.
+ * Değişim sürerken: yeni (oturumlu) istekler değişim bitene kadar bekletilir; değişim sırasında ya da hemen
+ * öncesinde başlamış isteklerin 401'i oturumu bitirmez — değişim yeni belirteçle bittiyse istek yeni belirteçle tekrarlanır.
+ */
+let credentialChange: { done: Promise<void>; finish: () => void; epoch: number } | null = null;
+
+/** Yalnızca AYNI oturumun değişimi geçerlidir: çıkış/yeni giriş sonrası eski değişim yeni oturumun isteklerini bekletmez. */
+function activeChange() {
+  return credentialChange && credentialChange.epoch === sessionEpoch.get()
+    ? credentialChange
+    : null;
+}
+let credentialChangeSeq = 0;
+
+/** PIN değişimini başlatır; dönen işlev (başarıyla ya da başarısızlıkla) bitince çağrılmalıdır. */
+export function beginCredentialChange(): () => void {
+  if (credentialChange) {
+    if (credentialChange.epoch === sessionEpoch.get()) return () => undefined;
+    // Önceki oturumdan kalan değişim (yanıtı hâlâ yolda): yeni oturumu bekletmesin.
+    const stale = credentialChange;
+    credentialChange = null;
+    stale.finish();
+  }
+  credentialChangeSeq++;
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => (finish = resolve));
+  const state = { done, finish, epoch: sessionEpoch.get() };
+  credentialChange = state;
+  return () => {
+    if (credentialChange !== state) return;
+    credentialChange = null;
+    credentialChangeSeq++;
+    state.finish();
+  };
 }
 
 export type RefreshResult =
@@ -230,24 +270,51 @@ export function endSession(epoch: number, notify = true): boolean {
  * İstek sürerken oturum değiştiyse (çıkış/yeni giriş) yenileme, tekrar deneme ve oturum sonlandırma yapılmaz.
  */
 async function fetchWithRefresh(url: string, options: RequestInit): Promise<Response> {
+  const isAuthUrl = url.startsWith(AUTH_PREFIX) && !url.startsWith(AUTH_PREFIX + 'change-pin');
+  const isChangePin = url.startsWith(AUTH_PREFIX + 'change-pin');
+  // PIN değişimi sürerken oturumlu istekler bekletilir (PIN değişimi isteğinin kendisi hariç).
+  const pendingChange = activeChange();
+  if (!url.startsWith(AUTH_PREFIX) && pendingChange) await pendingChange.done;
+  const changeSeqAtStart = credentialChangeSeq;
   const epoch = sessionEpoch.get();
   const usedToken = accessTokenStore.get();
   let response = await rawFetch(url, options);
+  /** Son deneme: 401 oturumu yalnızca gönderilen belirteç hâlâ geçerli olan ise bitirir (PIN bu arada değişmiş olabilir). */
+  const retryOnce = async () => {
+    const sentToken = accessTokenStore.get();
+    const retried = await rawFetch(url, options);
+    if (retried.status === 401) {
+      const running = activeChange();
+      if (!isChangePin && running) await running.done;
+      if (accessTokenStore.get() === sentToken) endSession(epoch);
+    }
+    return retried;
+  };
 
   // Giriş/OTP/refresh/çıkış uçları kendi 401'ini yönetir; PIN değiştirme oturumlu uçtur.
-  const isAuthUrl = url.startsWith(AUTH_PREFIX) && !url.startsWith(AUTH_PREFIX + 'change-pin');
   if (response.status === 401 && !isAuthUrl && sessionEpoch.get() === epoch) {
+    // PIN değişimi sürüyorsa (ya da bu istek sürerken başlayıp bittiyse) 401 eski belirteçten gelmiş olabilir:
+    // oturumu bitirme; değişim bitince yeni belirteçle bir kez tekrar dene.
+    if (!isChangePin && (activeChange() || credentialChangeSeq !== changeSeqAtStart)) {
+      const running = activeChange();
+      if (running) await running.done;
+      if (sessionEpoch.get() !== epoch) return response;
+      const fresh = accessTokenStore.get();
+      if (fresh && fresh !== usedToken) {
+        // Değişim yeni belirteçle bitti: eski belirteçle alınan 401'i yok say, yeni belirteçle bir kez dene.
+        return retryOnce();
+      }
+      // Değişim başarısız oldu (belirteçler aynı): 401 gerçek olabilir, normal yenileme yoluna düş.
+    }
     const current = accessTokenStore.get();
     if (current && current !== usedToken) {
       // Başka bir istek token'ı zaten yeniledi: yeni refresh başlatmadan tekrar dene.
-      response = await rawFetch(url, options);
-      if (response.status === 401) endSession(epoch);
+      response = await retryOnce();
     } else {
       const result = await refreshSession(epoch);
       if (result.kind === 'stale' || sessionEpoch.get() !== epoch) return response;
       if (result.kind === 'ok') {
-        response = await rawFetch(url, options);
-        if (response.status === 401) endSession(epoch);
+        response = await retryOnce();
       } else if (result.kind === 'invalid') {
         endSession(epoch);
       } else {

@@ -10,6 +10,14 @@ import { Screen } from '../components/Screen';
 import LoginScreen from '../features/auth/LoginScreen';
 import OtpPinScreen from '../features/auth/OtpPinScreen';
 import HomeScreen from '../features/home/HomeScreen';
+import LedgerScreen from '../features/ledger/LedgerScreen';
+import MilkRecordScreen from '../features/milk/MilkRecordScreen';
+import MilkScreen from '../features/milk/MilkScreen';
+import NotificationsScreen from '../features/notifications/NotificationsScreen';
+import PriceHistoryScreen from '../features/prices/PriceHistoryScreen';
+import PricesScreen from '../features/prices/PricesScreen';
+import AnimalScreen from '../features/vet/AnimalScreen';
+import AnimalsScreen from '../features/vet/AnimalsScreen';
 import ChangePinScreen from '../features/settings/ChangePinScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
 import type { AppStackParamList, AuthStackParamList } from './types';
@@ -85,6 +93,34 @@ export function RootNavigator() {
             name="ChangePin"
             component={ChangePinScreen}
             options={{ title: 'PIN değiştir' }}
+          />
+          <AppStack.Screen name="Milk" component={MilkScreen} options={{ title: 'Süt' }} />
+          <AppStack.Screen
+            name="MilkRecord"
+            component={MilkRecordScreen}
+            options={{ title: 'Süt kaydı' }}
+          />
+          <AppStack.Screen
+            name="Ledger"
+            component={LedgerScreen}
+            options={{ title: 'Cari hesap' }}
+          />
+          <AppStack.Screen
+            name="Animals"
+            component={AnimalsScreen}
+            options={{ title: 'Hayvanlarım' }}
+          />
+          <AppStack.Screen name="Animal" component={AnimalScreen} options={{ title: 'Hayvan' }} />
+          <AppStack.Screen name="Prices" component={PricesScreen} options={{ title: 'Fiyatlar' }} />
+          <AppStack.Screen
+            name="PriceHistory"
+            component={PriceHistoryScreen}
+            options={({ route }) => ({ title: route.params.name })}
+          />
+          <AppStack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
+            options={{ title: 'Bildirimler' }}
           />
         </AppStack.Navigator>
       ) : (
