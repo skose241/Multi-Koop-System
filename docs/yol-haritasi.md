@@ -4,7 +4,7 @@ Bu belge, projenin hangi sırayla geliştirileceğini tanımlar. Sıra, modülle
 
 ## Çalışma Düzeni
 
-* Her faz **ayrı bir dalda** geliştirilir ve **PR ile** `main`'e alınır. Birleştirme kararı kullanıcıdadır.
+* Her faz **ayrı bir dalda** geliştirilir ve **PR ile** `main`'e alınır. PR açmayı ve testler/CI geçince birleştirmeyi Claude yürütür *(2026-12-10, kullanıcı kararı)*.
 * Akış: ajan geliştirir → build/testler ana oturumda tekrar çalıştırılır → reviewer-agent inceler → bulgular düzeltilir → PR.
 * Büyük fazlar gerekirse birden fazla PR'a bölünür.
 * Bir fazın "bitti" sayılması için: testler geçer, OpenAPI ve Orval çıktısı günceldir, reviewer'da kritik/önemli bulgu kalmaz.
