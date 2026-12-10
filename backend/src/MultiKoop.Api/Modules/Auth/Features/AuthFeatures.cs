@@ -251,17 +251,36 @@ internal sealed class RefreshTokenHandler(
         var replay = false;
         if (found.UsedAt is { } usedAt)
         {
-            // Rotasyonla kullanılmış token kısa süre içinde yeniden geldi: eşzamanlı yenileme / yeniden deneme olabilir (çalınma sayılmaz).
-            // Tolerans (ve kardeş sayısı) dışındaki yeniden kullanım çalınma şüphesidir.
-            var replays = await db.RefreshTokens.CountAsync(t => t.PreviousTokenId == found.Id, ct);
-            if (now - usedAt > TimeSpan.FromSeconds(r.ReuseToleranceSeconds) || replays >= r.MaxReplaysInTolerance)
+            // Kısa süre içinde yeniden geldi: eşzamanlı yenileme / yeniden deneme (çalınma sayılmaz); önceki yanıtların belirteçleri de geçerli kalır.
+            var successors = await db.RefreshTokens.Where(t => t.PreviousTokenId == found.Id).ToListAsync(ct);
+            var withinTolerance = now - usedAt <= TimeSpan.FromSeconds(r.ReuseToleranceSeconds) && successors.Count <= r.MaxReplaysInTolerance;
+            // Daha geç geldi ama yerine verilen belirteçlerin HİÇBİRİ kullanılmadı: yanıt yolda kaybolmuştur (zayıf ağ). Kullanılmayanlar iptal edilir,
+            // yerine yenisi verilir. İptal edilen sonradan gelirse iki taraf var demektir: aşağıda çalınma sayılır.
+            var responseLost = !withinTolerance && successors.Count > 0 && successors.All(t => t.UsedAt is null);
+            if (!withinTolerance && !responseLost)
             {
                 audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Kullanılmış yenileme belirteci tekrar kullanıldı; zincir iptal edildi." };
                 await theft.RevokeFamilyAsTheft(found.FamilyId, found.UserId, ct);
                 throw AuthErrors.InvalidSession();
             }
             replay = true;
-            audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Oturum yenilendi (kullanılmış belirteç tolerans süresi içinde yeniden geldi; eşdeğer yeni belirteç verildi)." };
+            if (responseLost && found.RevokedAt is null)
+                foreach (var t in successors.Where(t => t.RevokedAt is null)) { t.RevokedAt = now; t.RevokeReason = RefreshToken.SupersededReason; }
+            audit.Details = new AuditDetails
+            {
+                TargetUserId = found.UserId,
+                Summary = responseLost
+                    ? "Oturum yenilendi (önceki yanıt ulaşmamış: yerine verilen belirteç hiç kullanılmadan iptal edildi, yenisi verildi)."
+                    : "Oturum yenilendi (kullanılmış belirteç tolerans süresi içinde yeniden geldi; eşdeğer yeni belirteç verildi).",
+            };
+        }
+        else if (found.RevokeReason == RefreshToken.SupersededReason
+                 && await db.RefreshTokens.AnyAsync(t => t.FamilyId == found.FamilyId && t.RevokedAt == null, ct))
+        {
+            // "Ulaşmadı" sayılan belirteç ortaya çıktı: eski belirteci başkası kullanmış olabilir. (Zincir zaten kapalıysa yalnızca 401.)
+            audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Yerine yenisi verilmiş yenileme belirteci kullanıldı; zincir iptal edildi." };
+            await theft.RevokeFamilyAsTheft(found.FamilyId, found.UserId, ct);
+            throw AuthErrors.InvalidSession();
         }
         if (found.RevokedAt is not null || now >= found.ExpiresAt || now >= found.FamilyExpiresAt) throw AuthErrors.InvalidSession();
 
@@ -290,6 +309,9 @@ internal sealed class LogoutHandler(AppDbContext db, IAuditContext audit, TimePr
         var hash = AuthCrypto.Sha256(c.RefreshToken);
         var token = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
         if (token is null) return new LogoutResult(true);
+        // Yenileme ile aynı kilit: aynı anda dönen belirteç iptal listesinin dışında kalmasın.
+        await AdvisoryLocks.Acquire(db, AuthCrypto.LockKey(token.FamilyId), ct);
+        await db.Entry(token).ReloadAsync(ct);
 
         var now = time.GetUtcNow();
         audit.Details = new AuditDetails { TargetUserId = token.UserId, Summary = "Çıkış: oturum zinciri ve cihaz tanıması iptal edildi." };

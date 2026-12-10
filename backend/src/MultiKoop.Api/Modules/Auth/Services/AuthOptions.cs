@@ -51,10 +51,11 @@ public sealed class RefreshOptions
     public int DeviceRecognitionDays { get; set; } = 90;
     /// <summary>
     /// Rotasyonla kullanılmış bir yenileme belirteci bu süre (sn) içinde yeniden gelirse ÇALINMA sayılmaz (eşzamanlı yenileme, zayıf ağda yeniden deneme,
-    /// çift sekme): aynı zincirde eşdeğer geçerli yeni belirteç verilir. Süre dışındaki yeniden kullanım çalınmadır.
+    /// çift sekme): aynı zincirde eşdeğer geçerli yeni belirteç verilir. Süre dışında, yerine verilen belirteç hiç kullanılmadıysa (yanıt ulaşmamış) o iptal edilip
+    /// yenisi verilir; kullanıldıysa çalınmadır.
     /// </summary>
     public int ReuseToleranceSeconds { get; set; } = 30;
-    /// <summary>Tolerans içinde bir belirteç için verilebilecek en çok kardeş yenileme.</summary>
+    /// <summary>Tolerans içinde bir belirteç için verilebilecek en çok kardeş yenileme; aşılınca süre dışı kuralı uygulanır.</summary>
     public int MaxReplaysInTolerance { get; set; } = 3;
 }
 
