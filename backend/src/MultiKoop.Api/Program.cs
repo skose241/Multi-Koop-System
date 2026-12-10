@@ -51,6 +51,10 @@ if (builder.Environment.IsDevelopment())
         .AllowCredentials())); // web geliştirmede çerez modu (refresh çerezi) için
 }
 
+// Açılış: migration (Development/Testing), rol seed, değişmez kontrolü, ilk sistem sahibi, demo veri (yalnızca Development).
+// Modüllerden ÖNCE kaydedilir: barındırılan hizmetler kayıt sırasıyla başlar; modüllerin arka plan işleri tablolar hazır olmadan çalışmasın.
+builder.Services.AddHostedService<StartupInitializer>();
+
 // Modüller (yeni modül = bir satır).
 builder.Services.AddSystemModule();
 builder.Services.AddAccessModule();
@@ -61,9 +65,6 @@ builder.Services.AddPricesModule();
 builder.Services.AddMilkModule(builder.Configuration, builder.Environment);
 builder.Services.AddVeterinaryModule(builder.Configuration);
 
-// Açılış: migration (Development/Testing), rol seed, değişmez kontrolü, ilk sistem sahibi, demo veri (yalnızca Development).
-builder.Services.AddHostedService<StartupInitializer>();
-
 var app = builder.Build();
 
 // K2: Production'da güvenilir vekil yoksa gerçek istemci IP'si okunamaz (herkes tek IP görünür): açık uyarı.
@@ -72,19 +73,17 @@ if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"
     app.Logger.LogWarning("{Message}", ForwardedHeadersSetup.UnconfiguredWarning);
 
 app.UseForwardedHeaders(); // en başta: sonraki her bileşen (hız sınırı, kilitler, log) gerçek IP'yi görür
+// Hata işleyicisinin DIŞINDA: istisna yanıta çevrildikten sonraki gerçek durum kodu (403, 409...) loglanır, hepsi "500" görünmez.
+// Beklenmeyen istisnanın ayrıntısını ApiExceptionHandler yazar; istemci iptali 499 döner ve hata sayılmaz.
+app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
+    ex is not null || ctx.Response.StatusCode >= 500
+        ? Serilog.Events.LogEventLevel.Error
+        : Serilog.Events.LogEventLevel.Information);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
-    ex is OperationCanceledException && ctx.RequestAborted.IsCancellationRequested
-        ? Serilog.Events.LogEventLevel.Information // istemci iptali hata değildir
-        : ex is not null && DatabaseErrors.IsExpected(ex)
-            ? Serilog.Events.LogEventLevel.Warning // eşzamanlı tekillik çakışması: 409, hata değil
-        : ex is not null || ctx.Response.StatusCode >= 500
-            ? Serilog.Events.LogEventLevel.Error
-            : Serilog.Events.LogEventLevel.Information);
 
 if (app.Environment.IsDevelopment())
 {
