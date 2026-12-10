@@ -9,14 +9,61 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-09 sonu):** Faz 0–3 main'de (PR #1–#4 birleşti). **Faz 4 (veteriner) PR #5 açık**, dal `faz-4-veteriner` — birleştirme kararı kullanıcıda. Testler: backend birim 412, entegrasyon 261 (~6 dk), web 306.
-2. **Kullanıcı tarayıcıda deneyecek:** Faz 3 (süt) ve Faz 4 (veteriner) ekranları henüz elle denenmedi. API ilk açılışta Faz 3+4 migration'larını ve demo veteriner verisini yükler; **ardından API bir kez yeniden başlatılmalı** (izin önbelleği). `DemoVetSeed` gerçek açılışta hiç çalıştırılmadı — hata çıkarsa ilk iş o.
-3. **Sıradaki: Faz 5 (mobil temel)** — çiftçi + çalışan uygulaması, offline süt toplama (`expo-sqlite`). Başlamadan önce yol haritasındaki Faz 5 kapsamını kullanıcıyla konuş.
-4. **Açık teknik notlar:** veteriner işlem düzeltmesi ve süt güzergah düzenlemesinde sunucu sürüm kontrolü yok (son yazan kazanır; geçmiş korunur); testhost belleği ~2 GB (WebApplicationFactory örnekleri); bildirim saklama kuralı ve DB kullanıcı ayrımı Faz 10'da.
+1. **Durum (2026-12-10 sonu):** Faz 0–4 ve Faz 5'in 1. parçası (mobil giriş) main'de (PR #1–#7). **Faz 5'in 2. parçası (çiftçi ekranları) bitti ama PR'ı henüz AÇILMADI:** dal `faz-5-ciftci-ekranlari`, GitHub'a gönderildi. Testler: backend birim 412 (son koşu giriş parçasında), entegrasyon 271 (~8 dk), web 308, mobil 178. Reviewer iki tur yaptı; açık kritik/önemli bulgu yok.
+2. **Kullanıcının telefonda denemesi bekleniyor** (aşağıdaki liste). Sorun çıkarsa düzelt; "tamam" derse PR aç, CI (Backend, Web, Mobile) yeşil olunca birleştir.
+3. **Sonra Faz 5'in 3. parçası:** internetsiz süt toplama (`expo-sqlite` + eşitleme) ve push bildirimleri (`expo-notifications`).
 
-**Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz ayrı dalda. Uzun işlerde ajan 10 dk sessiz kalınca durdurulabiliyor: ajanlara "uzun tek komut çalıştırma, testleri proje proje" de; takılırsa SendMessage ile kaldığı yerden devam ettir.
+### Telefonda deneme listesi — çiftçi ekranları (henüz yapılmadı)
 
-**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+**Başlatma:** Docker Desktop açık olmalı; telefonu USB ile bağla, kilidini aç. Komutları Windows Terminal'de çalıştır (eski tip pencerede yazı seçmek programı dondurur; donarsa Esc).
+
+```powershell
+# 1. terminal (API)
+cd C:\Proje\Multi-Koop\backend
+dotnet run --project src/MultiKoop.Api --launch-profile http
+
+# 2. terminal (uygulama)
+cd C:\Proje\Multi-Koop\mobile
+npm run telefon
+```
+
+Kablo çıkıp takılırsa `mobile` klasöründe `npm run baglan`. **Hesap:** demo çiftçi 3, TC `30000000328`, telefon `05550000103` (DEMO-003: 8 süt kaydı, 12 cari hareket, 2 hayvan). SMS kodu 1. terminalde "SAHTE SMS" satırında.
+
+- [ ] **1. Ana sayfa:** bakiye, süt, hayvan, fiyat, bildirim kartları görünüyor; her karta **tek** dokunuşla ekranı açılıyor. O gün süt kaydı yoksa kartın bunu yazması normal.
+- [ ] **2. Süt (önemli):** son 7 günün grafiği okunuyor; kayda dokununca ayrıntı açılıyor; önceki aya geçilebiliyor.
+- [ ] **3. Cari hesap:** en yeni kayıt üstte; özet tutarları ve "Alacağınız var" / "Borcunuz var" yazısı anlaşılıyor.
+- [ ] **4. Hayvanlarım:** işlemler, ilaçlar ve ödeme durumu görünüyor.
+- [ ] **5. Fiyatlar (önemli):** grafik ile altındaki liste uyuşuyor.
+- [ ] **6. Bildirimler:** süt bildiriminden süt ekranına geçiliyor; "Tümünü okundu" sonrası ana sayfadaki sayı sıfırlanıyor.
+- [ ] **7. Bağlantı kesilmesi:** Süt ekranı açıkken API'yi Ctrl+C ile durdur, aşağı çekip yenile; veriler kalıyor, "Son güncelleme" uyarısı çıkıyor.
+- [ ] **8. Büyük yazı (önemli):** telefonun yazı boyutunu büyütüp ekranları gez; taşan/üst üste binen yazı var mı? Grafiğin sol kenarındaki sayılar sıkışabilir (kütüphane sınırı).
+
+**Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
+
+**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`; program yolu `C:\Users\koses\AppData\Local\Programs\DockerDesktop\`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Test telefonu: Samsung SM-A325F, Android 13, Expo Go 58 kurulu. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); çiftçiler `NationalId.Complete("3000000"+i:00)` / `555000010i`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+
+---
+
+## 2026-12-10 — Oturum: Faz 4 kapanışı, Faz 5 mobil giriş ve çiftçi ekranları
+
+### Yapılanlar
+* **Faz 4 kapanışı:** kullanıcı Faz 3–4 ekranlarını tarayıcıda denedi, demo veteriner verisi test edildi; bulunan iki kusur (açılış sırası, istek günlüğü) düzeltildi. Güvenlik duyurusu çıkan paketler yamalı sürümlere sabitlendi. PR #5'i kullanıcı, PR #6'yı Claude birleştirdi.
+* **Faz 5, 1. parça (PR #7, birleşti):** Expo uygulama iskeleti, TC + PIN girişi, ilk giriş / PIN'imi unuttum, PIN değiştirme, çıkış, "Bağlantı yok" ekranı; CI'a Mobile işi; `npm run telefon` / `npm run baglan` kısayolları. Kullanıcı telefonda denedi, oturum API yeniden başlayınca da korundu.
+* **Faz 5, 2. parça (dal `faz-5-ciftci-ekranlari`, PR yok):** ana sayfa, süt, cari hesap, hayvanlar, fiyatlar, bildirimler (salt okunur).
+* Yol boyunca yakalanan hatalar: kart yüklenirken dokunuşun karşılıksız kalması; PIN değişirken oturumun kapanması ya da çıkıştan sonra dirilmesi; dönem yokken yanıltıcı "Bakiye yok"; kapalı dönemdeki kesintinin düzeltmesinin özet satırında ters işaretle görünmesi (web + mobil).
+
+### Alınan kararlar
+* PR açma ve birleştirmeyi Claude yürütür (kullanıcı).
+* Zayıf ağda yanıtı kaybolan oturum yenilemesi çalınma sayılmaz (kullanıcı; kural CLAUDE.md'de).
+* Faz 5 sırası: önce giriş + çiftçi ekranları, sonra internetsiz süt toplama + push (kullanıcı).
+* Claude'un seçtikleri, kullanıcıya söylendi, itiraz gelmedi ama ayrıca onay da alınmadı: alt menü yerine ana sayfa kartları; mobil cari hesapta en yeni kayıt üstte (web aynı); çiftçinin aldığı para "Borç" değil "Ödeme alındı".
+
+### Açık konular / Sıradaki adımlar
+* Yukarıdaki telefonda deneme → PR → birleştirme → Faz 5'in 3. parçası.
+* **Yayından önce konuşulacak:** zayıf ağ oturum kuralında süre sınırı yok; çalınan eski anahtar, çiftçi uygulamayı açana kadar fark edilmeyebilir. Öneri: ör. 7 günlük üst sınır.
+* Hayvan ayrıntısı ucu (`GetMyAnimal`) tutar/ödeme bilgisini yalnızca hayvan görme izniyle de döndürüyor. Bugün iki izin aynı rolde olduğu için sorun yok (mobil tutarı gizliyor); izinler ayrılırsa sunucuda da ayrılmalı.
+* Bilgisayardaki .NET 10.0.12 en az 10.0.16'ya güncellenmeli (güvenlik); sunucuda da.
+* Önceki oturumlardan: veteriner işlem düzeltmesi ve süt güzergah düzenlemesinde sunucu sürüm kontrolü yok (son yazan kazanır, geçmiş korunur); bildirim saklama kuralı ve DB kullanıcı ayrımı Faz 10'da.
 
 ---
 
