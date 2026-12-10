@@ -26,3 +26,21 @@ export function isTodayOrBeforeInTurkey(calendarDay: Dayjs, now: Date = new Date
 export function isBeforeTurkeyToday(day: string, now: Date = new Date()): boolean {
   return day < turkeyToday(now);
 }
+
+/** Türkiye duvar saati biçimi (tarih + saat; dilim bilgisi yok). */
+export const WALL_FORMAT = 'YYYY-MM-DD HH:mm';
+
+/** Türkiye'de şu anın duvar saati (`YYYY-MM-DD HH:mm`). */
+export function turkeyNowWall(now: Date = new Date()): string {
+  return inTurkey(now).format(WALL_FORMAT);
+}
+
+/** Türkiye duvar saatini (`YYYY-MM-DD HH:mm`) UTC ISO zaman damgasına çevirir (tarayıcı dilimi etkilemez). */
+export function turkeyWallToIso(wall: string): string {
+  return dayjs.tz(wall, TURKEY_TZ).toISOString();
+}
+
+/** UTC zaman damgasının Türkiye duvar saati karşılığı (`YYYY-MM-DD HH:mm`). */
+export function isoToTurkeyWall(iso: string): string {
+  return inTurkey(iso).format(WALL_FORMAT);
+}

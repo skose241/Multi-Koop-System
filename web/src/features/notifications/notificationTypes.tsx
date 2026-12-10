@@ -29,6 +29,15 @@ const TYPES: Record<string, TypeMeta> = {
     color: 'orange',
     link: { to: '/sutum', text: 'Sütüm sayfasına git', permission: 'Milk.Record.View.Own' },
   },
+  'vet.reminder': {
+    label: 'Veteriner kontrolü',
+    color: 'purple',
+    link: {
+      to: '/hayvanlarim?sekme=kontroller',
+      text: 'Yaklaşan kontrollere git',
+      permission: 'Vet.Records.View.Own',
+    },
+  },
 };
 
 /** Bildirim türüne göre etiket ve ilgili sayfaya bağlantı (bilinmeyen türlerde hiçbiri gösterilmez). */

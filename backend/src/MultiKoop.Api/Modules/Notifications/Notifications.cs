@@ -30,6 +30,8 @@ public static class NotificationTypes
     /// <summary>Süt kaydı (Faz 3): hanenin sorumlusuna; yalnızca miktar (hanenin kendi bilgisi), kişisel veri yok.</summary>
     public const string MilkRecorded = "milk.recorded";
     public const string MilkCorrected = "milk.corrected";
+    /// <summary>Veteriner kontrol hatırlatması (Faz 4): hanenin sorumlusuna; genel metin (küpe no dahil kişisel veri yok).</summary>
+    public const string VetReminder = "vet.reminder";
 }
 
 public sealed record NotificationDto(Guid Id, string Type, string Title, string Body, DateTimeOffset CreatedAt, bool IsRead);

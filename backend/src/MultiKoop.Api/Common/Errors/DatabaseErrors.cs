@@ -32,6 +32,15 @@ public static class DatabaseErrors
         ("ux_milk_routes_name", "Aynı adlı bir güzergah zaten var."),
         ("ux_milk_route_households_household", "Bir hane yalnızca bir güzergahta olabilir."),
         ("ix_price_items_code", "Aynı kodlu bir fiyat kalemi zaten var."),
+        ("ux_vet_animals_ear_tag", "Bu küpe numarası zaten kayıtlı."),
+        ("ux_vet_animal_ownerships_current", "Hayvanın sahipliği aynı anda başka biri tarafından değiştirildi; yenileyip tekrar deneyin."),
+        ("ux_vet_customers_vet_phone", "Bu telefon numarasıyla kayıtlı bir müşteriniz zaten var."),
+        ("ux_vet_price_items_vet_kind_name", "Aynı türde aynı adlı bir kalem zaten var."),
+        ("ux_vet_records_vet_request", "Bu istek kimliğiyle bir işlem zaten kaydedilmiş."),
+        ("ux_vet_payments_vet_request", "Bu istek kimliğiyle bir ödeme zaten kaydedilmiş."),
+        ("ux_vet_payment_allocations_pair", "Aynı ödeme aynı işleme iki kez dağıtılamaz."),
+        ("ux_vet_record_revisions_revision", "İşlem aynı anda başka biri tarafından düzeltildi; yenileyip tekrar deneyin."),
+        ("ux_vet_reminders_record", "Hatırlatma zaten kayıtlı; yenileyip tekrar deneyin."),
     ];
 
     private const string Fallback = "Kayıt çakışması: aynı bilgilerle başka bir kayıt zaten var. İşlemi yenileyip tekrar deneyin.";
@@ -58,6 +67,11 @@ public static class DatabaseErrors
         ["MKP08"] = (StatusCodes.Status409Conflict, ApiErrorCodes.MilkRecordImmutable, "Süt kaydının okunan değeri değiştirilemez ve kayıt silinemez; değişiklik düzeltme ile yapılır."),
         ["MKP09"] = (StatusCodes.Status409Conflict, ApiErrorCodes.MilkRecordImmutable, "Süt düzeltme geçmişi yalnızca eklenir."),
         ["MKP07"] = (StatusCodes.Status409Conflict, ApiErrorCodes.PeriodImmutable, "Kapanmış dönem yeniden açılamaz ya da silinemez; dönem tarih aralığı değiştirilemez."),
+        ["MKP10"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner fiyat geçmişi değiştirilemez; yeni fiyat yeni sürüm olarak eklenir."),
+        ["MKP11"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner ödeme dağıtımı değiştirilemez; ödeme iptal edilerek geri alınır."),
+        ["MKP12"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner ödemesi değiştirilemez ve silinemez; yalnızca bir kez iptal edilebilir."),
+        ["MKP13"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner işlemi silinemez ve düzeltme geçmişi yalnızca eklenir; işlem iptal edilir."),
+        ["MKP14"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetPaymentExceedsBalance, "Ödeme dağıtımı işlemin tutarını aşıyor ya da farklı veteriner/müşteriye ait ya da işlem iptal edilmiş; ödenen tutar işlem tutarının altına düşürülemez."),
     };
 
     public static PostgresException? FindTriggerError(Exception ex)
@@ -82,6 +96,9 @@ public static class DatabaseErrors
         if (FindUniqueViolation(ex) is not { } pg) return null;
         var constraint = pg.ConstraintName ?? "";
         var message = Messages.FirstOrDefault(m => constraint.Contains(m.Fragment, StringComparison.Ordinal)).Message ?? Fallback;
+        // Aynı istek kimliği eşzamanlı ve farklı içerik/müşteriyle gelirse (veteriner işlem/ödeme): istemci kimliği çakışması.
+        if (constraint.Contains("ux_vet_records_vet_request", StringComparison.Ordinal) || constraint.Contains("ux_vet_payments_vet_request", StringComparison.Ordinal))
+            return new ApiException(ApiErrorCodes.ClientIdReused, "Bu istek kimliği farklı bir işlemle kullanılmış.", StatusCodes.Status409Conflict);
         return new ApiException(ApiErrorCodes.Conflict, message, StatusCodes.Status409Conflict);
     }
 

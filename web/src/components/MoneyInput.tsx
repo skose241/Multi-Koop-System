@@ -11,16 +11,24 @@ export function MoneyInput({
   onChange,
   limits,
   'aria-label': ariaLabel,
+  width = 200,
+  disabled,
+  size,
 }: {
   value?: string;
   onChange?: (v: string) => void;
   limits: MoneyLimits;
   'aria-label'?: string;
+  width?: number;
+  disabled?: boolean;
+  size?: 'small' | 'middle' | 'large';
 }) {
   return (
     <Input
       inputMode="decimal"
-      style={{ width: 200 }}
+      style={{ width }}
+      disabled={disabled}
+      size={size}
       aria-label={ariaLabel}
       value={value}
       onChange={(e) => onChange?.(e.target.value)}

@@ -9,3 +9,4 @@ export * from './haneler/haneler.zod';
 export * from './kimlik-ve-yetki/kimlik-ve-yetki.zod';
 export * from './sistem/sistem.zod';
 export * from './süt-takip/süt-takip.zod';
+export * from './veteriner/veteriner.zod';

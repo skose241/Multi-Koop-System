@@ -7,6 +7,7 @@ using MultiKoop.Api.Modules.Ledger.Domain;
 using MultiKoop.Api.Modules.Milk.Domain;
 using MultiKoop.Api.Modules.Prices.Domain;
 using MultiKoop.Api.Modules.Settlement.Domain;
+using MultiKoop.Api.Modules.Veterinary.Domain;
 using MultiKoop.Api.Modules.Notifications;
 
 namespace MultiKoop.Api.Common.Persistence;
@@ -44,6 +45,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<MilkRoute> MilkRoutes => Set<MilkRoute>();
     public DbSet<MilkRouteHousehold> MilkRouteHouseholds => Set<MilkRouteHousehold>();
     public DbSet<MilkRouteCollector> MilkRouteCollectors => Set<MilkRouteCollector>();
+    public DbSet<Animal> Animals => Set<Animal>();
+    public DbSet<AnimalOwnership> AnimalOwnerships => Set<AnimalOwnership>();
+    public DbSet<VetCustomer> VetCustomers => Set<VetCustomer>();
+    public DbSet<VetPriceItem> VetPriceItems => Set<VetPriceItem>();
+    public DbSet<VetPriceVersion> VetPriceVersions => Set<VetPriceVersion>();
+    public DbSet<VetRecord> VetRecords => Set<VetRecord>();
+    public DbSet<VetRecordLine> VetRecordLines => Set<VetRecordLine>();
+    public DbSet<VetRecordAnimal> VetRecordAnimals => Set<VetRecordAnimal>();
+    public DbSet<VetRecordRevision> VetRecordRevisions => Set<VetRecordRevision>();
+    public DbSet<VetPayment> VetPayments => Set<VetPayment>();
+    public DbSet<VetPaymentAllocation> VetPaymentAllocations => Set<VetPaymentAllocation>();
+    public DbSet<VetReminder> VetReminders => Set<VetReminder>();
+    public DbSet<VetAnimalNote> VetAnimalNotes => Set<VetAnimalNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -7,6 +7,7 @@ import {
   LEDGER_VIEW_ANY,
   MILK_ENTRY_ANY,
   MILK_VIEW_ANY,
+  MY_ANIMALS_ANY,
   P,
   ROLES_ANY,
   SETTLEMENT_VIEW_ANY,
@@ -38,6 +39,18 @@ const MyMilkPage = lazy(() => import('./features/milk/MyMilkPage'));
 const MilkRoutesPage = lazy(() => import('./features/milk/RoutesPage'));
 const MilkRouteDetailPage = lazy(() => import('./features/milk/RouteDetailPage'));
 const MilkReconciliationPage = lazy(() => import('./features/milk/ReconciliationPage'));
+const VetRecordListPage = lazy(() => import('./features/vet/RecordListPage'));
+const VetNewRecordPage = lazy(() => import('./features/vet/NewRecordPage'));
+const VetRecordDetailPage = lazy(() => import('./features/vet/RecordDetailPage'));
+const VetPaymentPage = lazy(() => import('./features/vet/PaymentPage'));
+const VetCustomersPage = lazy(() => import('./features/vet/CustomersPage'));
+const VetAnimalsPage = lazy(() => import('./features/vet/AnimalsPage'));
+const VetAnimalDetailPage = lazy(() => import('./features/vet/AnimalDetailPage'));
+const VetPriceListPage = lazy(() => import('./features/vet/PriceListPage'));
+const VetIncomePage = lazy(() => import('./features/vet/IncomePage'));
+const VetUpcomingChecksPage = lazy(() => import('./features/vet/UpcomingChecksPage'));
+const MyAnimalsPage = lazy(() => import('./features/vet/MyAnimalsPage'));
+const MyAnimalDetailPage = lazy(() => import('./features/vet/MyAnimalDetailPage'));
 const UsersPage = lazy(() => import('./features/users/UsersPage'));
 const RolesPage = lazy(() => import('./features/roles/RolesPage'));
 const AuditLogPage = lazy(() => import('./features/audit/AuditLogPage'));
@@ -94,6 +107,36 @@ export const routes: RouteObject[] = [
           },
           { path: 'sut/mutabakat', element: guard([P.ReportsView], <MilkReconciliationPage />) },
           { path: 'sutum', element: guard([P.MilkViewOwn], <MyMilkPage />) },
+          { path: 'veteriner/islemler', element: guard([P.VetRecordsView], <VetRecordListPage />) },
+          {
+            path: 'veteriner/islemler/yeni',
+            element: guard([P.VetRecordsManage], <VetNewRecordPage />),
+          },
+          {
+            path: 'veteriner/islemler/:id',
+            element: guard([P.VetRecordsView], <VetRecordDetailPage />),
+          },
+          { path: 'veteriner/odemeler', element: guard([P.VetMarkPaid], <VetPaymentPage />) },
+          {
+            path: 'veteriner/musteriler',
+            element: guard([P.VetCustomersManage], <VetCustomersPage />),
+          },
+          { path: 'veteriner/hayvanlar', element: guard([P.VetAnimalsManage], <VetAnimalsPage />) },
+          {
+            path: 'veteriner/hayvanlar/:id',
+            element: guard([P.VetAnimalsManage], <VetAnimalDetailPage />),
+          },
+          { path: 'veteriner/fiyatlar', element: guard([P.VetPricesManage], <VetPriceListPage />) },
+          { path: 'veteriner/gelir', element: guard([P.VetReportsView], <VetIncomePage />) },
+          {
+            path: 'veteriner/kontroller',
+            element: guard([P.VetRecordsView], <VetUpcomingChecksPage />),
+          },
+          { path: 'hayvanlarim', element: guard(MY_ANIMALS_ANY, <MyAnimalsPage />) },
+          {
+            path: 'hayvanlarim/:id',
+            element: guard([P.VetAnimalsViewOwn], <MyAnimalDetailPage />),
+          },
           { path: 'kullanicilar', element: guard(USERS_ANY, <UsersPage />) },
           { path: 'roller', element: guard(ROLES_ANY, <RolesPage />) },
           { path: 'islem-kayitlari', element: guard(AUDIT_ANY, <AuditLogPage />) },

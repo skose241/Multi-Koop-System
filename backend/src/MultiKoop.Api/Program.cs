@@ -14,6 +14,7 @@ using MultiKoop.Api.Modules.Milk;
 using MultiKoop.Api.Modules.Prices;
 using MultiKoop.Api.Modules.Settlement;
 using MultiKoop.Api.Modules.System;
+using MultiKoop.Api.Modules.Veterinary;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -58,6 +59,7 @@ builder.Services.AddAuthModule(builder.Configuration, builder.Environment);
 builder.Services.AddLedgerModule(builder.Configuration);
 builder.Services.AddPricesModule();
 builder.Services.AddMilkModule(builder.Configuration, builder.Environment);
+builder.Services.AddVeterinaryModule(builder.Configuration);
 
 // Açılış: migration (Development/Testing), rol seed, değişmez kontrolü, ilk sistem sahibi, demo veri (yalnızca Development).
 builder.Services.AddHostedService<StartupInitializer>();
@@ -99,6 +101,7 @@ app.MapLedgerEndpoints();
 app.MapSettlementEndpoints();
 app.MapPricesEndpoints();
 app.MapMilkEndpoints();
+app.MapVeterinaryEndpoints();
 
 app.Run();
 
