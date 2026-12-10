@@ -3036,6 +3036,13 @@
               ],
               "format": "int32"
             }
+          },
+          {
+            "name": "newestFirst",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

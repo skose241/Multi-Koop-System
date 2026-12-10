@@ -181,6 +181,20 @@ public sealed class LedgerIntegrationTests : LedgerTestBase
     }
 
     [DbFact]
+    public async Task Statement_newest_first_is_the_exact_reverse_across_pages()
+    {
+        var h = await Farmer();
+        for (var i = 1; i <= 5; i++) await Charge(h.HouseholdId!.Value, 1m, 10m * i);
+        async Task<List<Guid>> Ids(string query) => (await Ok(await As(h).GetAsync($"/api/ledger/households/{h.HouseholdId}/statement?{query}")))
+            .GetProperty("entries").GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+
+        var oldest = await Ids("pageSize=10");
+        Assert.Equal(5, oldest.Count);
+        List<Guid> newest = [.. await Ids("pageSize=2&page=1&newestFirst=true"), .. await Ids("pageSize=2&page=2&newestFirst=true"), .. await Ids("pageSize=2&page=3&newestFirst=true")];
+        Assert.Equal(Enumerable.Reverse(oldest), newest);
+    }
+
+    [DbFact]
     public async Task Statement_shows_actor_and_reversal_flags_and_pages_chronologically()
     {
         var h = await Farmer();
