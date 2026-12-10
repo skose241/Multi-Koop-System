@@ -6,6 +6,8 @@
   "scripts": {
     "start": "expo start --localhost",
     "android": "expo start --localhost --android",
+    "baglan": "adb reverse tcp:5080 tcp:5080 && adb reverse tcp:8081 tcp:8081",
+    "telefon": "npm run baglan && npm run android",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

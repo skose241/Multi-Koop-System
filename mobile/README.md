@@ -23,6 +23,10 @@ Uygulama Expo Go içinde çalışır; özel native modül yoktur. Önce Android 
    npx expo start --localhost --android   # ya da: npm run android
    ```
 
+   3. ve 4. adımın kısayolu: `npm run telefon`. Kablo çıkıp takılırsa yönlendirmeler silinir ("Something went wrong"
+      hatası); başka bir terminalde `npm run baglan` yazıp uygulamayı yeniden açın. Metro yanıt vermiyorsa terminalde
+      metin seçili kalmış olabilir (Windows süreci dondurur): terminale tıklayıp Esc'e basın.
+
    Telefonda Expo Go (SDK 58) yüklü olmalıdır. Çalışma bitince Metro'yu kapatın (Ctrl+C).
 
 ## API adresi
