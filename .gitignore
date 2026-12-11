@@ -21,3 +21,11 @@ Thumbs.db
 # Firebase (push): gizli servis anahtarı asla. google-services.json gizli sayılmaz ama depo herkese açık ve içinde API anahtarı var.
 google-services.json
 *firebase-adminsdk*.json
+
+# Derleme çıktıları. Alt klasörlerde de yazılı; EAS bulut derlemesi yalnızca bu kök dosyaya uyduğu için burada da durur.
+node_modules/
+bin/
+obj/
+dist/
+coverage/
+.expo/
