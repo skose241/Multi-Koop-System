@@ -9,8 +9,10 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-11):** Faz 0–4 ile Faz 5'in 1. ve 2. parçası main'de (PR #1–#8). **Faz 5 3A (internetsiz süt toplama):** kullanıcı telefonda deneme listesinden sonra "tamam" dedi (madde madde sonuç yazmadı); `faz-5-internetsiz-sut` dalından PR açıldı, CI yeşil olunca birleştirilecek. Önce `gh pr list --state all` ile birleşip birleşmediğine bak.
-2. **Sıradaki 3B: push bildirimleri.** Expo Go'da çalışmaz, kendi deneme uygulamamız derlenecek. Kullanıcının Firebase + Expo hesabı açması gerekir (paket adı `tr.multikoop.mobil`; `google-services.json` repoya girebilir, gizli servis anahtarı yalnızca Expo hesabına yüklenir). Süt push metninde kg yazmaz.
+1. **Durum (2026-12-11):** Faz 0–5'in kodu tamam. Faz 5'in son parçası 3B (push) `faz-5-push` dalından PR ile geliyor; `gh pr list --state all` ile birleştiğine bak. Testler: backend birim 424, entegrasyon 296, mobil 332.
+2. **Sıradaki: Faz 6 — Alışveriş Merkezi ve Avans** (`docs/yol-haritasi.md`). Önce plan çıkar, kararları kullanıcıya sor, onaydan sonra başla.
+
+**Telefonda çalıştırma:** artık Expo Go değil, telefonda kurulu kendi uygulamamız (EAS `development` derlemesi; proje `@skose241/multikoop-mobile`). Terminaller: API `dotnet run --project src/MultiKoop.Api --launch-profile http` (backend), `npm run telefon` (mobile), `npm run dev` (web). Yeni native paket eklenince yeniden derlemek gerekir: `npx eas-cli build --profile development --platform android`. `google-services.json` yalnızca bilgisayarda (`mobile/`) ve EAS değişkeninde; depo herkese açık olduğu için repoya konmaz. Firebase gizli anahtarı yalnızca Expo hesabında.
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
 
@@ -24,12 +26,16 @@ En yeni oturum en üstte yer alır.
 * Kullanıcı çiftçi ekranlarını telefonda denedi; PR #8 birleşti.
 * **3A:** sunucuda toplayıcı paketi ucu; mobilde telefondaki SQLite kuyruğu, eşitleme, internetsiz açılış, toplama ekranları.
 * İncelemelerde bulunup düzeltilen başlıca hatalar: yanıtı kaybolmuş kaydın silinebilmesi; saat değişince yanlış güne kayıt; reddedilen kaydın iz bırakmadan kapanması; bağlantı yokken kaydın kilitlenmesi.
+* PR #9 (3A) birleşti.
+* **3B (push):** bildirimle aynı transaction'da kuyruk, Expo'ya gönderim ve sonuç takibi; metin bildirim türünden üretilir; telefon kaydı tanınan cihaza bağlı (çıkışta kesilir); mobilde izin, dokununca ekran açma, Ayarlar'da uyarı. Kullanıcı telefonda denedi, "tamam" dedi; sunucu kayıtları da uyuştu.
 
 ### Alınan kararlar
 * Kullanıcı: mevcut sade tasarımla devam; hane listesi telefona iner (ad + üye no); çakışmada sunucu geçerli; süt push metninde kg yok (CLAUDE.md'de).
 * Claude'un seçtikleri, kullanıcıya söylendi, ayrıca onay alınmadı: "Anladım" öncesi "Muhasebeye söylediniz mi?" sorusu; saat şüpheliyse tarih sorusu; bağlantı yokken gönderim denenmemesi.
 
 ### Açık konular / Sıradaki adımlar
+* Bağlantısız "Yine de bu telefondan çık" sunucuya ulaşmaz; o telefona bir süre genel metinli push gelebilir.
+* Expo'ya gönderim için erişim belirteci (`Push:ExpoAccessToken`) yayından önce açılmalı.
 * Telefondaki hane adları ve kg kayıtları şifresiz; gerçek verili demodan önce şifreleme kararlaştırılmalı.
 * Süt kaydı izni kaldırılan kişinin telefonunda bekleyen kayıt kalırsa ekranına ulaşamaz (nadir).
 * Pasif hane hatası sunucuda genel `conflict` koduyla dönüyor; ayrı kod istemci metnini netleştirir.
