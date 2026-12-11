@@ -11,6 +11,6 @@
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize"
     },
-    "plugins": ["expo-secure-store", "expo-font"]
+    "plugins": ["expo-secure-store", "expo-font", "expo-sqlite"]
   }
 }

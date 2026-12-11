@@ -30,3 +30,20 @@ export const sessionEpoch = {
   get: () => epoch,
   bump: () => ++epoch,
 };
+
+/**
+ * Sunucunun kimliğini DOĞRULADIĞI (`/api/me` başarılı) kullanıcı ve o andaki oturum sayacı. Telefondaki süt kuyruğu
+ * yalnızca bu kullanıcının satırları için ve sayaç değişmediği sürece gönderilir.
+ */
+export interface VerifiedUser {
+  userId: string;
+  epoch: number;
+}
+let verified: VerifiedUser | null = null;
+export const verifiedUser = {
+  /** Oturum sayacı değiştiyse (çıkış/giriş) doğrulama geçersizdir. */
+  get: (): VerifiedUser | null => (verified && verified.epoch === epoch ? verified : null),
+  set: (value: VerifiedUser | null) => {
+    verified = value;
+  },
+};

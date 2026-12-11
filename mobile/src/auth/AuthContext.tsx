@@ -1,23 +1,35 @@
 import { useQueryClient } from '@tanstack/react-query';
+import NetInfo from '@react-native-community/netinfo';
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
 import { endSession, persistTokens, refreshSession, waitForRefresh } from '../api/client';
 import { ApiError, STORAGE_ERROR_CODE } from '../api/errors';
 import { logout } from '../api/generated/endpoints/giriş/giriş';
 import { getMe } from '../api/generated/endpoints/kimlik-ve-yetki/kimlik-ve-yetki';
 import type { AuthTokensDto, MeDto } from '../api/generated/model';
-import { accessTokenStore, sessionEpoch, setSessionExpiredHandler } from '../api/session';
+import {
+  accessTokenStore,
+  sessionEpoch,
+  setSessionExpiredHandler,
+  verifiedUser,
+} from '../api/session';
 import { tokenStorage } from '../api/tokenStorage';
 import { SessionStorageError } from '../features/auth/authErrors';
+import { OFFLINE_RECONNECT_MS } from '../offline/limits';
+import { getOfflineStore } from '../offline/store';
+import type { OfflineProfile } from '../offline/types';
 
-type Status = 'loading' | 'authenticated' | 'anonymous' | 'unavailable';
+/** `offline`: ağ yokken, daha önce giriş yapmış toplayıcı için yalnızca süt toplama ekranları açık. */
+type Status = 'loading' | 'authenticated' | 'anonymous' | 'unavailable' | 'offline';
 
 /** "Bağlantı yok" ekranının nedeni: ağ, sunucu hatası ya da telefonun güvenli deposu. */
 export type UnavailableReason = 'network' | 'server' | 'storage';
@@ -31,11 +43,25 @@ export function classifyUnavailable(error: unknown): UnavailableReason {
 }
 
 const EXPIRED_NOTICE = 'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.';
+export const MILK_CREATE_PERMISSION = 'Milk.Record.Create';
+/** Bağlantı gelince normal moda geçişin, açık bir forma yer bırakmak için bekleme süresi. */
+const RELEASE_DELAY_MS = 400;
 
 export interface AuthContextValue {
   status: Status;
   me: MeDto | null;
   unavailableReason: UnavailableReason;
+  /** İnternetsiz toplama modunda: telefonda saklı profil (yalnızca kimlik, ad). */
+  offlineProfile: OfflineProfile | null;
+  /** Sunucunun kimliğini doğruladığı kullanıcı (internetsiz modda bağlantı gelene kadar null). */
+  verifiedUserId: string | null;
+  /** İnternetsiz moddayken bağlantı geldi ve normal moda geçiş, açık forma yer bırakmak için bekliyor. */
+  onlineReady: boolean;
+  /**
+   * İnternetsiz modda ekranın açık bir formu varsa çağrılır; bırakılana kadar normal moda geçilmez (yazılmakta olan değer
+   * kaybolmaz). Dönen işlev bırakır.
+   */
+  holdOffline: () => () => void;
   /** Sunucudan gelen izinlere bakar (rol adına değil). */
   hasPermission: (permission: string) => boolean;
   /** Oturum yerelde bittiğinde giriş ekranında gösterilen bilgi (süre doldu, PIN değişti vb.). */
@@ -51,6 +77,7 @@ export interface AuthContextValue {
    * Çıkış: uçuştaki refresh beklenir, sunucuda EN GÜNCEL belirteçle oturum + cihaz tanıması iptal edilir, sonra yerel
    * belirteçler ve önbellek silinir. Sunucuya ulaşılamazsa ya da depo okunamazsa oturum korunur ve false döner.
    * `force`: beklemeden yalnızca yerel temizlik yapar (`notice` giriş ekranında gösterilir).
+   * Telefondaki GÖNDERİLMEMİŞ süt kayıtları silinmez; yalnızca hane listesi (paket) ve çevrimdışı profil silinir.
    */
   signOut: (options?: { force?: boolean; notice?: string }) => Promise<boolean>;
   /** Geçici hata sonrası oturum geri alımını yeniden dener. */
@@ -59,49 +86,143 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** Paket ve çevrimdışı profil silinir; kuyruk (gönderilmemiş kayıtlar) KORUNUR. Hata sessizdir. */
+async function clearOfflineSession(): Promise<void> {
+  try {
+    await (await getOfflineStore()).clearSessionData();
+  } catch {
+    // yerel veritabanı açılamadıysa yapılacak bir şey yok
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<Status>('loading');
+  const [status, setStatusState] = useState<Status>('loading');
   const [me, setMe] = useState<MeDto | null>(null);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [unavailableReason, setUnavailableReason] = useState<UnavailableReason>('network');
   const [attempt, setAttempt] = useState(0);
+  const [offlineProfile, setOfflineProfile] = useState<OfflineProfile | null>(null);
+  const [verifiedUserId, setVerifiedUserId] = useState<string | null>(null);
+  const [onlineReady, setOnlineReady] = useState(false);
+
+  const statusRef = useRef<Status>('loading');
+  const holdsRef = useRef(0);
+  const pendingMeRef = useRef<MeDto | null>(null);
+  const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnecting = useRef(false);
+  const clearing = useRef<Promise<void>>(Promise.resolve());
+
+  const setStatus = useCallback((s: Status) => {
+    statusRef.current = s;
+    setStatusState(s);
+  }, []);
 
   const reset = useCallback(
     (notice: string | null) => {
       accessTokenStore.set(null);
+      verifiedUser.set(null);
+      pendingMeRef.current = null;
+      setOnlineReady(false);
+      setVerifiedUserId(null);
+      setOfflineProfile(null);
       setMe(null);
       setLoginNotice(notice);
       setStatus('anonymous');
       queryClient.clear();
+      // Oturum bitti (çıkış, 401/403): hane listesi ve profil silinir; gönderilmemiş kayıtlar KALIR.
+      clearing.current = clearOfflineSession();
     },
-    [queryClient],
+    [queryClient, setStatus],
   );
 
-  const markUnavailable = useCallback((error: unknown) => {
-    setUnavailableReason(classifyUnavailable(error));
-    setStatus('unavailable');
+  const markUnavailable = useCallback(
+    (error: unknown) => {
+      setUnavailableReason(classifyUnavailable(error));
+      setStatus('unavailable');
+    },
+    [setStatus],
+  );
+
+  /**
+   * Açılışta ağ/sunucu hatası: daha önce bu telefonda giriş yapmış ve süt kaydı izni olan kullanıcı için
+   * internetsiz toplama moduna geçilir. Saklı refresh belirteci olduğu için buraya gelinmiştir (belirteç yoksa `invalid`
+   * döner). Güvenli depo hatasında geçilmez.
+   */
+  const tryOffline = useCallback(
+    async (error: unknown, epoch: number): Promise<boolean> => {
+      if (classifyUnavailable(error) === 'storage') return false;
+      let profile: OfflineProfile | null;
+      try {
+        profile = await (await getOfflineStore()).getProfile();
+      } catch {
+        return false;
+      }
+      if (!profile || sessionEpoch.get() !== epoch) return false;
+      setOfflineProfile(profile);
+      setStatus('offline');
+      return true;
+    },
+    [setStatus],
+  );
+
+  /** Profil, doğrulanmış kullanıcı için yazılır; izin kalktıysa silinir. Oturum bu arada bittiyse yazılmaz. */
+  const syncProfile = useCallback(async (user: MeDto, epoch: number) => {
+    try {
+      const repo = await getOfflineStore();
+      if (sessionEpoch.get() !== epoch) return;
+      if (user.permissions.includes(MILK_CREATE_PERMISSION)) {
+        await repo.saveProfile(user.userId, user.fullName, new Date().toISOString());
+      } else {
+        await repo.clearSessionData();
+      }
+    } catch {
+      // yerel veritabanı yoksa yalnızca internetsiz mod kullanılamaz
+    }
   }, []);
+
+  /** Doğrulanmış kullanıcıyı uygular. İnternetsiz modda açık form varsa görünür geçiş bırakılana kadar bekler. */
+  const applyMe = useCallback(
+    (user: MeDto) => {
+      if (statusRef.current === 'offline' && holdsRef.current > 0) {
+        pendingMeRef.current = user;
+        setOnlineReady(true);
+        return;
+      }
+      pendingMeRef.current = null;
+      setOnlineReady(false);
+      setOfflineProfile(null);
+      setMe(user);
+      setStatus('authenticated');
+    },
+    [setStatus],
+  );
 
   /** Kullanıcı bilgisini çeker; yanıt geldiğinde oturum değiştiyse (çıkış/başka kullanıcı) sonucu yok sayar. */
   const loadMe = useCallback(
-    async (epoch: number) => {
+    async (epoch: number, mode: 'signin' | 'bootstrap' | 'reconnect' = 'signin') => {
       try {
         const response = await getMe();
         if (sessionEpoch.get() !== epoch) return;
-        setMe(response.data);
-        setStatus('authenticated');
+        verifiedUser.set({ userId: response.data.userId, epoch });
+        setVerifiedUserId(response.data.userId);
+        void syncProfile(response.data, epoch);
+        applyMe(response.data);
       } catch (e) {
         if (sessionEpoch.get() !== epoch) return;
         // 401 ise istemci oturumu zaten bitirdi (reset); diğer hatalarda bağlantı sorunu gösterilir.
-        if (!(e instanceof ApiError && e.status === 401)) markUnavailable(e);
+        if (e instanceof ApiError && e.status === 401) return;
+        if (mode === 'reconnect') return; // internetsiz modda kal
+        if (mode === 'bootstrap' && (await tryOffline(e, epoch))) return;
+        if (sessionEpoch.get() === epoch) markUnavailable(e);
       }
     },
-    [markUnavailable],
+    [applyMe, markUnavailable, syncProfile, tryOffline],
   );
 
   // Uygulama açılışında saklı refresh belirteciyle oturum geri alınır.
-  // Yalnızca 401/403'te anonim olunur; geçici hatada belirteçler korunur ve "bağlantı yok" gösterilir.
+  // Yalnızca 401/403'te anonim olunur; geçici hatada belirteçler korunur ve "bağlantı yok" (ya da, süt toplama izni olan
+  // bir kullanıcı için, internetsiz toplama modu) gösterilir.
   useEffect(() => {
     let cancelled = false;
     const epoch = sessionEpoch.get();
@@ -112,18 +233,82 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (endSession(epoch, false)) reset(null);
         return;
       }
-      if (result.kind === 'error') return markUnavailable(result.error);
-      await loadMe(epoch);
+      if (result.kind === 'error') {
+        if (await tryOffline(result.error, epoch)) return;
+        if (!cancelled && sessionEpoch.get() === epoch) markUnavailable(result.error);
+        return;
+      }
+      await loadMe(epoch, 'bootstrap');
     })();
     return () => {
       cancelled = true;
     };
-  }, [loadMe, reset, markUnavailable, attempt]);
+  }, [loadMe, reset, markUnavailable, tryOffline, attempt]);
 
   const retryBootstrap = useCallback(() => {
     setStatus('loading');
     setAttempt((n) => n + 1);
-  }, []);
+  }, [setStatus]);
+
+  /** İnternetsiz moddayken sessizce oturumu yenilemeyi dener (ekran değişmez). */
+  const reconnect = useCallback(async () => {
+    if (reconnecting.current || statusRef.current !== 'offline' || pendingMeRef.current) return;
+    reconnecting.current = true;
+    const epoch = sessionEpoch.get();
+    try {
+      const result = await refreshSession(epoch);
+      if (result.kind === 'stale' || sessionEpoch.get() !== epoch) return;
+      if (result.kind === 'invalid') {
+        if (endSession(epoch, false)) reset(null);
+        return;
+      }
+      if (result.kind === 'error') return;
+      await loadMe(epoch, 'reconnect');
+    } finally {
+      reconnecting.current = false;
+    }
+  }, [loadMe, reset]);
+
+  useEffect(() => {
+    if (status !== 'offline') return;
+    const timer = setInterval(() => void reconnect(), OFFLINE_RECONNECT_MS);
+    const appSub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void reconnect();
+    });
+    const netSub = NetInfo.addEventListener((state) => {
+      if (state?.isConnected !== false) void reconnect();
+    });
+    return () => {
+      clearInterval(timer);
+      appSub.remove();
+      netSub?.();
+    };
+  }, [status, reconnect]);
+
+  const holdOffline = useCallback(() => {
+    holdsRef.current += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      holdsRef.current -= 1;
+      if (holdsRef.current > 0) return;
+      // Hemen değil: yeni ekran (ör. "sıradaki hane") kendi tutuşunu alabilsin.
+      if (releaseTimer.current) clearTimeout(releaseTimer.current);
+      releaseTimer.current = setTimeout(() => {
+        releaseTimer.current = null;
+        const pending = pendingMeRef.current;
+        if (holdsRef.current === 0 && pending && statusRef.current === 'offline') applyMe(pending);
+      }, RELEASE_DELAY_MS);
+    };
+  }, [applyMe]);
+
+  useEffect(
+    () => () => {
+      if (releaseTimer.current) clearTimeout(releaseTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     setSessionExpiredHandler(() => reset(EXPIRED_NOTICE));
@@ -142,8 +327,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (tokens: AuthTokensDto) => {
       // Yeni oturum: uçuştaki eski refresh/istek/getMe sonuçları artık uygulanmaz.
       const epoch = sessionEpoch.bump();
+      verifiedUser.set(null);
       queryClient.clear();
       setMe(null);
+      setVerifiedUserId(null);
+      // Önceki kullanıcıdan kalan hane listesi/profil yeni oturuma geçmesin (kuyruğa dokunulmaz); yeni profil, kimlik
+      // doğrulanınca (getMe) yazılır.
+      void clearOfflineSession();
       if (!(await store(tokens, epoch))) return;
       setLoginNotice(null);
       await loadMe(epoch);
@@ -183,6 +373,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Ekran depoyu beklemez: depo yanıt vermese de kullanıcı çıkabilir (silme sırada kalır).
       reset(options?.notice ?? null);
       await cleared;
+      await clearing.current;
       return true;
     },
     [reset],
@@ -193,14 +384,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       me,
       unavailableReason,
-      hasPermission: (p: string) => me?.permissions.includes(p) ?? false,
+      offlineProfile,
+      verifiedUserId,
+      onlineReady,
+      holdOffline,
+      hasPermission: (p: string) =>
+        status === 'offline'
+          ? p === MILK_CREATE_PERMISSION
+          : (me?.permissions.includes(p) ?? false),
       loginNotice,
       signIn,
       replaceTokens,
       signOut,
       retryBootstrap,
     }),
-    [status, me, unavailableReason, loginNotice, signIn, replaceTokens, signOut, retryBootstrap],
+    [
+      status,
+      me,
+      unavailableReason,
+      offlineProfile,
+      verifiedUserId,
+      onlineReady,
+      holdOffline,
+      loginNotice,
+      signIn,
+      replaceTokens,
+      signOut,
+      retryBootstrap,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

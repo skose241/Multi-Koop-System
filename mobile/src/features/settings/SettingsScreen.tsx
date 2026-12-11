@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Text } from 'react-native-paper';
 import { useAuth } from '../../auth/AuthContext';
 import { BigButton } from '../../components/BigButton';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Notice } from '../../components/Notice';
 import { Screen } from '../../components/Screen';
 import { useNotice } from '../../components/useNotice';
+import { SignOutDialog } from '../collect/UnsentSignOut';
+import { getOfflineStore } from '../../offline/store';
 import type { AppStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Settings'>;
@@ -15,8 +16,8 @@ const FAILED_MESSAGE =
   'Çıkış yapılamadı: sunucuya ya da telefonun güvenli deposuna ulaşılamadı. Tekrar deneyin.';
 
 export default function SettingsScreen({ navigation }: Props) {
-  const { signOut } = useAuth();
-  const [confirm, setConfirm] = useState(false);
+  const { signOut, me } = useAuth();
+  const [confirm, setConfirm] = useState<'normal' | 'force' | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed, tick] = useNotice<string>();
 
@@ -32,6 +33,19 @@ export default function SettingsScreen({ navigation }: Props) {
     }
   };
 
+  /** Zorla çıkış: gönderilmemiş kayıt yoksa hemen; varsa önce sayıyla uyarılır. */
+  const requestForceExit = async () => {
+    let unsent: number;
+    try {
+      const c = await (await getOfflineStore()).countUnsent(me?.userId);
+      unsent = c.pending + c.problem;
+    } catch {
+      unsent = 0;
+    }
+    if (unsent > 0) setConfirm('force');
+    else void doSignOut(true);
+  };
+
   return (
     <Screen scrollToTopKey={tick}>
       {failed && (
@@ -44,7 +58,7 @@ export default function SettingsScreen({ navigation }: Props) {
           <BigButton mode="outlined" loading={busy} onPress={() => void doSignOut(false)}>
             Tekrar dene
           </BigButton>
-          <BigButton mode="outlined" disabled={busy} onPress={() => void doSignOut(true)}>
+          <BigButton mode="outlined" disabled={busy} onPress={() => void requestForceExit()}>
             Yine de bu telefondan çık
           </BigButton>
         </>
@@ -56,19 +70,29 @@ export default function SettingsScreen({ navigation }: Props) {
         buttonColor="#B00020"
         loading={busy && !failed}
         disabled={busy}
-        onPress={() => setConfirm(true)}
+        onPress={() => setConfirm('normal')}
       >
         Çıkış yap
       </BigButton>
-      <ConfirmDialog
-        visible={confirm}
-        title="Çıkış yapılsın mı?"
-        message="Çıkış yaparsanız bu telefon tanınmaz olur; tekrar girişte PIN'iniz gerekir."
+      <SignOutDialog
+        visible={confirm !== null}
+        userId={me?.userId}
+        title={confirm === 'force' ? 'Bu telefondan çıkılsın mı?' : 'Çıkış yapılsın mı?'}
+        message={
+          confirm === 'force'
+            ? "Bu telefondaki oturum silinir ve tekrar girişte PIN'iniz gerekir. Sunucudaki oturum bir süre açık kalabilir."
+            : "Çıkış yaparsanız bu telefon tanınmaz olur; tekrar girişte PIN'iniz gerekir."
+        }
         confirmLabel="Evet, çıkış yap"
-        onCancel={() => setConfirm(false)}
+        onCancel={() => setConfirm(null)}
+        onSendFirst={() => {
+          setConfirm(null);
+          navigation.navigate('CollectQueue');
+        }}
         onConfirm={() => {
-          setConfirm(false);
-          void doSignOut(false);
+          const force = confirm === 'force';
+          setConfirm(null);
+          void doSignOut(force);
         }}
       />
     </Screen>

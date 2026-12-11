@@ -23,6 +23,7 @@ import { useTurkeyToday } from '../../lib/useTurkeyToday';
 import type { AppStackParamList } from '../../navigation/types';
 import { periodText } from '../ledger/LedgerScreen';
 import { hasMilkRecord } from '../milk/milkData';
+import { CollectHomeCard } from '../collect/CollectHomeCard';
 import { QueryCard } from './QueryCard';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Home'>;
@@ -38,6 +39,9 @@ export default function HomeScreen({ navigation }: Props) {
       <Text variant="headlineSmall" accessibilityRole="header">
         {me ? `Merhaba, ${me.fullName}` : 'Merhaba'}
       </Text>
+      {hasPermission('Milk.Record.Create') && (
+        <CollectHomeCard onPress={() => navigation.navigate('Collect')} />
+      )}
       {householdId === null ? (
         <Notice kind="info">
           Hesabınıza bağlı bir hane yok; bu yüzden süt, cari hesap ve hayvan bilgileri gösterilmez.
