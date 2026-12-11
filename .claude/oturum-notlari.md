@@ -15,7 +15,7 @@ En yeni oturum en üstte yer alır.
 
 ### Telefonda deneme listesi — internetsiz süt toplama (henüz yapılmadı)
 
-**Başlatma:** Docker Desktop açık, telefon USB ile bağlı ve kilidi açık. 1. terminal: `cd C:\Proje\Multi-Koopackend` → `dotnet run --project src/MultiKoop.Api --launch-profile http`. 2. terminal: `cd C:\Proje\Multi-Koop\mobile` → `npm run telefon`. **Hesap:** süt toplayıcı TC `40000000396`, telefon `5550000203`. "İnternet yok" durumu **API'yi Ctrl+C ile durdurarak** denenir (uçak modu USB bağlantısını kesmez).
+**Başlatma:** Docker Desktop açık, telefon USB ile bağlı ve kilidi açık. 1. terminal: `cd C:\Proje\Multi-Koop\backend` → `dotnet run --project src/MultiKoop.Api --launch-profile http`. 2. terminal: `cd C:\Proje\Multi-Koop\mobile` → `npm run telefon`. **Hesap:** süt toplayıcı TC `40000000396`, telefon `5550000203`. "İnternet yok" durumu **API'yi Ctrl+C ile durdurarak** denenir (uçak modu USB bağlantısını kesmez).
 
 - [ ] **1. İnternetli kayıt:** "Süt toplama" kartı → hane → kg → Kaydet → "Gönderildi".
 - [ ] **2. Kaydet, sıradaki hane:** sıradaki boş haneye geçiyor; hane, tarih ve sağım ekranda açık.
