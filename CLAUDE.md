@@ -244,6 +244,8 @@ Projede 2 farklı bildirim türü olacaktır:
 * Toplayıcı kendi kaydını **toplama günü içinde veya kaydı sisteme girdiği gün içinde** düzeltebilir (toplama günü en çok 2 gün geride); daha sonrasını muhasebe düzeltir. Muhasebenin girdiği kayıtlar güzergah dışı sayılmaz. Pasif haneye süt kaydı girilemez. Toplayıcı tutar/fiyat görmez. Süt kaydından doğan cari kayıt yalnızca süt düzeltmesiyle düzeltilir.
 * Bir fiyat kaleminin **hiç fiyatı yoksa ilk fiyat bugünden** geçerli girilebilir; sonraki fiyatlar en erken yarın.
 * Toplayıcı geçmiş tarihli süt kaydını **en çok 2 gün geriye** girebilir; daha eskisini muhasebe girer. "Her süt kaydını düzeltme" izni **mali izindir** (yalnızca YK yönetir).
+* *(2026-12-11, kullanıcı kararları)* **İnternetsiz toplama:** Toplayıcının telefonuna tüm aktif hanelerin yalnızca **adı ve üye numarası** iner (güzergah dışı arama internetsiz çalışsın diye); TC ve telefon inmez.
+* **Çakışma:** Aynı sağıma başka kayıt daha önce girilmişse **sunucudaki kayıt geçerli kalır**; toplayıcı iki değeri de görür, fark varsa muhasebeye başvurur.
 
 ### Veteriner
 
@@ -276,7 +278,7 @@ Projede 2 farklı bildirim türü olacaktır:
 ### Kimlik Doğrulama Ekleri
 
 * TC kimlik no şifreli saklanır; arama için ayrıca HMAC hash tutulur. KVKK gereklilikleri (aydınlatma metni, açık rıza, log saklama süresi) planlanır.
-* Push bildirim içeriğine kişisel veri konmaz.
+* Push bildirim içeriğine kişisel veri konmaz. Süt bildiriminin push metninde **kg yazmaz** ("Yeni süt kaydınız var"); miktar yalnızca uygulama içinde görünür. *(2026-12-11, kullanıcı kararı)*
 
 ### Cihaz Tanıma ve Kilit
 
