@@ -24,6 +24,7 @@ import AnimalScreen from '../features/vet/AnimalScreen';
 import AnimalsScreen from '../features/vet/AnimalsScreen';
 import ChangePinScreen from '../features/settings/ChangePinScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
+import { navigationRef } from './navigationRef';
 import type { AppStackParamList, AuthStackParamList } from './types';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -109,7 +110,7 @@ export function RootNavigator() {
 
   // Giriş durumuna göre ayrı yığınlar: çıkışta geri tuşuyla korumalı ekrana dönülemez.
   return (
-    <NavigationContainer key="app">
+    <NavigationContainer key="app" ref={navigationRef}>
       {status === 'authenticated' ? (
         <AppStack.Navigator screenOptions={headerOptions}>
           <AppStack.Screen name="Home" component={HomeScreen} options={{ title: 'Multi-Koop' }} />

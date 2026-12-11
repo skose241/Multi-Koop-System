@@ -14,6 +14,7 @@ using MultiKoop.Api.Common.Persistence;
 using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Modules.Access.Domain;
 using MultiKoop.Api.Modules.Households.Domain;
+using MultiKoop.Api.Modules.Notifications;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)] // ortak test veritabanı; başlangıç işleri (seed) yarışmasın
 
@@ -24,6 +25,8 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
 {
     /// <summary>Gönderilen SMS'leri tutar (gerçek SMS yok).</summary>
     public CapturingSmsSender Sms { get; } = new();
+    /// <summary>Gönderilen push'ları tutar (Expo'ya hiçbir şey gitmez).</summary>
+    public CapturingPushSender Push { get; } = new();
     /// <summary>Zamanı ileri alınabilen saat (kilit/oturum süresi testleri).</summary>
     public MutableTimeProvider Clock { get; } = new();
 
@@ -38,6 +41,7 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
         builder.UseSetting("Initialization:RunInTesting", "true");
         ApplySecuritySettings(builder);
         builder.UseSetting("Auth:Worker:Enabled", "false"); // testler işleri açıkça çalıştırır (RunJobs)
+        builder.UseSetting("Push:Enabled", "false"); // testler push işlerini açıkça çalıştırır (RunPush)
         builder.UseSetting("Auth:RateLimit:PerMinute", "1000000");
         builder.UseSetting("Auth:Otp:ResendCooldownSeconds", "0");
         foreach (var (k, v) in extraSettings ?? []) builder.UseSetting(k, v);
@@ -45,6 +49,8 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
         {
             services.RemoveAll<ISmsSender>();
             services.AddSingleton<ISmsSender>(Sms);
+            services.RemoveAll<IPushSender>();
+            services.AddSingleton<IPushSender>(Push);
             services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, TestRemoteIpFilter>();
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);

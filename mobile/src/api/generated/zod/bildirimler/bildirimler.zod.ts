@@ -67,3 +67,15 @@ export const MarkAllNotificationsReadResponse = zod.object({
   "markedCount": zod.union([zod.int(),zod.stringFormat('int32', markAllNotificationsReadResponseMarkedCountRegExpTwo)])
 })
 
+/**
+ * @summary Bu telefonu push bildirimi için kaydeder (yalnızca mobil; tekrar çağrılabilir).
+ */
+export const RegisterPushDeviceBody = zod.object({
+  "pushToken": zod.string(),
+  "deviceToken": zod.string()
+})
+
+export const RegisterPushDeviceResponse = zod.object({
+  "registered": zod.boolean()
+})
+

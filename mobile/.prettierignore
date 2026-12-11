@@ -4,3 +4,4 @@ coverage
 .expo
 src/api/generated
 package-lock.json
+google-services.json

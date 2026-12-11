@@ -11,6 +11,23 @@
       "allowBackup": false,
       "softwareKeyboardLayoutMode": "resize"
     },
-    "plugins": ["expo-secure-store", "expo-font", "expo-sqlite"]
+    "plugins": [
+      "expo-secure-store",
+      "expo-font",
+      "expo-sqlite",
+      [
+        "expo-notifications",
+        {
+          "color": "#1B5E20",
+          "defaultChannel": "default"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "0c950703-07a3-42a0-88f9-0bb3e05847ce"
+      }
+    },
+    "owner": "skose241"
   }
 }

@@ -9,6 +9,7 @@ import { Screen } from './components/Screen';
 import { OfflineProvider } from './offline/OfflineContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { setupQueryLifecycle } from './lib/queryLifecycle';
+import { PushManager } from './push/PushManager';
 import { createQueryClient } from './queryClient';
 import { theme } from './theme/theme';
 
@@ -34,6 +35,7 @@ export function AppContent({ queryClient: injected }: { queryClient?: QueryClien
             <AuthProvider>
               <OfflineProvider>
                 <RootNavigator />
+                <PushManager />
               </OfflineProvider>
             </AuthProvider>
           </QueryClientProvider>

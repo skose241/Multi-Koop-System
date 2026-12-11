@@ -9,6 +9,7 @@ import { useNotice } from '../../components/useNotice';
 import { SignOutDialog } from '../collect/UnsentSignOut';
 import { getOfflineStore } from '../../offline/store';
 import type { AppStackParamList } from '../../navigation/types';
+import { PushSettingsCard } from '../../push/PushSettingsCard';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Settings'>;
 
@@ -63,6 +64,7 @@ export default function SettingsScreen({ navigation }: Props) {
           </BigButton>
         </>
       )}
+      <PushSettingsCard />
       <BigButton mode="outlined" onPress={() => navigation.navigate('ChangePin')}>
         PIN değiştir
       </BigButton>

@@ -184,3 +184,23 @@ yenileme mantığı (tek uçuş, 401/403 ile bitiş, ağ hatasında korunma, dö
 depo okuma hatası), oturum geçiş yarışları (çıkış/başka kullanıcı girişi sırasında uçuştaki yanıtlar, yavaş depo yazması),
 giriş, OTP akışı ve geri tuşu, çıkış, PIN değiştirme, PIN doğrulaması, önbellek ayrımı; süt toplama için `src/offline/*.test.ts` (şema/migration,
 kuyruk, eşitleme motoru) ve `src/features/collect/*.test.tsx` (ekranlar, internetsiz açılış, çıkış, düzeltme).
+
+## Push bildirimleri
+
+**Akış.** Sunucuda her uygulama içi bildirimle aynı transaction'da `push_outbox` satırı yazılır; `PushBackgroundWorker` Expo Push API'ye gönderir
+(hata olursa en çok 5 deneme), 15 dk sonra sonucu sorar ve uygulamanın silindiği telefonu unutur. Metin bildirim **türünden** üretilir (`PushText`):
+kg, tutar ve tarih push'ta yazmaz. Okunmuş ve 24 saatten eski bildirimin push'u gitmez.
+
+**Telefon kaydı** (`src/push/`). Oturum doğrulanınca izin istenir ve `POST /api/notifications/push-device` çağrılır. Kayıt, girişte verilen cihaz
+belirtecine bağlıdır: çıkış, PIN değişimi ya da sorumlu değişimi cihazı iptal edince push da kesilir. PIN değişince yeni cihaz belirteciyle yeniden
+kaydedilir. Bağlantısız "Yine de bu telefondan çık" sunucuya ulaşmaz: o telefona, başka biri giriş yapana kadar (genel metinli) push gelebilir.
+
+**Kurulum.** Expo Go (Android) uzaktan push desteklemez; kendi deneme derlememiz gerekir. Expo Go'da (`npm run telefon:go`) push kodu hiç yüklenmez.
+
+1. `google-services.json` bu klasöre konur (depoya girmez; depo herkese açık). Bulut derleme için EAS'a dosya değişkeni olarak eklenir:
+   `npx eas-cli env:set development --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility sensitive`
+2. `npx eas-cli login`, `npx eas-cli init`; çıkan proje kimliği `app.json` > `extra.eas.projectId` alanına yazılır (yoksa push kapalı kalır).
+3. Firebase gizli servis anahtarı **yalnızca** Expo hesabına yüklenir: `npx eas-cli credentials` > Android > Google Service Account > FCM V1.
+4. `npx eas-cli build --profile development --platform android`; çıkan APK telefona kurulur. Sonra `npm run telefon` bu uygulamayı açar.
+
+Sunucu günlüğünde `InvalidCredentials` ya da `MismatchSenderId` görünürse 3. adımdaki anahtar eksik ya da başka projenindir.

@@ -33,6 +33,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<SmsLogEntry> SmsLog => Set<SmsLogEntry>();
     public DbSet<OtpQuotaReset> OtpQuotaResets => Set<OtpQuotaReset>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<PushOutboxItem> PushOutbox => Set<PushOutboxItem>();
+    public DbSet<PushTicket> PushTickets => Set<PushTicket>();
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<SettlementPeriod> SettlementPeriods => Set<SettlementPeriod>();
     public DbSet<PeriodSettings> PeriodSettings => Set<PeriodSettings>();
@@ -74,12 +77,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         auditCollector?.Capture(ChangeTracker);
+        PushOutboxItem.EnqueueNew(this); // audit'ten sonra: kuyruk satırı işlem kaydına girmez
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         auditCollector?.Capture(ChangeTracker);
+        PushOutboxItem.EnqueueNew(this);
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 }

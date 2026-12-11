@@ -29,7 +29,9 @@ import type {
   ApiProblem,
   ListMyNotificationsParams,
   NotificationReadResult,
-  NotificationsResult
+  NotificationsResult,
+  RegisterPushDeviceRequest,
+  RegisterPushDeviceResult
 } from '../../model';
 
 import { apiFetch } from '../../../client';
@@ -38,6 +40,26 @@ import type { ErrorType } from '../../../client';
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
 
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
@@ -414,4 +436,112 @@ export const useMarkAllNotificationsRead = <TError = ErrorType<ApiProblem>,
         TContext
       > => {
       return useMutation(getMarkAllNotificationsReadMutationOptions(options), queryClient);
+    }
+    export type registerPushDeviceResponse200 = {
+  data: RegisterPushDeviceResult
+  status: 200
+}
+
+export type registerPushDeviceResponse400 = {
+  data: ApiProblem
+  status: 400
+}
+
+export type registerPushDeviceResponse401 = {
+  data: ApiProblem
+  status: 401
+}
+
+export type registerPushDeviceResponse403 = {
+  data: ApiProblem
+  status: 403
+}
+
+export type registerPushDeviceResponse404 = {
+  data: ApiProblem
+  status: 404
+}
+
+export type registerPushDeviceResponse500 = {
+  data: ApiProblem
+  status: 500
+}
+
+export type registerPushDeviceResponseSuccess = (registerPushDeviceResponse200) & {
+  headers: Headers;
+};
+export type registerPushDeviceResponseError = (registerPushDeviceResponse400 | registerPushDeviceResponse401 | registerPushDeviceResponse403 | registerPushDeviceResponse404 | registerPushDeviceResponse500) & {
+  headers: Headers;
+};
+
+export const getRegisterPushDeviceUrl = () => {
+
+
+
+
+  return `/api/notifications/push-device`
+}
+
+/**
+ * @summary Bu telefonu push bildirimi için kaydeder (yalnızca mobil; tekrar çağrılabilir).
+ */
+export const registerPushDevice = async (registerPushDeviceRequest: RegisterPushDeviceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<registerPushDeviceResponseSuccess> => {
+
+  return apiFetch<registerPushDeviceResponseSuccess>(getRegisterPushDeviceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(registerPushDeviceRequest)
+  }
+);}
+
+
+
+
+
+export const getRegisterPushDeviceMutationKey = () => ['registerPushDevice'] as const;
+
+export const getRegisterPushDeviceMutationOptions = <TError = ErrorType<ApiProblem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPushDevice>>, TError,RegisterPushDeviceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerPushDevice>>, TError,RegisterPushDeviceMutationVariables, TContext> => {
+
+const mutationKey = getRegisterPushDeviceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerPushDevice>>, RegisterPushDeviceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerPushDevice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterPushDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof registerPushDevice>>>
+    export type RegisterPushDeviceMutationBody = RegisterPushDeviceRequest
+    export type RegisterPushDeviceMutationError = ErrorType<ApiProblem>
+    export type RegisterPushDeviceMutationVariables = {data: RegisterPushDeviceRequest}
+
+    /** @summary Bu telefonu push bildirimi için kaydeder (yalnızca mobil; tekrar çağrılabilir). */
+export const useRegisterPushDevice = <TError = ErrorType<ApiProblem>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerPushDevice>>, TError,RegisterPushDeviceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerPushDevice>>,
+        TError,
+        RegisterPushDeviceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterPushDeviceMutationOptions(options), queryClient);
     }

@@ -7,7 +7,7 @@ using MultiKoop.Api.Common.Security;
 
 namespace MultiKoop.Api.Modules.Notifications;
 
-/// <summary>Uygulama içi bildirim. İçerik kişisel veri taşımaz (push da aynı metni kullanacak; Faz 5).</summary>
+/// <summary>Uygulama içi bildirim. İçerik kişisel veri taşımaz (push metni ayrıca türden üretilir: <see cref="PushText"/>).</summary>
 public sealed class Notification
 {
     public Guid Id { get; set; }
@@ -95,6 +95,15 @@ internal sealed class MarkAllNotificationsReadHandler(AppDbContext db, ICurrentU
 
 public static class NotificationsModule
 {
+    public static IServiceCollection AddNotificationsModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<PushOptions>(configuration.GetSection(PushOptions.Section));
+        services.AddHttpClient<IPushSender, ExpoPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddScoped<IPushProcessor, PushProcessor>();
+        services.AddHostedService<PushBackgroundWorker>();
+        return services;
+    }
+
     public static IEndpointRouteBuilder MapNotificationsEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/notifications").WithTags("Bildirimler").RequireAuthorization();
@@ -105,6 +114,9 @@ public static class NotificationsModule
             .WithName("MarkNotificationRead").WithSummary("Bildirimi okundu işaretler.").Produces<NotificationReadResult>();
         g.MapPost("read-all", (IDispatcher d, CancellationToken ct) => d.Send(new MarkAllNotificationsReadCommand(), ct))
             .WithName("MarkAllNotificationsRead").WithSummary("Tüm bildirimlerimi okundu işaretler.").Produces<NotificationReadResult>();
+        g.MapPost("push-device", (IDispatcher d, RegisterPushDeviceRequest r, CancellationToken ct) =>
+                d.Send(new RegisterPushDeviceCommand(r.PushToken, r.DeviceToken), ct))
+            .WithName("RegisterPushDevice").WithSummary("Bu telefonu push bildirimi için kaydeder (yalnızca mobil; tekrar çağrılabilir).").Produces<RegisterPushDeviceResult>();
         return app;
     }
 }

@@ -1299,6 +1299,94 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.ToTable("notifications", (string)null);
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.PushDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("token");
+
+                    b.Property<Guid>("TrustedDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trusted_device_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_devices");
+
+                    b.HasIndex("Token")
+                        .IsUnique()
+                        .HasDatabaseName("ix_push_devices_token");
+
+                    b.HasIndex("TrustedDeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_push_devices_trusted_device_id");
+
+                    b.ToTable("push_devices", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.PushOutboxItem", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notification_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.HasKey("NotificationId")
+                        .HasName("pk_push_outbox");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_push_outbox_created_at");
+
+                    b.ToTable("push_outbox", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.PushTicket", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("token");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_tickets");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_push_tickets_created_at");
+
+                    b.ToTable("push_tickets", (string)null);
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Prices.Domain.PriceItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2589,6 +2677,26 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_notifications_users_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.PushDevice", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Auth.Domain.TrustedDevice", null)
+                        .WithMany()
+                        .HasForeignKey("TrustedDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_devices_trusted_devices_trusted_device_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Notifications.PushOutboxItem", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Notifications.Notification", null)
+                        .WithOne()
+                        .HasForeignKey("MultiKoop.Api.Modules.Notifications.PushOutboxItem", "NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_outbox_notifications_notification_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Prices.Domain.PriceVersion", b =>
