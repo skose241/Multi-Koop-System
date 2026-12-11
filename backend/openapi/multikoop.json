@@ -5590,6 +5590,82 @@
         ]
       }
     },
+    "/api/milk/collector-package": {
+      "get": {
+        "tags": [
+          "Süt Takip"
+        ],
+        "summary": "Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok.",
+        "operationId": "GetMilkCollectorPackage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkCollectorPackageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Geçersiz istek",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kayıt bulunamadı",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Beklenmeyen bir hata oluştu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kimlik doğrulaması gerekli",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bu işlem için yetkiniz yok",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/milk/routes/options": {
       "get": {
         "tags": [
@@ -11885,6 +11961,71 @@
           }
         }
       },
+      "MilkCollectorPackageDto": {
+        "required": [
+          "serverTime",
+          "today",
+          "maxBackdateDays",
+          "maxKgPerSession",
+          "maxBatchSize",
+          "routes",
+          "households",
+          "records"
+        ],
+        "type": "object",
+        "properties": {
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "maxBackdateDays": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "maxKgPerSession": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "maxBatchSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilkPackageRouteDto"
+            }
+          },
+          "households": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilkPackageHouseholdDto"
+            }
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilkPackageRecordDto"
+            }
+          }
+        }
+      },
       "MilkCorrectionDto": {
         "required": [
           "revision",
@@ -12102,6 +12243,117 @@
           "Conflict",
           "Error"
         ]
+      },
+      "MilkPackageHouseholdDto": {
+        "required": [
+          "id",
+          "memberNo",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memberNo": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "MilkPackageRecordDto": {
+        "required": [
+          "id",
+          "clientId",
+          "householdId",
+          "memberNo",
+          "displayName",
+          "collectionDate",
+          "session",
+          "kg",
+          "recordedByMe",
+          "isOffRoute",
+          "isCorrected",
+          "canCorrect"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "householdId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memberNo": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "collectionDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "session": {
+            "$ref": "#/components/schemas/MilkSession"
+          },
+          "kg": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "recordedByMe": {
+            "type": "boolean"
+          },
+          "isOffRoute": {
+            "type": "boolean"
+          },
+          "isCorrected": {
+            "type": "boolean"
+          },
+          "canCorrect": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MilkPackageRouteDto": {
+        "required": [
+          "id",
+          "name",
+          "householdIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "householdIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
       },
       "MilkReconciliationDto": {
         "required": [

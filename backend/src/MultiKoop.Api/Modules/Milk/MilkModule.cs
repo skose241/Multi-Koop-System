@@ -72,6 +72,11 @@ public static class MilkModule
             .WithName("GetMyMilkRoute").WithSummary("Toplayıcının bugünkü listesi: güzergah hanelerini sıralı, her hane için sabah/akşam kaydı var mı. Yalnızca üye no, ad ve sıra.")
             .Produces<MyRouteListDto>();
 
+        g.MapGet("collector-package", (IDispatcher d, CancellationToken ct) => d.Query(new GetMilkCollectorPackageQuery(), ct))
+            .WithName("GetMilkCollectorPackage")
+            .WithSummary("Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok.")
+            .Produces<MilkCollectorPackageDto>();
+
         // Güzergah yönetimi (muhasebe)
         g.MapGet("routes/options", (IDispatcher d, CancellationToken ct) => d.Query(new ListMilkRouteOptionsQuery(), ct))
             .WithName("ListMilkRouteOptions").WithSummary("Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için).").Produces<IReadOnlyList<MilkRouteOptionDto>>();

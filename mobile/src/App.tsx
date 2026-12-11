@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { checkApiConfig } from './api/config';
 import { AuthProvider } from './auth/AuthContext';
 import { Screen } from './components/Screen';
+import { OfflineProvider } from './offline/OfflineContext';
 import { RootNavigator } from './navigation/RootNavigator';
 import { setupQueryLifecycle } from './lib/queryLifecycle';
 import { createQueryClient } from './queryClient';
@@ -31,7 +32,9 @@ export function AppContent({ queryClient: injected }: { queryClient?: QueryClien
         ) : (
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
-              <RootNavigator />
+              <OfflineProvider>
+                <RootNavigator />
+              </OfflineProvider>
             </AuthProvider>
           </QueryClientProvider>
         )}

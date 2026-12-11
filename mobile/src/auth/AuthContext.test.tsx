@@ -4,6 +4,8 @@ import { ApiError } from '../api/errors';
 import type { AuthTokensDto } from '../api/generated/model';
 import { accessTokenStore } from '../api/session';
 import { STORAGE_TIMEOUT_MS } from '../api/tokenStorage';
+import { getOfflineStore } from '../offline/store';
+import { makePackage } from '../test/offlineHarness';
 import { auth, deferred, setupAuth } from '../test/authHarness';
 import { json, mockFetch, problem, tokens } from '../test/fetchMock';
 import { secureStoreData, secureStoreFailures, secureStoreGate } from '../test/secureStoreMock';
@@ -35,6 +37,34 @@ describe('AuthProvider: önbellek ayrımı', () => {
     expect(queryClient.getQueryData(['ikinci-kullanici-verisi'])).toBeUndefined();
     expect(auth().status).toBe('anonymous');
     expect(auth().me).toBeNull();
+  });
+});
+
+describe('AuthProvider: yerel veri ayrımı', () => {
+  it('girişte önceki kullanıcının paketi/profili, yeni belirteç yazılıp /me istenmeden ÖNCE silinir', async () => {
+    const repo = await getOfflineStore();
+    await repo.saveProfile('u-old', 'Eski Kişi', '2026-12-10T08:00:00Z');
+    await repo.savePackage('u-old', makePackage());
+    const original = repo.clearSessionData.bind(repo);
+    let cleared = false;
+    jest.spyOn(repo, 'clearSessionData').mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 150)); // yavaş silme
+      await original();
+      cleared = true;
+    });
+    let clearedAtMe: boolean | null = null;
+    mockFetch({
+      'POST /api/auth/refresh': () => problem(401, 'unauthorized'),
+      'GET /api/me': () => {
+        clearedAtMe = cleared;
+        return meOf('Yeni Kişi');
+      },
+    });
+    await setupAuth();
+    await act(async () => auth().signIn(T('1')));
+    expect(clearedAtMe).toBe(true);
+    expect(await repo.getPackage('u-old')).toBeNull();
+    expect(await repo.getProfile()).toBeNull();
   });
 });
 

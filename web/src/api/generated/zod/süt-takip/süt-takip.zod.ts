@@ -393,6 +393,47 @@ export const GetMyMilkRouteResponse = zod.object({
 })
 
 /**
+ * @summary Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok.
+ */
+export const getMilkCollectorPackageResponseMaxBackdateDaysRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getMilkCollectorPackageResponseMaxKgPerSessionRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const getMilkCollectorPackageResponseMaxBatchSizeRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
+export const getMilkCollectorPackageResponseRecordsItemKgRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+
+
+export const GetMilkCollectorPackageResponse = zod.object({
+  "serverTime": zod.iso.datetime({"offset":true}),
+  "today": zod.iso.date(),
+  "maxBackdateDays": zod.union([zod.int(),zod.stringFormat('int32', getMilkCollectorPackageResponseMaxBackdateDaysRegExpTwo)]),
+  "maxKgPerSession": zod.union([zod.number(),zod.stringFormat('double', getMilkCollectorPackageResponseMaxKgPerSessionRegExpTwo)]),
+  "maxBatchSize": zod.union([zod.int(),zod.stringFormat('int32', getMilkCollectorPackageResponseMaxBatchSizeRegExpTwo)]),
+  "routes": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "householdIds": zod.array(zod.uuid())
+})),
+  "households": zod.array(zod.object({
+  "id": zod.uuid(),
+  "memberNo": zod.string(),
+  "displayName": zod.string()
+})),
+  "records": zod.array(zod.object({
+  "id": zod.uuid(),
+  "clientId": zod.uuid().nullable(),
+  "householdId": zod.uuid(),
+  "memberNo": zod.string(),
+  "displayName": zod.string(),
+  "collectionDate": zod.iso.date(),
+  "session": zod.enum(['Morning', 'Evening']),
+  "kg": zod.union([zod.number(),zod.stringFormat('double', getMilkCollectorPackageResponseRecordsItemKgRegExpTwo)]),
+  "recordedByMe": zod.boolean(),
+  "isOffRoute": zod.boolean(),
+  "isCorrected": zod.boolean(),
+  "canCorrect": zod.boolean()
+}))
+})
+
+/**
  * @summary Güzergah seçenekleri (yalnızca id, ad, aktif; süzgeç için).
  */
 export const ListMilkRouteOptionsResponseItem = zod.object({

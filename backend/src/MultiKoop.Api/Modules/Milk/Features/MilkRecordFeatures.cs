@@ -70,6 +70,40 @@ internal static class MilkMapper
     }
 }
 
+/// <summary>Kaydın cari hesap durumu: geçerli revizyonun süt alacağı satırı var mı, dönemi kilitli mi (tutar/fiyat yalnızca ayrıntı ucunda kullanılır).</summary>
+internal readonly record struct MilkRecordLedgerState(bool HasEarningEntry, bool PeriodClosed, decimal? UnitPrice, decimal? Amount);
+
+/// <summary>
+/// "Bu kaydı şimdi düzeltebilir miyim?" kuralının TEK yeri: kayıt ayrıntısı ve toplayıcı paketi aynı sonucu verir.
+/// Kural: geçerli revizyonun cari satırı var + dönemi açık + <see cref="MilkCorrectionRules.Evaluate"/> izin verir.
+/// </summary>
+internal static class MilkCorrectability
+{
+    /// <summary>Verilen kayıtların cari durumunu TEK sorguda yükler (N+1 yok). Kayıt başına geçerli revizyonun süt alacağı satırına bakar.</summary>
+    public static async Task<Dictionary<Guid, MilkRecordLedgerState>> LoadStates(AppDbContext db, IReadOnlyList<MilkRecord> records, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, MilkRecordLedgerState>();
+        if (records.Count == 0) return result;
+        var ids = records.Select(r => r.Id).ToList();
+        var rows = await db.LedgerEntries.AsNoTracking()
+            .Where(e => e.SourceModule == LedgerSources.Milk && e.Category == LedgerCategory.MilkEarning && ids.Contains(e.SourceRecordId))
+            .Select(e => new
+            {
+                e.SourceRecordId, e.SourceRevision, e.UnitPrice, e.Amount,
+                Closed = db.SettlementPeriods.Any(p => p.Id == e.PeriodId && p.Status == PeriodStatus.Closed),
+            }).ToListAsync(ct);
+        var revisions = records.ToDictionary(r => r.Id, r => r.Revision);
+        foreach (var x in rows.Where(x => revisions[x.SourceRecordId] == x.SourceRevision))
+            result[x.SourceRecordId] = new MilkRecordLedgerState(true, x.Closed, x.UnitPrice, x.Amount);
+        return result;
+    }
+
+    public static bool CanCorrect(ICurrentUser user, MilkRecord record, MilkRecordLedgerState state, DateTimeOffset now, int maxBackdateDays) =>
+        state.HasEarningEntry && !state.PeriodClosed && user.UserId is { } me &&
+        MilkCorrectionRules.Evaluate(user.HasPermission(Perm.Milk.CorrectAny), user.HasPermission(Perm.Milk.CorrectOwn), me, record.CollectorUserId,
+            record.CollectionDate, record.CreatedAt, now, maxBackdateDays) == CorrectionDecision.Allowed;
+}
+
 // ---- Kayıt (tekli) ----
 /// <summary>
 /// Süt kaydı girer (toplayıcı). Hane + gün + sağım başına tek kayıt; istemci UUID'si idempotent: aynı UUID + aynı veri = mevcut kayıt (200, <c>alreadyExisted</c>),
@@ -221,17 +255,14 @@ internal sealed class GetMilkRecordHandler(AppDbContext db, ICurrentUser user, T
         var uIds = corrections.Select(c => c.CorrectedByUserId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => uIds.Contains(u.Id)).Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
 
-        var entry = await db.LedgerEntries.AsNoTracking().FirstOrDefaultAsync(e => e.SourceModule == LedgerSources.Milk && e.SourceRecordId == record.Id
-            && e.Category == LedgerCategory.MilkEarning && e.SourceRevision == record.Revision, ct);
-        var periodClosed = entry is not null && await db.SettlementPeriods.AsNoTracking().AnyAsync(p => p.Id == entry.PeriodId && p.Status == PeriodStatus.Closed, ct);
-        var canCorrect = entry is not null && !periodClosed && user.UserId is { } me &&
-            MilkCorrectionRules.Evaluate(user.HasPermission(Perm.Milk.CorrectAny), user.HasPermission(Perm.Milk.CorrectOwn), me, record.CollectorUserId, record.CollectionDate, record.CreatedAt, time.GetUtcNow(), options.Value.MaxBackdateDays)
-            == CorrectionDecision.Allowed;
+        var state = (await MilkCorrectability.LoadStates(db, [record], ct)).GetValueOrDefault(record.Id);
+        var periodClosed = state.PeriodClosed;
+        var canCorrect = MilkCorrectability.CanCorrect(user, record, state, time.GetUtcNow(), options.Value.MaxBackdateDays);
         var money = MilkMapper.CanSeeAmounts(user, record.HouseholdId);
 
         return new MilkRecordDetailDto((await MilkMapper.ToDtos(db, [record], staff, ct))[0],
             corrections.Select(c => new MilkCorrectionDto(c.Revision, c.OldKg, c.NewKg, staff ? c.Reason : null, names.GetValueOrDefault(c.CorrectedByUserId) ?? "", c.CorrectedAt)).ToList(),
-            money ? entry?.UnitPrice : null, money ? entry?.Amount : null, canCorrect, periodClosed);
+            money ? state.UnitPrice : null, money ? state.Amount : null, canCorrect, periodClosed);
     }
 }
 

@@ -5,10 +5,14 @@ import { ActivityIndicator, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { useAuth } from '../auth/AuthContext';
 import { BigButton } from '../components/BigButton';
-import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Screen } from '../components/Screen';
 import LoginScreen from '../features/auth/LoginScreen';
 import OtpPinScreen from '../features/auth/OtpPinScreen';
+import CollectCorrectScreen from '../features/collect/CollectCorrectScreen';
+import CollectEntryScreen from '../features/collect/CollectEntryScreen';
+import CollectQueueScreen from '../features/collect/CollectQueueScreen';
+import CollectScreen from '../features/collect/CollectScreen';
+import { SignOutDialog } from '../features/collect/UnsentSignOut';
 import HomeScreen from '../features/home/HomeScreen';
 import LedgerScreen from '../features/ledger/LedgerScreen';
 import MilkRecordScreen from '../features/milk/MilkRecordScreen';
@@ -51,7 +55,7 @@ function Unavailable() {
       <BigButton mode="outlined" onPress={() => setConfirm(true)}>
         Bu telefondan çık
       </BigButton>
-      <ConfirmDialog
+      <SignOutDialog
         visible={confirm}
         title="Bu telefondan çıkılsın mı?"
         message="Bu telefondaki oturum silinir ve tekrar girişte PIN'iniz gerekir. Sunucudaki oturum bir süre açık kalabilir."
@@ -78,9 +82,34 @@ export function RootNavigator() {
   }
   if (status === 'unavailable') return <Unavailable />;
 
+  // Ağ yokken, daha önce giriş yapmış toplayıcı için yalnızca süt toplama ekranları açılır.
+  if (status === 'offline') {
+    return (
+      <NavigationContainer key="offline">
+        <AppStack.Navigator initialRouteName="Collect" screenOptions={headerOptions}>
+          <AppStack.Screen
+            name="Collect"
+            component={CollectScreen}
+            options={{ title: 'Süt toplama' }}
+          />
+          <AppStack.Screen
+            name="CollectEntry"
+            component={CollectEntryScreen}
+            options={{ title: 'Süt kaydı' }}
+          />
+          <AppStack.Screen
+            name="CollectQueue"
+            component={CollectQueueScreen}
+            options={{ title: 'Gönderilecekler' }}
+          />
+        </AppStack.Navigator>
+      </NavigationContainer>
+    );
+  }
+
   // Giriş durumuna göre ayrı yığınlar: çıkışta geri tuşuyla korumalı ekrana dönülemez.
   return (
-    <NavigationContainer>
+    <NavigationContainer key="app">
       {status === 'authenticated' ? (
         <AppStack.Navigator screenOptions={headerOptions}>
           <AppStack.Screen name="Home" component={HomeScreen} options={{ title: 'Multi-Koop' }} />
@@ -121,6 +150,26 @@ export function RootNavigator() {
             name="Notifications"
             component={NotificationsScreen}
             options={{ title: 'Bildirimler' }}
+          />
+          <AppStack.Screen
+            name="Collect"
+            component={CollectScreen}
+            options={{ title: 'Süt toplama' }}
+          />
+          <AppStack.Screen
+            name="CollectEntry"
+            component={CollectEntryScreen}
+            options={{ title: 'Süt kaydı' }}
+          />
+          <AppStack.Screen
+            name="CollectQueue"
+            component={CollectQueueScreen}
+            options={{ title: 'Gönderilecekler' }}
+          />
+          <AppStack.Screen
+            name="CollectCorrect"
+            component={CollectCorrectScreen}
+            options={{ title: 'Kaydı düzelt' }}
           />
         </AppStack.Navigator>
       ) : (

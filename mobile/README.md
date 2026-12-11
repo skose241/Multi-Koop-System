@@ -91,8 +91,69 @@ eski belirteçle alınan 401 oturumu bitirmez; yeni belirteçle bir kez tekrar d
 - Grafik etiketleri yazı ölçeğinden bağımsız (`maxFontSizeMultiplier`), dar ekranda yalnızca gün numarası; yan yana düğmeler dar ekranda alt alta geçer.
 - Testlerde `react-native-gifted-charts` düz bileşenle değiştirilir (kütüphane, kapanışta temizlenmeyen animasyon zamanlayıcıları başlatıp Jest ortamı kapandıktan sonra hata verir); QueryClient testte `gcTime: Infinity` ile açılır, `forceExit` kullanılmaz.
 
-Yeni paketler: `react-native-gifted-charts`, `react-native-svg`, `expo-linear-gradient` (grafik bağımlılığı),
+Yeni paketler: `expo-sqlite`, `expo-crypto` (UUID), `react-native-gifted-charts`, `react-native-svg`, `expo-linear-gradient` (grafik bağımlılığı),
 `@react-native-community/netinfo`, `tslib` (gifted-charts için).
+
+## Süt toplama (internetsiz çalışma)
+
+`Milk.Record.Create` izni olan kullanıcıya ana sayfada "Süt toplama" kartı çıkar (hanesi olmasa da). Kod: `src/offline/` (veri, eşitleme),
+`src/features/collect/` (ekranlar).
+
+**Telefon veritabanı** (`expo-sqlite`, `multikoop-offline.db`; WAL + `synchronous=FULL` + `secure_delete=ON`; çıkışta `wal_checkpoint(TRUNCATE)`). Sürümlü şema (`PRAGMA user_version`, her sürüm tek
+transaction, geri alınır; uygulamadan yeni sürümlü veritabanına dokunulmaz). Tablolar: `package` (kullanıcı başına son paket: haneler, güzergahlar,
+sunucu kayıtları, sınırlar, saat farkı), `queue` (kayıt kuyruğu), `offline_profile` (userId + ad), `meta`. Kg her yerde **metin**; toplam tamsayı gramla
+hesaplanır. TC, telefon, PIN ve belirteç buraya yazılmaz (belirteçler `expo-secure-store`'da kalır). Kuyruk her zaman `userId` ile süzülür.
+Aynı kullanıcı + hane + gün + sağım için tekil dizin vardır (çift dokunuş ikinci satırı veritabanı seviyesinde reddeder).
+
+**Eşitleme** (`syncEngine.ts`): kayıt önce SQLite'a yazılır, ancak sonra "kaydedildi" denir. Tetikleyiciler: kayıt sonrası, bağlantı dönünce, uygulama
+öne gelince, oturum doğrulanınca, "Şimdi gönder". Aynı anda tek tur çalışır (sürerken gelen istek bir tur daha ister); başarısızlıkta 15 sn -> 5 dk artan
+aralıkla yinelenir (yalnızca uygulama açıkken). Parçalar `maxBatchSize`'ı aşmaz. Gönderimden hemen önce satır "gönderilmeye başlandı" diye kalıcı
+işaretlenir; yanıtı kaybolan istek AYNI `clientId` ve AYNI veriyle tekrarlanır (sunucu `AlreadyExisted` döner). Sonuçlar `clientId` ile eşleşir.
+
+| Sonuç                                                             | Satıra ne olur                                                                                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Created / AlreadyExisted                                          | Sunucu kaydı yerel görünüme işlenir, kuyruktan çıkar                                                                                                                |
+| Conflict                                                          | "Sorunlu": iki değer görünür, sistemdeki geçerli kalır, "Anladım" kapatır; kaydı siz girdiyseniz "Düzeltmeye git"                                                   |
+| Error: `price_not_defined`, `internal_error`                      | Bekler (neden görünür), yeniden denenir                                                                                                                             |
+| Error: `milk_backdate_limit`, `period_closed`, pasif hane…        | "Sorunlu" + "Muhasebeye söyleyin"                                                                                                                                   |
+| Error: bilinmeyen kod                                             | "Sorunlu" + "Tekrar gönder" (kaybolmaz)                                                                                                                             |
+| Ağ yok / 5xx / 429 / **kodsuz 400, 422** / sözleşmeye uymayan 200 | Satırlar "gönderilmeye başlandı" kalır (sunucuya yazılmış olabilir), değiştirilemez; tekrar aynı veriyle gider. Kodsuz 400/422 (proxy, captive portal) ret sayılmaz |
+| 401 / 403 (gövdesiz de olabilir)                                  | İstek işlenmedi: kuyruk aynen kalır, işaret kalkar; oturum gelince gönderilir                                                                                       |
+| Tüm istek 400 / 413 / 422 (kodlu)                                 | Parça ikiye bölünür; tek kalan bozuk satır "sorunlu" olur (bir bozuk satır diğerlerini engellemez, döngü olmaz)                                                     |
+| Yanıtta bulunmayan satır                                          | Bekleyen kalır                                                                                                                                                      |
+
+Gönderim, yalnızca sunucunun kimliğini doğruladığı kullanıcı için (`verifiedUser`, `/api/me` sonrası) ve oturum sayacı (`sessionEpoch`) değişmediyse
+yapılır; her parçadan önce kontrol edilir. Oturum/kullanıcı değişirse eski kullanıcının satırları yeni belirteçle gönderilmez. Gönderilmeye
+başlanmamış satırın kg'ı değiştirilebilir ve silinebilir (koşullu `UPDATE ... WHERE send_started = 0`; gönderime başlama yarışı veritabanında kapanır).
+Gönderilmeye başlanmış satır sonuç gelene kadar değiştirilemez.
+
+**Sonucu bilinmeyen satır** (`maybe_written`): bir deneme ağ/5xx/bozuk yanıtla bitince satır kalıcı olarak "sunucuda yazılı olabilir" işaretlenir. Bu
+işaret, o `clientId` için sunucudan KESİN sonuç (Created/AlreadyExisted/Conflict/Error) gelene kadar kalkmaz: sonraki bir 400/401/403 işareti sıfırlamaz,
+"Tekrar gönder" sıfırlamaz, satır silinemez/değiştirilemez; yalnızca `AlreadyExisted` ile kapanır. Böyle bir satır tek başına 400 alırsa "sorunlu"
+görünür ve "Sisteme yazılmış olabilir; muhasebeye kontrol ettirin" der. Bağlantı kesin yoksa (NetInfo `isConnected === false`) istek denenmez ve satır
+işaretlenmez; bağlantı bilinmiyorsa denenir. Toplu sonuçlar tek transaction'da işlenir (satır başına savepoint: bir satırın yazılamaması diğerlerini
+kaybettirmez). "Anladım": sistemde aynı değer varsa sormadan kapanır; diğer tüm durumlarda hane/gün/sağım/miktar gösterilip "Muhasebeye söylediniz mi?" sorulur.
+
+**Saat.** Paketteki `serverTime`'dan (telefon - sunucu) fark saklanır; "bugün", varsayılan sağım (14:00'e kadar sabah) ve `measuredAt` düzeltilmiş
+saatle hesaplanır, gece yarısı (Türkiye) geçince gün güncellenir. Düzeltilmiş "şimdi"den ileride kalan `measuredAt` gönderilmez (alan isteğe bağlı).
+**Telefon saati güvenliği.** Paket inince |telefon - sunucu| > 5 dk ise ya da telefon saati, son görülen saatten (`meta`: paket, kayıt, öne gelme)
+2 dk'dan fazla geriye gittiyse saat "şüpheli" sayılır: üstte "Telefonun saati yanlış. Ayarlardan otomatik tarih ve saati açın, sonra listeyi
+yenileyin." çıkar ve yeni kayıttan önce "Bugün 10 Aralık 2026 Perşembe mi?" sorulur (uygulama açılışı ve gün başına bir kez; "Hayır" kaydetmez, yazılan
+değer ekranda kalır). "Hayır" sonrası internet yoksa gerçek gün listeden seçilebilir (kayıt ayrıca yeniden onaylanır). Yeni paket indirilince yeniden değerlendirilir. Giriş ekranı tarihi gün adıyla gösterir; bugünün sağımı saatle uyuşmuyorsa
+("Şu an akşam. Sabah sağımına yazıyorsunuz.") uyarır. Liste, sağımı elle seçilmediyse saate göre kendiliğinden izler. "1.250" gibi belirsiz miktar
+("1,25 kg mı demek istediniz?") sorulur; "12.5" ve "1,250" sorulmaz.
+
+İstemci eşikleri `src/offline/limits.ts` içindedir ("alışılmadık yüksek" değer: hanenin son kayıtlarının en büyüğünün 2 katı; kayıt yoksa 200 kg).
+
+**İnternetsiz açılış.** Açılışta ağ/sunucu hatası olur, saklı refresh belirteci vardır ve telefonda bu kullanıcının profili (süt toplama izniyle) varsa
+"Bağlantı yok" yerine yalnızca toplama ekranları açılır (`status: 'offline'`, üstte "İnternet yok. Kayıtlar telefonda saklanıyor."). Güvenli depo
+hatasında geçilmez. Her 20 sn, bağlantı dönünce ve uygulama öne gelince oturum sessizce yenilenir; yenilenince açık bir toplama formu varsa
+(`holdOffline`) normal moda geçiş, form kapanana kadar bekler (yazılan değer kaybolmaz). Profil, `/api/me` sonrası yazılır; izin kalkarsa, çıkışta ve
+401/403'te silinir (internetsiz moddayken oturum reddedilirse giriş ekranında nedeni ve "Telefondaki kayıtlarınız silinmedi" yazar). Girişte önceki kullanıcının paketi/profili, yeni belirteç yazılmadan önce silinir. **Çıkışta paket ve profil silinir, gönderilmemiş kayıtlar kalır**; bekleyen kayıt varsa çıkış (Ayarlar, "Bağlantı yok",
+internetsiz mod) sayıyla uyarır.
+
+Testlerde yerel veritabanı sahte değil **gerçek SQLite**'tır: Node'un `node:sqlite` modülü (`src/test/nodeSqlite.ts`) `RawDb` arayüzüne bağlanır, Jest'te
+`expo-sqlite` bu uyarlayıcıyla değiştirilir (`jest.setup.ts`). CI Node 26 kullanır.
 
 ## API kodu (Orval)
 
@@ -121,4 +182,5 @@ Backend OpenAPI'si değişince komutu çalıştırıp çıktıyı commit'leyin; 
 `npm test` ağa çıkmaz: `fetch` ve `expo-secure-store` sahtelenir (`src/test/`). Kapsam: API adresi kuralları, istemci
 yenileme mantığı (tek uçuş, 401/403 ile bitiş, ağ hatasında korunma, dönen belirtecin saklanması, 8 sn zaman aşımı ve tek tekrar,
 depo okuma hatası), oturum geçiş yarışları (çıkış/başka kullanıcı girişi sırasında uçuştaki yanıtlar, yavaş depo yazması),
-giriş, OTP akışı ve geri tuşu, çıkış, PIN değiştirme, PIN doğrulaması, önbellek ayrımı.
+giriş, OTP akışı ve geri tuşu, çıkış, PIN değiştirme, PIN doğrulaması, önbellek ayrımı; süt toplama için `src/offline/*.test.ts` (şema/migration,
+kuyruk, eşitleme motoru) ve `src/features/collect/*.test.tsx` (ekranlar, internetsiz açılış, çıkış, düzeltme).

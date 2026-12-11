@@ -5,7 +5,14 @@ import {
   secureStoreGate,
   secureStoreMock,
 } from './src/test/secureStoreMock';
-import { accessTokenStore, sessionEpoch, setSessionExpiredHandler } from './src/api/session';
+import {
+  accessTokenStore,
+  sessionEpoch,
+  setSessionExpiredHandler,
+  verifiedUser,
+} from './src/api/session';
+import { resetOfflineStore } from './src/offline/store';
+import { resetSqliteMock } from './src/test/sqliteMock';
 
 jest.mock(
   'expo-secure-store',
@@ -17,6 +24,11 @@ jest.mock(
 jest.mock('react-native-gifted-charts', () => ({
   BarChart: jest.fn(() => null),
   LineChart: jest.fn(() => null),
+}));
+// Yerel veritabanı testte GERÇEK SQLite'tır (Node'un node:sqlite modülü); her testte sıfırlanır.
+jest.mock('expo-sqlite', () => jest.requireActual('./src/test/sqliteMock'));
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => jest.requireActual('node:crypto').randomUUID(),
 }));
 jest.mock('@react-native-community/netinfo', () =>
   jest.requireActual('@react-native-community/netinfo/jest/netinfo-mock.js'),
@@ -36,6 +48,9 @@ beforeEach(() => {
   sessionEpoch.bump();
   accessTokenStore.set(null);
   setSessionExpiredHandler(null);
+  verifiedUser.set(null);
+  resetSqliteMock();
+  resetOfflineStore();
 });
 
 // Ekranlar çoklu sorgu ve gezinme içerir; yavaş CI makinelerinde 1 sn yetmeyebilir.

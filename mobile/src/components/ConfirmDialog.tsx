@@ -9,6 +9,9 @@ interface Props {
   cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** İsteğe bağlı üçüncü seçenek (ör. "Önce gönder"); içerik alanında büyük düğme olarak çıkar. */
+  extraLabel?: string;
+  onExtra?: () => void;
 }
 
 export function ConfirmDialog({
@@ -19,6 +22,8 @@ export function ConfirmDialog({
   cancelLabel = 'Vazgeç',
   onConfirm,
   onCancel,
+  extraLabel,
+  onExtra,
 }: Props) {
   return (
     <Portal>
@@ -26,6 +31,11 @@ export function ConfirmDialog({
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Content>
           <Text variant="bodyLarge">{message}</Text>
+          {extraLabel && onExtra && (
+            <BigButton mode="outlined" onPress={onExtra} style={{ marginTop: 12 }}>
+              {extraLabel}
+            </BigButton>
+          )}
         </Dialog.Content>
         <Dialog.Actions>
           <BigButton mode="text" onPress={onCancel}>

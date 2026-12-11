@@ -17,3 +17,6 @@ Thumbs.db
 # Gerçek kişisel veri içeren dosyalar repoya girmez
 *.xlsx
 !**/test-data/**/*.xlsx
+
+# Firebase gizli anahtarı (push); google-services.json gizli değildir
+*firebase-adminsdk*.json
