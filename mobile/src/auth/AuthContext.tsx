@@ -43,9 +43,12 @@ export function classifyUnavailable(error: unknown): UnavailableReason {
 }
 
 const EXPIRED_NOTICE = 'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.';
+const KEPT_RECORDS_NOTICE = ' Telefondaki kayıtlarınız silinmedi; giriş yapınca gönderilecek.';
 export const MILK_CREATE_PERMISSION = 'Milk.Record.Create';
 /** Bağlantı gelince normal moda geçişin, açık bir forma yer bırakmak için bekleme süresi. */
 const RELEASE_DELAY_MS = 400;
+/** Girişte önceki kullanıcının yerel verisinin silinmesi için en çok beklenecek süre. */
+const CLEAR_WAIT_MS = 3000;
 
 export interface AuthContextValue {
   status: Status;
@@ -120,6 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(
     (notice: string | null) => {
+      const wasOffline = statusRef.current === 'offline';
       accessTokenStore.set(null);
       verifiedUser.set(null);
       pendingMeRef.current = null;
@@ -131,7 +135,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus('anonymous');
       queryClient.clear();
       // Oturum bitti (çıkış, 401/403): hane listesi ve profil silinir; gönderilmemiş kayıtlar KALIR.
-      clearing.current = clearOfflineSession();
+      clearing.current = (async () => {
+        let kept = 0;
+        if (wasOffline && notice) {
+          try {
+            const c = await (await getOfflineStore()).countUnsent();
+            kept = c.pending + c.problem;
+          } catch {
+            kept = 0;
+          }
+        }
+        await clearOfflineSession();
+        // İnternetsiz moddan atıldıysa: kayıtların telefonda durduğu söylenir (yalnızca hâlâ giriş ekranındaysak).
+        if (kept > 0 && statusRef.current === 'anonymous')
+          setLoginNotice(notice + KEPT_RECORDS_NOTICE);
+      })();
     },
     [queryClient, setStatus],
   );
@@ -212,12 +230,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (sessionEpoch.get() !== epoch) return;
         // 401 ise istemci oturumu zaten bitirdi (reset); diğer hatalarda bağlantı sorunu gösterilir.
         if (e instanceof ApiError && e.status === 401) return;
-        if (mode === 'reconnect') return; // internetsiz modda kal
+        if (mode === 'reconnect') {
+          if (e instanceof ApiError && e.status === 403 && endSession(epoch, false)) {
+            reset(EXPIRED_NOTICE);
+          }
+          return; // diğer hatalarda internetsiz modda kal
+        }
         if (mode === 'bootstrap' && (await tryOffline(e, epoch))) return;
         if (sessionEpoch.get() === epoch) markUnavailable(e);
       }
     },
-    [applyMe, markUnavailable, syncProfile, tryOffline],
+    [applyMe, markUnavailable, reset, syncProfile, tryOffline],
   );
 
   // Uygulama açılışında saklı refresh belirteciyle oturum geri alınır.
@@ -259,7 +282,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await refreshSession(epoch);
       if (result.kind === 'stale' || sessionEpoch.get() !== epoch) return;
       if (result.kind === 'invalid') {
-        if (endSession(epoch, false)) reset(null);
+        // Sunucu oturumu reddetti (401/403): sessizce değil, nedeniyle söylenir.
+        if (endSession(epoch, false)) reset(EXPIRED_NOTICE);
         return;
       }
       if (result.kind === 'error') return;
@@ -333,7 +357,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setVerifiedUserId(null);
       // Önceki kullanıcıdan kalan hane listesi/profil yeni oturuma geçmesin (kuyruğa dokunulmaz); yeni profil, kimlik
       // doğrulanınca (getMe) yazılır.
-      void clearOfflineSession();
+      // Silme BİTMEDEN yeni belirteç yazılmaz (kısa zaman aşımıyla: veritabanı takılırsa giriş engellenmez).
+      let waitTimer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        clearing.current.then(() => clearOfflineSession()),
+        new Promise<void>((resolve) => {
+          waitTimer = setTimeout(resolve, CLEAR_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(waitTimer);
       if (!(await store(tokens, epoch))) return;
       setLoginNotice(null);
       await loadMe(epoch);

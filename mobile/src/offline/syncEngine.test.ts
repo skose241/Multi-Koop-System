@@ -451,4 +451,114 @@ describe('eşitleme motoru', () => {
     expect(await s.repo.listQueue(USER_A)).toHaveLength(1);
     expect(new ApiError({ status: 0 }).isNetworkError).toBe(true);
   });
+
+  it('kodsuz 4xx (proxy/captive portal) ret sayılmaz: satır bekler, işaret kalır, bölünmez, yeniden denenir', async () => {
+    for (const status of [400, 401, 403, 413, 422]) {
+      const s = await setup();
+      await add(s.repo);
+      await add(s.repo, { householdId: 'h2' });
+      s.server.mode = { status, codeless: true };
+      const r = await s.engine.trigger();
+      expect(r.auth).toBe(false);
+      expect(r.problems).toBe(0);
+      expect(r.server).toBe(true);
+      expect(s.server.calls).toHaveLength(1); // bölme yok
+      const rows = await s.repo.listQueue(USER_A);
+      expect(rows.map((x) => [x.status, x.sendStarted, x.maybeWritten])).toEqual([
+        ['pending', true, true],
+        ['pending', true, true],
+      ]);
+      expect(s.timers).toHaveLength(1); // artan aralıkla yeniden denenir
+    }
+  });
+
+  it('200 ama sözleşmeye uymayan gövde (HTML): çökmez, satırlar bekler, yeniden denenir', async () => {
+    const s = await setup();
+    await add(s.repo);
+    s.server.mode = 'html200';
+    const r = await s.engine.trigger();
+    expect(r.server).toBe(true);
+    expect(r.dbError).toBe(false);
+    expect(await s.repo.listQueue(USER_A)).toMatchObject([
+      { status: 'pending', sendStarted: true, lastErrorCode: 'bad_response' },
+    ]);
+    expect(s.timers).toHaveLength(1);
+    s.server.mode = null;
+    expect((await s.engine.trigger()).sent).toBe(1);
+  });
+
+  it('sonucu bilinmeyen satır: gerçek 400 tek başına kalsa da silinemez/değiştirilemez; sonra AlreadyExisted ile kapanır', async () => {
+    const s = await setup();
+    const a = await add(s.repo);
+    s.server.mode = 'network-after'; // sunucu yazdı, yanıt kayboldu
+    await s.engine.trigger();
+    s.server.mode = { status: 400 }; // gerçek 400 (kodlu)
+    await s.engine.trigger();
+    const [row] = await s.repo.listQueue(USER_A);
+    expect(row).toMatchObject({ status: 'problem', sendStarted: true, maybeWritten: true });
+    expect(await s.repo.deleteUnsent(USER_A, a.clientId)).toBe(false);
+    expect(
+      await s.repo.updateUnsent(USER_A, a.clientId, {
+        kg: '1',
+        source: 'Manual',
+        deviceReadingId: null,
+        measuredAt: NOW.toISOString(),
+      }),
+    ).toBe(false);
+    // "Tekrar gönder" işareti sıfırlamaz
+    expect(await s.repo.retryProblem(USER_A, a.clientId)).toBe(true);
+    expect(await s.repo.getQueueRow(USER_A, a.clientId)).toMatchObject({
+      status: 'pending',
+      sendStarted: true,
+      maybeWritten: true,
+    });
+    expect(await s.repo.deleteUnsent(USER_A, a.clientId)).toBe(false);
+    s.server.mode = null;
+    const r = await s.engine.trigger();
+    expect(r.sent).toBe(1);
+    expect(s.server.records).toHaveLength(1);
+    expect(await s.repo.listQueue(USER_A)).toEqual([]);
+  });
+
+  it('bağlantı kesin yoksa istek denenmez ve satır işaretlenmez', async () => {
+    const s = await setup();
+    const a = await add(s.repo);
+    const offline = { v: true };
+    const engine = new SyncEngine({
+      repo: s.repo,
+      send: s.server.send,
+      getSession: () => s.session.current,
+      now: () => NOW,
+      isOffline: () => offline.v,
+      setTimer: () => null,
+    });
+    const r = await engine.trigger();
+    expect(r.network).toBe(true);
+    expect(s.server.calls).toHaveLength(0);
+    expect(await s.repo.getQueueRow(USER_A, a.clientId)).toMatchObject({
+      sendStarted: false,
+      attempts: 0,
+    });
+    expect(await s.repo.deleteUnsent(USER_A, a.clientId)).toBe(true);
+  });
+
+  it('bir satırın yerel yazımı başarısız olsa da diğer sonuçlar kaybolmaz; başarısız satır sonra AlreadyExisted ile kapanır', async () => {
+    const s = await setup();
+    await add(s.repo);
+    await add(s.repo, { householdId: 'h2' });
+    sqliteFaults.failWrites = 1;
+    sqliteFaults.match = /DELETE FROM queue/;
+    const r = await s.engine.trigger();
+    sqliteFaults.failWrites = 0;
+    sqliteFaults.match = null;
+    expect(r.dbError).toBe(true);
+    expect(r.sent).toBe(1);
+    expect(await s.repo.listQueue(USER_A)).toHaveLength(1);
+    expect((await s.repo.getPackage(USER_A))?.records.filter((x) => x.recordedByMe)).toHaveLength(
+      1,
+    );
+    expect((await s.engine.trigger()).sent).toBe(1);
+    expect(s.server.records).toHaveLength(2); // çift kayıt yok
+    expect(await s.repo.listQueue(USER_A)).toEqual([]);
+  });
 });

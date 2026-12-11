@@ -33,6 +33,7 @@ const queued = (
   problemKind: null,
   attempts: 0,
   sendStarted: false,
+  maybeWritten: false,
   lastErrorCode: null,
   lastErrorMessage: null,
   existingRecordId: null,

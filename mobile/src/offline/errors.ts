@@ -52,6 +52,21 @@ export function classifyItemError(
   }
 }
 
+/**
+ * Sunucunun bu kodları verdiği noktada aynı clientId'nin daha önce yazılıp yazılmadığına BAKILMIŞTIR (MilkRecorder.Record);
+ * yani kayıt sunucuda kesin yoktur. Diğer kodlar (ör. internal_error, bad_request) bu kontrolden önce de dönebilir:
+ * önceki denemesinin sonucu bilinmeyen satır "yazılı olabilir" kalmalıdır.
+ */
+const PROVES_NOT_WRITTEN = new Set([
+  'price_not_defined',
+  'milk_backdate_limit',
+  'period_closed',
+  'not_found',
+  'conflict',
+]);
+export const provesNotWritten = (code: string | null | undefined): boolean =>
+  !!code && PROVES_NOT_WRITTEN.has(code);
+
 /** Tüm isteğin HTTP hatası: yeniden denenecek mi, sunucu isteği hiç işledi mi? */
 export type HttpFailure =
   /** Ağ yok/zaman aşımı/5xx/429...: sunucu yazmış olabilir. Satırlar "gönderilmeye başlandı" kalır. */

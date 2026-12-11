@@ -1,3 +1,4 @@
+import { provesNotWritten } from './errors';
 import type { SqlDb, SqlExec, SqlParam } from './sqlite';
 import type {
   NewQueueRow,
@@ -39,6 +40,7 @@ interface QueueDbRow {
   problem_kind: ProblemKind | null;
   attempts: number;
   send_started: number;
+  maybe_written: number;
   last_error_code: string | null;
   last_error_message: string | null;
   existing_record_id: string | null;
@@ -63,6 +65,7 @@ const toQueueRow = (r: QueueDbRow): QueueRow => ({
   problemKind: r.problem_kind,
   attempts: r.attempts,
   sendStarted: r.send_started === 1,
+  maybeWritten: r.maybe_written === 1,
   lastErrorCode: r.last_error_code,
   lastErrorMessage: r.last_error_message,
   existingRecordId: r.existing_record_id,
@@ -85,6 +88,12 @@ export interface ExistingInfo {
   kg: string;
   recordedByMe: boolean;
 }
+
+export type ResultOp = { clientId: string; record: PkgRecord | null } & (
+  | { kind: 'sent' }
+  | { kind: 'conflict'; existing: ExistingInfo | null; message: string }
+  | { kind: 'error'; resolution: ErrorResolution }
+);
 
 export type ErrorResolution =
   | { kind: 'transient'; code: string | null; message: string }
@@ -125,6 +134,12 @@ export class OfflineRepo {
       await tx.run('DELETE FROM package');
       await tx.run('DELETE FROM offline_profile');
     });
+    // Silinen hane listesi WAL dosyasında kalmasın (hatası çıkışı engellemez).
+    try {
+      await this.db.all('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch {
+      // önemsiz
+    }
   }
 
   // ---- paket ----
@@ -266,7 +281,7 @@ export class OfflineRepo {
   /** "Tekrar gönder": çakışma dışındaki sorunlu satır yeniden beklemeye alınır. */
   async retryProblem(userId: string, clientId: string): Promise<boolean> {
     const r = await this.db.run(
-      `UPDATE queue SET status = 'pending', problem_kind = NULL, send_started = 0, last_error_code = NULL,
+      `UPDATE queue SET status = 'pending', problem_kind = NULL, send_started = maybe_written, last_error_code = NULL,
          last_error_message = NULL WHERE user_id = ? AND client_id = ? AND status = 'problem' AND problem_kind <> 'conflict'`,
       [userId, clientId],
     );
@@ -289,13 +304,10 @@ export class OfflineRepo {
     if (clientIds.length === 0) return [];
     return this.db.transaction(async (tx) => {
       const ph = placeholders(clientIds.length);
-      const started = await tx.all<{ client_id: string }>(
-        `SELECT client_id FROM queue WHERE user_id = ? AND send_started = 1 AND client_id IN (${ph})`,
-        [userId, ...clientIds],
-      );
-      const unknown = new Set(started.map((r) => r.client_id));
+      // Daha önce başlatılmış (sonucu öğrenilmemiş) satır "yazılı olabilir" diye KALICI işaretlenir (SET ifadeleri eski değerleri görür).
       await tx.run(
-        `UPDATE queue SET send_started = 1, attempts = attempts + 1
+        `UPDATE queue SET maybe_written = CASE WHEN send_started = 1 THEN 1 ELSE maybe_written END,
+           send_started = 1, attempts = attempts + 1
          WHERE user_id = ? AND status = 'pending' AND client_id IN (${ph})`,
         [userId, ...clientIds],
       );
@@ -304,19 +316,19 @@ export class OfflineRepo {
          ORDER BY created_at, client_id`,
         [userId, ...clientIds],
       );
-      return rows.map((r) => ({ ...toQueueRow(r), resultUnknown: unknown.has(r.client_id) }));
+      return rows.map((r) => ({ ...toQueueRow(r), resultUnknown: r.maybe_written === 1 }));
     });
   }
 
   /**
    * Sunucu isteği işlemedi (401/403/400...): "gönderilmeye başlandı" işareti kalkar, satır yeniden değiştirilebilir.
-   * Yalnızca İLK denemesi olan satırlar için çağrılmalıdır: önceki denemesinin sonucu bilinmeyen satır (`resultUnknown`)
-   * sunucuda yazılı olabilir; işareti kalkarsa kullanıcı onu silebilir ya da değiştirebilirdi.
+   * `maybe_written` satırların işareti KALKMAZ: önceki denemesinin sonucu bilinmeyen satır sunucuda yazılı olabilir;
+   * işareti kalkarsa kullanıcı onu silebilir ya da değiştirebilirdi.
    */
   async releaseSending(userId: string, clientIds: string[], error?: ErrorNote): Promise<void> {
     if (clientIds.length === 0) return;
     await this.db.run(
-      `UPDATE queue SET send_started = 0, last_error_code = COALESCE(?, last_error_code),
+      `UPDATE queue SET send_started = maybe_written, last_error_code = COALESCE(?, last_error_code),
          last_error_message = COALESCE(?, last_error_message)
        WHERE user_id = ? AND status = 'pending' AND client_id IN (${placeholders(clientIds.length)})`,
       [error?.code ?? null, error?.message ?? null, userId, ...clientIds],
@@ -327,21 +339,125 @@ export class OfflineRepo {
   async noteFailure(userId: string, clientIds: string[], error: ErrorNote): Promise<void> {
     if (clientIds.length === 0) return;
     await this.db.run(
-      `UPDATE queue SET last_error_code = ?, last_error_message = ?
+      `UPDATE queue SET maybe_written = 1, last_error_code = ?, last_error_message = ?
        WHERE user_id = ? AND status = 'pending' AND client_id IN (${placeholders(clientIds.length)})`,
       [error.code, error.message, userId, ...clientIds],
     );
   }
 
-  /** Created / AlreadyExisted: kayıt yerel sunucu görünümüne işlenir ve kuyruktan çıkar (tek transaction). */
-  async resolveSent(userId: string, clientId: string, record: PkgRecord): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      await upsertRecordTx(tx, userId, record);
-      await tx.run('DELETE FROM queue WHERE user_id = ? AND client_id = ?', [userId, clientId]);
+  /**
+   * Toplu sonuçları TEK transaction'da işler (paket kayıt listesi bir kez okunur/yazılır). Her satır kendi savepoint'inde:
+   * bir satırın yazılamaması diğerlerini geri almaz. Yazılamayan satırların clientId'leri döner (bekler; sonraki turda
+   * aynı clientId ile tekrar gönderilir, sunucu AlreadyExisted döner).
+   */
+  async applyResults(userId: string, ops: ResultOp[]): Promise<string[]> {
+    if (ops.length === 0) return [];
+    return this.db.transaction(async (tx) => {
+      const pkg = await tx.get<{ records: string }>(
+        'SELECT records FROM package WHERE user_id = ?',
+        [userId],
+      );
+      let records: PkgRecord[] | null = null;
+      if (pkg) {
+        try {
+          records = JSON.parse(pkg.records) as PkgRecord[];
+        } catch {
+          records = [];
+        }
+      }
+      let dirty = false;
+      const failed: string[] = [];
+      let n = 0;
+      for (const op of ops) {
+        const sp = `res_${n++}`;
+        await tx.exec(`SAVEPOINT ${sp}`);
+        try {
+          switch (op.kind) {
+            case 'sent':
+              await tx.run('DELETE FROM queue WHERE user_id = ? AND client_id = ?', [
+                userId,
+                op.clientId,
+              ]);
+              break;
+            case 'conflict': {
+              const e = op.existing;
+              await tx.run(
+                `UPDATE queue SET status = 'problem', problem_kind = 'conflict', send_started = 0, maybe_written = 0,
+                   last_error_code = 'milk_record_exists', last_error_message = ?,
+                   existing_record_id = ?, existing_kg = ?, existing_recorded_by_me = ?
+                 WHERE user_id = ? AND client_id = ?`,
+                [
+                  op.message,
+                  e?.id ?? null,
+                  e?.kg ?? null,
+                  e ? (e.recordedByMe ? 1 : 0) : null,
+                  userId,
+                  op.clientId,
+                ],
+              );
+              break;
+            }
+            case 'error': {
+              const r = op.resolution;
+              const status = r.kind === 'transient' ? 'pending' : 'problem';
+              const kind =
+                r.kind === 'permanent' ? 'rejected' : r.kind === 'unknown' ? 'unknown' : null;
+              // İşaretler yalnızca kod, kaydın sunucuda olmadığını kanıtlıyorsa kalkar (bkz. provesNotWritten).
+              const keep = provesNotWritten(r.code) ? 0 : 1;
+              await tx.run(
+                `UPDATE queue SET status = ?, problem_kind = ?, send_started = maybe_written * ?, maybe_written = maybe_written * ?,
+                   last_error_code = ?, last_error_message = ? WHERE user_id = ? AND client_id = ?`,
+                [status, kind, keep, keep, r.code, r.message, userId, op.clientId],
+              );
+              break;
+            }
+          }
+          await tx.exec(`RELEASE ${sp}`);
+          if (records && op.record) {
+            const rec = op.record;
+            records = [
+              ...records.filter(
+                (x) =>
+                  x.id !== rec.id &&
+                  !(
+                    x.householdId === rec.householdId &&
+                    x.collectionDate === rec.collectionDate &&
+                    x.session === rec.session
+                  ),
+              ),
+              rec,
+            ];
+            dirty = true;
+          }
+        } catch {
+          try {
+            await tx.exec(`ROLLBACK TO ${sp}`);
+            await tx.exec(`RELEASE ${sp}`);
+          } catch {
+            throw new Error('savepoint geri alınamadı');
+          }
+          failed.push(op.clientId);
+        }
+      }
+      if (dirty && records) {
+        // Paket görünümü yazılamazsa satırlar yine de kapanır; paket sonraki indirmede düzelir.
+        try {
+          await tx.exec('SAVEPOINT pkg_write');
+          await tx.run('UPDATE package SET records = ? WHERE user_id = ?', [
+            JSON.stringify(records),
+            userId,
+          ]);
+          await tx.exec('RELEASE pkg_write');
+        } catch {
+          await tx.exec('ROLLBACK TO pkg_write');
+          await tx.exec('RELEASE pkg_write');
+        }
+      }
+      return failed;
     });
   }
 
-  /** Conflict: sunucudaki geçerli kalır; satır "sorunlu" olur, sunucudaki kayıt yerel görünüme işlenir. */
+  /** Tek çakışma sonucu (applyResults'un kısayolu). */
   async resolveConflict(
     userId: string,
     clientId: string,
@@ -349,34 +465,25 @@ export class OfflineRepo {
     existingRecord: PkgRecord | null,
     message: string,
   ): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      await tx.run(
-        `UPDATE queue SET status = 'problem', problem_kind = 'conflict', send_started = 0,
-           last_error_code = 'milk_record_exists', last_error_message = ?,
-           existing_record_id = ?, existing_kg = ?, existing_recorded_by_me = ?
-         WHERE user_id = ? AND client_id = ?`,
-        [
-          message,
-          existing?.id ?? null,
-          existing?.kg ?? null,
-          existing ? (existing.recordedByMe ? 1 : 0) : null,
-          userId,
-          clientId,
-        ],
-      );
-      if (existingRecord) await upsertRecordTx(tx, userId, existingRecord);
-    });
+    await this.applyResults(userId, [
+      { kind: 'conflict', clientId, existing, record: existingRecord, message },
+    ]);
   }
 
-  /** Kayıt düzeyinde Error: geçici ise bekler (neden görünür), kalıcı/bilinmeyen ise sorunlu olur. Sunucu yazmadı: işaret kalkar. */
-  async resolveError(userId: string, clientId: string, r: ErrorResolution): Promise<void> {
-    const status = r.kind === 'transient' ? 'pending' : 'problem';
-    const problemKind =
-      r.kind === 'permanent' ? 'rejected' : r.kind === 'unknown' ? 'unknown' : null;
+  /** Tek kayıt hatası sonucu (applyResults'un kısayolu). */
+  async resolveError(userId: string, clientId: string, resolution: ErrorResolution): Promise<void> {
+    await this.applyResults(userId, [{ kind: 'error', clientId, record: null, resolution }]);
+  }
+
+  /**
+   * Tüm istek gerçekten reddedildi (400) ve tek satır kaldı: satır sorunlu görünür. Sonucu bilinmeyen (`maybe_written`)
+   * satırın işareti KALKMAZ: sunucuda yazılı olabilir.
+   */
+  async rejectRequest(userId: string, clientId: string, code: string, message: string) {
     await this.db.run(
-      `UPDATE queue SET status = ?, problem_kind = ?, send_started = 0, last_error_code = ?, last_error_message = ?
-       WHERE user_id = ? AND client_id = ?`,
-      [status, problemKind, r.code, r.message, userId, clientId],
+      `UPDATE queue SET status = 'problem', problem_kind = 'unknown', send_started = maybe_written,
+         last_error_code = ?, last_error_message = ? WHERE user_id = ? AND client_id = ?`,
+      [code, message, userId, clientId],
     );
   }
 

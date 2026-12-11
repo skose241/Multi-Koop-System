@@ -216,6 +216,27 @@ describe('paket ve profil', () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ['internal_error', 'transient', false],
+    ['bad_request', 'permanent', false],
+    ['garip_kod', 'unknown', false],
+    ['price_not_defined', 'transient', true],
+  ] as const)(
+    'sonucu bilinmeyen satır %s alınca koruma yalnızca kod "yazılmadı"yı kanıtlıyorsa kalkar',
+    async (code, kind, released) => {
+      const { repo } = await openTestRepo();
+      const row = newRow();
+      await repo.insertQueue(row);
+      await repo.markSending(USER_A, [row.clientId]);
+      await repo.noteFailure(USER_A, [row.clientId], { code: 'network', message: null }); // yanıt kayboldu
+      await repo.markSending(USER_A, [row.clientId]);
+      await repo.resolveError(USER_A, row.clientId, { kind, code, message: 'x' });
+      expect((await repo.getQueueRow(USER_A, row.clientId))?.maybeWritten).toBe(!released);
+      await repo.retryProblem(USER_A, row.clientId);
+      expect(await repo.deleteUnsent(USER_A, row.clientId)).toBe(released);
+    },
+  );
+
   it('tekillik dışındaki kısıt hatası "zaten var" diye gizlenmez', async () => {
     const { repo } = await openTestRepo();
     await expect(repo.insertQueue(newRow({ session: 'Noon' as never }))).rejects.toThrow();

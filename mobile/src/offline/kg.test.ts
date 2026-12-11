@@ -1,4 +1,5 @@
 import {
+  isAmbiguousDot,
   gramsToKg,
   kgLabel,
   kgToInputText,
@@ -55,6 +56,15 @@ describe('gram hesabı', () => {
   it('JSON sayısına çevrilince metinle aynı kalır (gönderimde Number(kg))', () => {
     for (const v of ['12.5', '0.001', '1999.999', '7', '0.3']) {
       expect(String(Number(v))).toBe(v);
+    }
+  });
+});
+
+describe('isAmbiguousDot', () => {
+  it('tek nokta + tam 3 hane belirsizdir; diğerleri değildir', () => {
+    for (const t of ['1.250', '12.500', ' 1.250 ', '123.456']) expect(isAmbiguousDot(t)).toBe(true);
+    for (const t of ['12.5', '1,250', '1250', '12', '1.25', '1.2500', '1.250.000', '']) {
+      expect(isAmbiguousDot(t)).toBe(false);
     }
   });
 });

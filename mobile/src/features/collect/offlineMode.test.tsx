@@ -311,6 +311,10 @@ describe('Gönderilecekler ekranı', () => {
     expect(screen.getByText('Sistemdeki: 30 kg')).toBeTruthy();
     expect(screen.getByText(/Değer farklıysa muhasebeye başvurun/)).toBeTruthy();
     await tap('Anladım');
+    expect(
+      await screen.findByText(/Bu miktar sisteme girilmedi\. Muhasebeye söylediniz mi\?/),
+    ).toBeTruthy();
+    await tap('Evet, söyledim');
     await waitFor(async () => expect(await repo.listQueue('u1')).toEqual([]));
     expect(await screen.findByText('Telefonda gönderilmemiş kayıt yok.')).toBeTruthy();
   });
@@ -331,7 +335,7 @@ describe('Gönderilecekler ekranı', () => {
     await tap('Şimdi gönder');
     expect(
       await screen.findByText(
-        'İnternet yok ya da zayıf. Kayıtlar telefonda duruyor, bağlantı gelince gönderilecek.',
+        'İnternet yok. Kayıtlar telefonda duruyor, bağlantı gelince gönderilecek.',
       ),
     ).toBeTruthy();
     expect(await repo.listQueue('u1')).toHaveLength(1);
@@ -404,6 +408,9 @@ describe('Saat farkı ve gün', () => {
     await fireEvent.press(await screen.findByLabelText(/^Üye no 1001/));
     await typeKg('5');
     await tap('Kaydet');
+    // Telefon saati 40 dk farklı: kayıttan önce bugünün tarihi sorulur.
+    expect(await screen.findByText('Bugün 11 Aralık 2026 Cuma mi?')).toBeTruthy();
+    await tap('Evet');
     await screen.findByText(/^Kaydedildi\./);
     const row = (await (await getOfflineStore()).listQueue('u1'))[0]!;
     expect(row.collectionDate).toBe('2026-12-11');

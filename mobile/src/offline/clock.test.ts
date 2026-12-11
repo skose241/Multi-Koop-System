@@ -1,4 +1,5 @@
 import {
+  clockIssue,
   allowedDays,
   computeOffset,
   correctedToday,
@@ -46,5 +47,23 @@ describe('saat düzeltmesi', () => {
     expect(safeMeasuredAt('2026-12-10T05:00:00Z', now)).toBe('2026-12-10T05:00:00Z');
     expect(safeMeasuredAt('2026-12-10T05:00:01Z', now)).toBeNull();
     expect(safeMeasuredAt('bozuk', now)).toBeNull();
+  });
+});
+
+describe('clockIssue', () => {
+  const NOW = Date.parse('2026-12-10T09:00:00Z');
+  it('sunucudan 5 dakikadan fazla fark: skew; sınırda değil', () => {
+    expect(clockIssue({ offsetMs: 5 * 60_000 + 1, lastSeenMs: null, phoneNowMs: NOW })).toBe(
+      'skew',
+    );
+    expect(clockIssue({ offsetMs: -6 * 60_000, lastSeenMs: null, phoneNowMs: NOW })).toBe('skew');
+    expect(clockIssue({ offsetMs: 5 * 60_000, lastSeenMs: null, phoneNowMs: NOW })).toBeNull();
+  });
+  it('saat son görülenden 2 dakikadan fazla geriye giderse rollback', () => {
+    expect(clockIssue({ offsetMs: 0, lastSeenMs: NOW + 2 * 60_000 + 1, phoneNowMs: NOW })).toBe(
+      'rollback',
+    );
+    expect(clockIssue({ offsetMs: 0, lastSeenMs: NOW + 2 * 60_000, phoneNowMs: NOW })).toBeNull();
+    expect(clockIssue({ offsetMs: 0, lastSeenMs: NOW - 1000, phoneNowMs: NOW })).toBeNull();
   });
 });

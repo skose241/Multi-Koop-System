@@ -1,6 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { Text, TextInput } from 'react-native-paper';
 import { useAuth } from '../../auth/AuthContext';
 import { BigButton } from '../../components/BigButton';
@@ -30,7 +30,20 @@ export default function CollectScreen({ navigation, route }: Props) {
   const offlineMode = auth.status === 'offline';
 
   const [picked, setPicked] = useState<{ date: string; follow: boolean } | null>(null);
-  const [session, setSession] = useState<Session>(() => defaultSession(o.now()));
+  // Sağım: kullanıcı elle seçmediyse saate göre kendiliğinden izler (uygulama öne gelince ve her dakika yeniden bakılır).
+  const [chosenSession, setSession] = useState<Session | null>(null);
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setClockTick((n) => n + 1), 60_000);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setClockTick((n) => n + 1);
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
+  const session = chosenSession ?? defaultSession(o.now());
   const [routeId, setRouteId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);

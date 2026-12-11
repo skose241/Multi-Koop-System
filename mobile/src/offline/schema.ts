@@ -44,6 +44,7 @@ CREATE TABLE queue (
   problem_kind TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
   send_started INTEGER NOT NULL DEFAULT 0,
+  maybe_written INTEGER NOT NULL DEFAULT 0,
   last_error_code TEXT,
   last_error_message TEXT,
   existing_record_id TEXT,

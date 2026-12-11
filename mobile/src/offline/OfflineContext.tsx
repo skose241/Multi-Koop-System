@@ -18,7 +18,7 @@ import { sessionEpoch, verifiedUser } from '../api/session';
 import { MILK_CREATE_PERMISSION, useAuth } from '../auth/AuthContext';
 import { msUntilTurkeyMidnight } from '../lib/turkeyTime';
 import { cellOf } from './collectModel';
-import { correctedNow, correctedToday, isDayAllowed } from './clock';
+import { clockIssue, correctedNow, correctedToday, isDayAllowed, type ClockIssue } from './clock';
 import { PACKAGE_REFRESH_MIN_MS } from './limits';
 import { toPackageData } from './packageMapper';
 import { lastSyncKey, type OfflineRepo } from './repo';
@@ -53,6 +53,13 @@ export interface OfflineValue {
   online: boolean;
   /** Sunucu saatine göre düzeltilmiş "şimdi". */
   now: () => Date;
+  /** Telefon saati şüpheli mi (sunucudan çok farklı ya da geri alınmış)? Şüpheliyken kayıt için tarih sorulur. */
+  clockIssue: ClockIssue | null;
+  /** Saati şimdi yeniden değerlendirir (kayıttan önce çağrılır). */
+  checkClock: () => ClockIssue | null;
+  /** Bu uygulama açılışında bu gün onaylandı mı / onayla. */
+  isDateConfirmed: (date: string) => boolean;
+  confirmDate: (date: string) => void;
   /** Düzeltilmiş Türkiye günü; gece yarısı geçince ve uygulama öne gelince güncellenir. */
   today: string;
   saveEntry: (input: {
@@ -85,6 +92,8 @@ function clampMeasuredAt(value: string | null | undefined, now: Date): string {
     : now.toISOString();
 }
 
+const clockSeenKey = (userId: string) => `clock_seen:${userId}`;
+
 const OfflineContext = createContext<OfflineValue | null>(null);
 
 export function OfflineProvider({ children }: { children: ReactNode }) {
@@ -109,13 +118,22 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
   const offsetRef = useRef(0);
+  const lastSeenRef = useRef<number | null>(null);
+  const lastSeenSaved = useRef(0);
+  const confirmedDays = useRef(new Set<string>());
+  const [clockIssueState, setClockIssueState] = useState<ClockIssue | null>(null);
   const [today, setToday] = useState(() => correctedToday(0));
   const pkgRef = useRef<PackageData | null>(null);
   const queueRef = useRef<QueueRow[]>([]);
   const loadSeq = useRef(0);
   const engineRef = useRef<SyncEngine | null>(null);
   const lastPackageAt = useRef(0);
-  const packageFlight = useRef<Promise<'ok' | 'failed' | 'skipped'> | null>(null);
+  const packageFlight = useRef<{
+    key: string;
+    promise: Promise<'ok' | 'failed' | 'skipped'>;
+  } | null>(null);
+  /** NetInfo: bağlantı KESİN yok (isConnected === false). Bilinmiyorsa false: gönderim denenir. */
+  const disconnectedRef = useRef(false);
   const mounted = useRef(true);
   /** Her gönderim parçasından sonra artar: paket inerken kayıt gönderildiyse inen paket eski kalmıştır. */
   const sendSeq = useRef(0);
@@ -131,6 +149,24 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const now = useCallback(() => correctedNow(offsetRef.current), []);
+
+  /** Saati değerlendirir; saat ileri gidiyorsa "en son görülen" kalıcı güncellenir (geri gidiş fark edilsin diye). */
+  const checkClock = useCallback((): ClockIssue | null => {
+    const phone = Date.now();
+    const issue = clockIssue({ offsetMs: offsetRef.current, lastSeenMs: lastSeenRef.current });
+    setClockIssueState(issue);
+    const uid = userIdRef.current;
+    if (!issue && uid && (lastSeenRef.current === null || phone > lastSeenRef.current)) {
+      lastSeenRef.current = phone;
+      if (phone - lastSeenSaved.current > 30_000) {
+        lastSeenSaved.current = phone;
+        void repoRef.current?.setMeta(clockSeenKey(uid), String(phone)).catch(() => undefined);
+      }
+    }
+    return issue;
+  }, []);
+  const isDateConfirmed = useCallback((d: string) => confirmedDays.current.has(d), []);
+  const confirmDate = useCallback((d: string) => void confirmedDays.current.add(d), []);
 
   // ---- veritabanı ----
   useEffect(() => {
@@ -178,19 +214,24 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const [p, q, last] = await Promise.all([
+      const [p, q, last, seen] = await Promise.all([
         r.getPackage(uid),
         r.listQueue(uid),
         r.getMeta(lastSyncKey(uid)),
+        r.getMeta(clockSeenKey(uid)),
       ]);
       if (seq !== loadSeq.current || !mounted.current || userIdRef.current !== uid) return;
       pkgRef.current = p;
       queueRef.current = q;
       if (p) offsetRef.current = p.clockOffsetMs;
+      if (seen !== null && Number.isFinite(Number(seen))) lastSeenRef.current = Number(seen);
       setPkg(p);
       setQueue(q);
       setLastSyncAt(last);
       setToday(correctedToday(offsetRef.current));
+      setClockIssueState(
+        clockIssue({ offsetMs: offsetRef.current, lastSeenMs: lastSeenRef.current }),
+      );
       setLoaded(true);
     } catch {
       if (mounted.current) setStoreError(true);
@@ -208,6 +249,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       repo,
       send: async (request) => (await recordMilkBatch(request)).data as never,
       getSession: () => verifiedUser.get(),
+      isOffline: () => disconnectedRef.current,
       now: () => correctedNow(offsetRef.current),
       onChange: () => {
         sendSeq.current += 1;
@@ -256,14 +298,19 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   // ---- paket ----
   const refreshPackage = useCallback(
     (force = false): Promise<'ok' | 'failed' | 'skipped'> => {
-      if (packageFlight.current) return packageFlight.current;
       const v = verifiedUser.get();
+      // Uçuştaki indirme yalnızca AYNI kullanıcı ve oturum için paylaşılır; başkasınınki yeni kullanıcıya verilmez.
+      const key = v ? `${v.userId}:${v.epoch}` : '';
+      if (packageFlight.current && packageFlight.current.key === key) {
+        return packageFlight.current.promise;
+      }
       const r = repoRef.current;
       // İzni olmayan kullanıcı için paket indirilmez.
       if (!v || !r || !canCollectRef.current) return Promise.resolve('skipped');
       if (!force && Date.now() - lastPackageAt.current < PACKAGE_REFRESH_MIN_MS) {
         return Promise.resolve('skipped');
       }
+      const own: { promise?: Promise<'ok' | 'failed' | 'skipped'> } = {};
       const flight = (async (): Promise<'ok' | 'failed' | 'skipped'> => {
         try {
           for (let attempt = 1; ; attempt++) {
@@ -277,6 +324,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
             }
             await r.savePackage(v.userId, toPackageData(response.data as never, started, received));
             lastPackageAt.current = Date.now();
+            // Yeni paket = taze sunucu saati: saat geri alma izi sıfırlanır, tarih onayları yeniden istenir.
+            lastSeenRef.current = received;
+            lastSeenSaved.current = received;
+            confirmedDays.current.clear();
+            await r.setMeta(clockSeenKey(v.userId), String(received)).catch(() => undefined);
             await reload();
             // İndirme sürerken kayıt gönderildiyse bu paket o kaydı içermeyebilir (hane "Girilmedi" görünürdü): yenile.
             if (engineRef.current?.isRunning) {
@@ -288,10 +340,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         } catch {
           return 'failed';
         } finally {
-          packageFlight.current = null;
+          if (packageFlight.current?.promise === own.promise) packageFlight.current = null;
         }
       })();
-      packageFlight.current = flight;
+      own.promise = flight;
+      packageFlight.current = { key, promise: flight };
       return flight;
     },
     [reload],
@@ -312,10 +365,12 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       setToday(correctedToday(offsetRef.current));
+      checkClock();
       void reload();
       void syncNow().then(() => refreshPackage());
     });
     const net = NetInfo.addEventListener((state) => {
+      disconnectedRef.current = state?.isConnected === false;
       const isOnline = state?.isConnected !== false && state?.isInternetReachable !== false;
       setOnline(isOnline);
       if (isOnline) void syncNow().then(() => refreshPackage());
@@ -324,7 +379,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       sub.remove();
       net?.();
     };
-  }, [reload, syncNow, refreshPackage]);
+  }, [reload, syncNow, refreshPackage, checkClock]);
 
   // Gece yarısı (düzeltilmiş saate göre) bugün güncellenir.
   useEffect(() => {
@@ -393,6 +448,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
           problemKind: null,
           attempts: 0,
           sendStarted: false,
+          maybeWritten: false,
           lastErrorCode: null,
           lastErrorMessage: null,
           existingRecordId: null,
@@ -474,6 +530,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       syncing,
       online,
       now,
+      clockIssue: clockIssueState,
+      checkClock,
+      isDateConfirmed,
+      confirmDate,
       today,
       saveEntry,
       editEntry,
@@ -494,6 +554,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       syncing,
       online,
       now,
+      clockIssueState,
+      checkClock,
+      isDateConfirmed,
+      confirmDate,
       today,
       saveEntry,
       editEntry,

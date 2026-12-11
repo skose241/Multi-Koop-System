@@ -81,13 +81,25 @@ interface ServerRecord {
  * Sunucu benzetimi (süt toplu uç sözleşmesi): clientId idempotent, hücre tekil, fiyat yoksa Error, geri tarih sınırı,
  * tüm istek 400 (poison), yanıt kaybı (ağ hatası ama kayıt yazıldı).
  */
+/** Sunucunun ProblemDetails kodu (5xx kodsuz olabilir). */
+const codeFor = (status: number) =>
+  status === 401
+    ? 'unauthorized'
+    : status === 403
+      ? 'forbidden'
+      : status >= 400 && status < 500
+        ? 'bad_request'
+        : undefined;
+
 export class FakeServer {
   records: ServerRecord[] = [];
   calls: RecordMilkBatchRequest[] = [];
   priceDefined = true;
   today = '2026-12-10';
   maxBatch = 200;
-  mode: null | 'network-before' | 'network-after' | { status: number } = null;
+  mode:
+    null | 'network-before' | 'network-after' | 'html200' | { status: number; codeless?: boolean } =
+    null;
   poison = new Set<string>();
   unknownCode: string | null = null;
   caller = USER_A;
@@ -101,10 +113,15 @@ export class FakeServer {
     this.calls.push(JSON.parse(JSON.stringify(req)));
     if (this.gate) await this.gate;
     if (this.mode === 'network-before') throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE });
+    if (this.mode === 'html200') return undefined as never; // captive portal: gövde sözleşmeye uymaz
     if (this.mode && typeof this.mode === 'object')
-      throw new ApiError({ status: this.mode.status });
-    if (req.items.length > this.maxBatch) throw new ApiError({ status: 400 });
-    if (req.items.some((i) => this.poison.has(i.clientId))) throw new ApiError({ status: 400 });
+      throw new ApiError({
+        status: this.mode.status,
+        code: this.mode.codeless ? undefined : codeFor(this.mode.status),
+      });
+    if (req.items.length > this.maxBatch) throw new ApiError({ status: 400, code: 'bad_request' });
+    if (req.items.some((i) => this.poison.has(i.clientId)))
+      throw new ApiError({ status: 400, code: 'bad_request' });
     const results: MilkBatchItemDto[] = req.items.map((i) => this.process(i));
     if (this.mode === 'network-after') throw new ApiError({ status: 0, code: NETWORK_ERROR_CODE });
     return {

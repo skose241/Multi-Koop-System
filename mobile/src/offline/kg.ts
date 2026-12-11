@@ -20,6 +20,14 @@ export function parseKgInput(text: string): KgParse {
   return { ok: true, value: gramsToKg(grams), grams };
 }
 
+/**
+ * "1.250" gibi girdi: tek nokta + tam 3 hane. Türkçede binlik ayracı da olabilir (1250 kg), ondalık da (1,25 kg).
+ * Virgüllü ("1,250") ya da başka biçimler belirsiz değildir.
+ */
+export function isAmbiguousDot(text: string): boolean {
+  return /^\d{1,3}\.\d{3}$/.test(text.trim().replace(/\s+/g, ''));
+}
+
 /** Sunucudan gelen `number | string` değerini kanonik ondalık metne çevirir ("12.500" -> "12.5"). */
 export function normalizeDecimal(value: number | string): string {
   let s =

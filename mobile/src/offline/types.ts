@@ -65,6 +65,11 @@ export interface QueueRow {
   attempts: number;
   /** Gönderime başlandı: sunucuya yazılmış olabilir, sonuç bilinmeden değiştirilemez. */
   sendStarted: boolean;
+  /**
+   * Sunucuda yazılı OLABİLİR (önceki denemenin sonucu bilinmiyor). Sunucudan bu clientId için KESİN sonuç gelene
+   * kadar kalıcıdır: işaret kalkmaz, satır değiştirilemez, "Tekrar gönder" bunu sıfırlamaz.
+   */
+  maybeWritten: boolean;
   lastErrorCode: string | null;
   lastErrorMessage: string | null;
   existingRecordId: string | null;

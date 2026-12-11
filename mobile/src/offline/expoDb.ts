@@ -11,6 +11,8 @@ export async function openExpoDb(name: string = DB_NAME): Promise<SqlDb> {
     run: async (sql, params) => ({ changes: (await db.runAsync(sql, params)).changes }),
     all: <T>(sql: string, params: (string | number | null)[]) => db.getAllAsync<T>(sql, params),
   };
-  await raw.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+  await raw.exec(
+    'PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;',
+  );
   return new SqlDb(raw);
 }

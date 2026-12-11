@@ -15,15 +15,15 @@ import { Screen } from '../../components/Screen';
 import { Tag } from '../../components/Tag';
 import { useNotice } from '../../components/useNotice';
 import { formatKg } from '../../lib/format';
-import { formatTurkeyDate } from '../../lib/turkeyTime';
 import type { AppStackParamList } from '../../navigation/types';
 import { cellOf, isUnusualKg, nextEmptyHousehold } from '../../offline/collectModel';
 import { entryFormSchema, type EntryFormValues } from '../../offline/collectSchemas';
-import { kgToInputText, normalizeDecimal, parseKgInput } from '../../offline/kg';
+import { defaultSession } from '../../offline/clock';
+import { isAmbiguousDot, kgToInputText, normalizeDecimal, parseKgInput } from '../../offline/kg';
 import { useOffline } from '../../offline/OfflineContext';
 import type { PkgHousehold } from '../../offline/types';
 import { OfflineBanner } from './OfflineBanner';
-import { STATUS_TEXT, STATUS_TONE, sessionLabel } from './labels';
+import { STATUS_TEXT, STATUS_TONE, longDateLabel, sessionLabel } from './labels';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'CollectEntry'>;
 
@@ -61,7 +61,14 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
   const [readingBusy, setReadingBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const [confirmHigh, setConfirmHigh] = useState<{ kgText: string; next: boolean } | null>(null);
+  /** Sıradaki onay sorusu: değer yüksek / "1.250" belirsiz / telefon saati şüpheli (bugün doğru mu). */
+  const [ask, setAsk] = useState<{
+    type: 'high' | 'dot' | 'clock';
+    kgText: string;
+    next: boolean;
+    done: Set<string>;
+  } | null>(null);
+  const [clockRefused, setClockRefused] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice, tick] = useNotice<{ kind: 'error' | 'info'; text: string }>();
 
@@ -113,13 +120,20 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
     navigation.navigate('Collect', { saved: message });
   };
 
-  const run = async (kgText: string, next: boolean, confirmed: boolean) => {
+  const run = async (kgText: string, next: boolean, done: Set<string> = new Set()) => {
     if (savingRef.current || !household) return;
     const parsed = parseKgInput(kgText);
     if (!parsed.ok) return;
-    if (!confirmed && isUnusualKg(parsed.grams, householdId, pkg)) {
-      setConfirmHigh({ kgText, next });
-      return;
+    setClockRefused(false);
+    const stop = (type: 'high' | 'dot' | 'clock') => {
+      setAsk({ type, kgText, next, done });
+    };
+    // "1.250": 1,25 kg mı, 1250 kg mı? Kullanıcıya sorulur (sessizce bir yoruma karar verilmez).
+    if (!done.has('dot') && isAmbiguousDot(kgText)) return stop('dot');
+    if (!done.has('high') && isUnusualKg(parsed.grams, householdId, pkg)) return stop('high');
+    // Telefon saati şüpheliyse (yanlış gün riski) yeni kayıttan önce bugünün tarihi sorulur; gün başına bir kez.
+    if (!editing && !done.has('clock') && o.checkClock() && !o.isDateConfirmed(o.today)) {
+      return stop('clock');
     }
     savingRef.current = true;
     setSaving(true);
@@ -196,7 +210,13 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
     }
   };
 
-  const submit = (next: boolean) => void handleSubmit((values) => run(values.kg, next, false))();
+  const answer = (step: string) => {
+    const pending = ask;
+    setAsk(null);
+    if (pending) void run(pending.kgText, pending.next, new Set([...pending.done, step]));
+  };
+
+  const submit = (next: boolean) => void handleSubmit((values) => run(values.kg, next))();
 
   const readDevice = async () => {
     if (!o.online || auth.status === 'offline') {
@@ -246,9 +266,16 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
         {household?.displayName ?? 'Hane'}
       </Text>
       <Text variant="titleLarge">{`Üye no: ${household?.memberNo ?? '-'}`}</Text>
-      <Text variant="titleMedium">{`${formatTurkeyDate(date)} · ${sessionLabel(session)} sağımı`}</Text>
+      <Text variant="titleLarge" accessibilityLabel={`Tarih: ${longDateLabel(date)}`}>
+        {longDateLabel(date)}
+      </Text>
+      <Text variant="titleMedium">{`${sessionLabel(session)} sağımı`}</Text>
     </>
   );
+
+  // Seçili gün bugünse ve saat sağımla uyuşmuyorsa uyarılır (yanlışlıkla akşama sabah yazmayı önler).
+  const nowSession = defaultSession(o.now());
+  const sessionMismatch = date === o.today && session !== nowSession;
 
   const showForm = household && (cell.status === 'empty' || editing);
 
@@ -258,6 +285,15 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
       {saved && <Notice kind="info">{saved}</Notice>}
       {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
       {header}
+      {sessionMismatch && (
+        <Notice kind="info">{`Şu an ${sessionLabel(nowSession).toLowerCase()}. ${sessionLabel(session)} sağımına yazıyorsunuz.`}</Notice>
+      )}
+      {clockRefused && (
+        <Notice kind="error">
+          Kayıt yapılmadı. Telefonun saati yanlış: Ayarlardan otomatik tarih ve saati açın,
+          internete bağlanıp listeyi yenileyin. Yazdığınız değer ekranda duruyor.
+        </Notice>
+      )}
 
       {!household && <Notice kind="error">Hane bulunamadı. Listeye dönüp tekrar seçin.</Notice>}
 
@@ -331,16 +367,36 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
       )}
 
       <ConfirmDialog
-        visible={confirmHigh !== null}
+        visible={ask?.type === 'high'}
         title="Değer çok yüksek görünüyor"
-        message={`Yazdığınız miktar bu hane için alışılmadık derecede yüksek: ${confirmHigh ? formatKg(parseKgValue(confirmHigh.kgText)) : ''}. Doğru mu?`}
+        message={`Yazdığınız miktar bu hane için alışılmadık derecede yüksek: ${ask ? formatKg(parseKgValue(ask.kgText)) : ''}. Doğru mu?`}
         confirmLabel="Evet, doğru"
         cancelLabel="Hayır, düzelteyim"
-        onCancel={() => setConfirmHigh(null)}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => answer('high')}
+      />
+      <ConfirmDialog
+        visible={ask?.type === 'dot'}
+        title="Miktar anlaşılamadı"
+        message={`${ask ? formatKg(parseKgValue(ask.kgText)) : ''} mı demek istediniz?`}
+        confirmLabel="Evet"
+        cancelLabel="Hayır, düzelteyim"
+        onCancel={() => setAsk(null)}
+        onConfirm={() => answer('dot')}
+      />
+      <ConfirmDialog
+        visible={ask?.type === 'clock'}
+        title="Tarih doğru mu?"
+        message={`Bugün ${longDateLabel(o.today)} mi?`}
+        confirmLabel="Evet"
+        cancelLabel="Hayır"
+        onCancel={() => {
+          setAsk(null);
+          setClockRefused(true);
+        }}
         onConfirm={() => {
-          const pending = confirmHigh;
-          setConfirmHigh(null);
-          if (pending) void run(pending.kgText, pending.next, true);
+          o.confirmDate(o.today);
+          answer('clock');
         }}
       />
       <ConfirmDialog

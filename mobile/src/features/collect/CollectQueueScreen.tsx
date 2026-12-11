@@ -38,7 +38,7 @@ export function summaryText(s: RoundSummary): { kind: 'error' | 'info'; text: st
   if (s.network) {
     return {
       kind: 'info',
-      text: 'İnternet yok ya da zayıf. Kayıtlar telefonda duruyor, bağlantı gelince gönderilecek.',
+      text: 'İnternet yok. Kayıtlar telefonda duruyor, bağlantı gelince gönderilecek.',
     };
   }
   if (s.server) {
@@ -64,6 +64,7 @@ export default function CollectQueueScreen({ navigation }: Props) {
   const [result, setResult, tick] = useNotice<{ kind: 'error' | 'info'; text: string }>();
   const [syncing, setSyncing] = useState(false);
   const [deleting, setDeleting] = useState<QueueRow | null>(null);
+  const [dismissing, setDismissing] = useState<QueueRow | null>(null);
 
   const problems = o.queue.filter((q) => q.status === 'problem');
   const pending = o.queue.filter((q) => q.status === 'pending');
@@ -105,7 +106,11 @@ export default function CollectQueueScreen({ navigation }: Props) {
           key={row.clientId}
           row={row}
           canGoCorrect={auth.status === 'authenticated' && o.online}
-          onDismiss={() => void o.dismissProblem(row.clientId)}
+          onDismiss={() => {
+            // Sistemde aynı değer varsa kayıp yok: sormadan kapanır. Diğer her durumda muhasebeye söylendiği sorulur.
+            if (isSameValueConflict(row)) void o.dismissProblem(row.clientId);
+            else setDismissing(row);
+          }}
           onRetry={() => void o.retryProblem(row.clientId)}
           onCorrect={() =>
             navigation.navigate('CollectCorrect', {
@@ -161,6 +166,19 @@ export default function CollectQueueScreen({ navigation }: Props) {
       ))}
 
       <ConfirmDialog
+        visible={dismissing !== null}
+        title="Kapatılsın mı?"
+        message={dismissing ? dismissMessage(dismissing) : ''}
+        confirmLabel="Evet, söyledim"
+        cancelLabel="Vazgeç"
+        onCancel={() => setDismissing(null)}
+        onConfirm={() => {
+          const row = dismissing;
+          setDismissing(null);
+          if (row) void o.dismissProblem(row.clientId);
+        }}
+      />
+      <ConfirmDialog
         visible={deleting !== null}
         title="Kayıt silinsin mi?"
         message="Bu kayıt henüz gönderilmedi. Silerseniz telefondan kalkar."
@@ -182,6 +200,20 @@ export default function CollectQueueScreen({ navigation }: Props) {
       />
     </Screen>
   );
+}
+
+const isSameValueConflict = (row: QueueRow) =>
+  row.problemKind === 'conflict' &&
+  row.existingKg !== null &&
+  toGrams(row.existingKg) === toGrams(row.kg);
+
+/** "Anladım" onayı: hangi hane, gün, sağım ve yazılan miktar gösterilir. */
+export function dismissMessage(row: QueueRow): string {
+  const what = `${row.memberNo} ${row.displayName}, ${formatTurkeyDate(row.collectionDate)} ${sessionLabel(row.session)}, ${formatKg(row.kg)}.`;
+  if (row.maybeWritten) {
+    return `${what} Sisteme yazılmış olabilir; muhasebeye kontrol ettirin. Muhasebeye söylediniz mi?`;
+  }
+  return `${what} Bu miktar sisteme girilmedi. Muhasebeye söylediniz mi?`;
 }
 
 function ProblemCard({
@@ -226,7 +258,12 @@ function ProblemCard({
           )}
         </>
       ) : (
-        <Text variant="bodyLarge">{row.lastErrorMessage ?? 'Kayıt gönderilemedi.'}</Text>
+        <>
+          <Text variant="bodyLarge">{row.lastErrorMessage ?? 'Kayıt gönderilemedi.'}</Text>
+          {row.maybeWritten && (
+            <Text variant="bodyLarge">Sisteme yazılmış olabilir; muhasebeye kontrol ettirin.</Text>
+          )}
+        </>
       )}
       {row.problemKind === 'unknown' && (
         <BigButton mode="outlined" onPress={onRetry}>

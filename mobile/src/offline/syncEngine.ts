@@ -11,7 +11,7 @@ import { safeMeasuredAt } from './clock';
 import { NETWORK_TEXT, SERVER_TEXT, classifyHttpFailure, classifyItemError } from './errors';
 import { DEFAULT_BATCH_SIZE, RETRY_DELAYS_SEC } from './limits';
 import { normalizeDecimal } from './kg';
-import { lastSyncKey, type MarkedRow, type OfflineRepo } from './repo';
+import { lastSyncKey, type MarkedRow, type OfflineRepo, type ResultOp } from './repo';
 import type { PkgRecord, QueueRow } from './types';
 
 export interface SyncSession {
@@ -25,6 +25,8 @@ export interface SyncDeps {
   send: (request: RecordMilkBatchRequest) => Promise<MilkBatchResultDto>;
   /** Doğrulanmış (sunucunun kimliğini onayladığı) güncel oturum; yoksa null (gönderilmez). */
   getSession: () => SyncSession | null;
+  /** Bağlantı kesin yok mu (NetInfo isConnected === false)? Evetse hiçbir satır "gönderilmeye başladı" işaretlenmez. */
+  isOffline?: () => boolean;
   /** Düzeltilmiş "şimdi" (sunucu saatine göre). */
   now: () => Date;
   /** Her yazmadan sonra (ekran yenilensin). */
@@ -89,10 +91,6 @@ export const needsRetry = (s: RoundSummary) =>
   s.network || s.server || s.transient > 0 || s.missing > 0 || s.dbError;
 
 type ChunkResult = 'continue' | 'stop';
-
-/** İşareti geri alınabilecek satırlar: önceki denemesinin sonucu bilinmeyenler HARİÇ. */
-const releasable = (rows: MarkedRow[]) =>
-  rows.filter((r) => !r.resultUnknown).map((r) => r.clientId);
 
 export function toBatchItem(row: QueueRow, now: Date): RecordMilkItem {
   return {
@@ -257,6 +255,11 @@ export class SyncEngine {
     if (!ctx) return { ...summary, noSession: true };
     const rows = await this.deps.repo.listSendable(ctx.userId);
     if (rows.length === 0) return summary;
+    if (this.deps.isOffline?.()) {
+      // Bağlantı yok: istek denenmez, satırlar işaretlenmez (düzenlenebilir kalır).
+      summary.network = true;
+      return summary;
+    }
     const pkg = await this.deps.repo.getPackage(ctx.userId).catch(() => null);
     const size = Math.max(1, Math.min(Number(pkg?.maxBatchSize) || DEFAULT_BATCH_SIZE, 500));
     for (let i = 0; i < rows.length; i += size) {
@@ -293,7 +296,12 @@ export class SyncEngine {
     if (marked.length === 0) return 'continue';
     // Kalıcı işaretten SONRA tekrar kontrol: bu noktada henüz hiçbir şey gönderilmedi, güvenle bırakılabilir.
     if (!this.still(ctx)) {
-      await repo.releaseSending(ctx.userId, releasable(marked)).catch(() => undefined);
+      await repo
+        .releaseSending(
+          ctx.userId,
+          marked.map((r) => r.clientId),
+        )
+        .catch(() => undefined);
       summary.stale = true;
       return 'stop';
     }
@@ -305,7 +313,21 @@ export class SyncEngine {
     } catch (e) {
       return this.handleFailure(ctx, marked, e, summary);
     }
-    await this.applyResults(ctx, marked, response.results ?? [], summary);
+    // Sözleşmeye uymayan 200 (ör. captive portal HTML'i): sonuç yok sayılır, satırlar işaretli bekler, yeniden denenir.
+    if (!response || !Array.isArray((response as MilkBatchResultDto).results)) {
+      try {
+        await repo.noteFailure(
+          ctx.userId,
+          marked.map((r) => r.clientId),
+          { code: 'bad_response', message: SERVER_TEXT },
+        );
+      } catch {
+        summary.dbError = true;
+      }
+      summary.server = true;
+      return 'stop';
+    }
+    await this.applyResults(ctx, marked, response.results, summary);
     return 'continue';
   }
 
@@ -318,11 +340,14 @@ export class SyncEngine {
     const repo = this.deps.repo;
     const ids = marked.map((r) => r.clientId);
     const status = error instanceof ApiError ? error.status : 0;
-    const cls = classifyHttpFailure(status);
+    // Yalnızca bizim ProblemDetails kodumuzu taşıyan 4xx gerçek ret/oturum yanıtıdır; kodsuz 4xx (proxy, captive portal)
+    // sonucu bilinmeyen bir hata sayılır: satır beklemeye devam eder.
+    const hasCode = error instanceof ApiError && !!error.code && error.code !== NETWORK_ERROR_CODE;
+    const cls = hasCode ? classifyHttpFailure(status) : { kind: 'retry' as const };
     try {
       if (cls.kind === 'auth') {
         // İstek işlenmedi; oturum bekleniyor. Kuyruk aynen kalır.
-        await repo.releaseSending(ctx.userId, releasable(marked), {
+        await repo.releaseSending(ctx.userId, ids, {
           code: `http_${status}`,
           message: null,
         });
@@ -330,15 +355,17 @@ export class SyncEngine {
         return 'stop';
       }
       if (cls.kind === 'rejected') {
-        await repo.releaseSending(ctx.userId, releasable(marked));
+        await repo.releaseSending(ctx.userId, ids);
         if (marked.length === 1) {
-          // Bozuk satır tek başına kaldı: sorunlu olur (sonsuz döngü yok), diğerleri engellenmez.
+          // Bozuk satır tek başına kaldı: sorunlu görünür (sonsuz döngü yok). Sonucu bilinmeyen satırın "yazılı olabilir"
+          // işareti kalır; yalnızca sunucudan bu clientId için kesin sonuç gelince kapanır.
           const row = marked[0]!;
-          await repo.resolveError(ctx.userId, row.clientId, {
-            kind: 'unknown',
-            code: `http_${status}`,
-            message: 'Sunucu bu kaydı kabul etmedi.',
-          });
+          await repo.rejectRequest(
+            ctx.userId,
+            row.clientId,
+            `http_${status}`,
+            'Sunucu bu kaydı kabul etmedi.',
+          );
           summary.problems += 1;
           return 'continue';
         }
@@ -377,55 +404,72 @@ export class SyncEngine {
   ) {
     const repo = this.deps.repo;
     const byId = new Map(results.map((r) => [String(r.clientId).toLowerCase(), r]));
-    let anySent = false;
+    const ops: ResultOp[] = [];
+    let sent = 0;
+    const counts = { conflicts: 0, problems: 0, transient: 0 };
     for (const row of marked) {
       const r = byId.get(row.clientId.toLowerCase());
       if (!r) {
         summary.missing += 1; // yanıtta yok: bekleyen kalır (işaret de kalır)
         continue;
       }
-      try {
-        switch (r.outcome) {
-          case 'Created':
-          case 'AlreadyExisted':
-            await repo.resolveSent(ctx.userId, row.clientId, recordFromDto(r.record, row));
-            summary.sent += 1;
-            anySent = true;
-            break;
-          case 'Conflict': {
-            const e = r.existingRecord;
-            await repo.resolveConflict(
-              ctx.userId,
-              row.clientId,
-              e ? { id: e.id, kg: normalizeDecimal(e.kg), recordedByMe: e.recordedByMe } : null,
-              e ? recordFromExisting(e, row) : null,
-              r.message ?? '',
-            );
-            summary.conflicts += 1;
-            break;
-          }
-          case 'Error': {
-            const info = classifyItemError(r.errorCode, r.message);
-            await repo.resolveError(ctx.userId, row.clientId, {
-              kind: info.kind,
-              code: r.errorCode,
-              message: info.text,
-            });
-            if (info.kind === 'transient') summary.transient += 1;
-            else summary.problems += 1;
-            break;
-          }
-          default:
-            // Tanınmayan sonuç türü: kayıt kaybolmaz, bekler.
-            summary.missing += 1;
+      switch (r.outcome) {
+        case 'Created':
+        case 'AlreadyExisted':
+          ops.push({ kind: 'sent', clientId: row.clientId, record: recordFromDto(r.record, row) });
+          sent += 1;
+          break;
+        case 'Conflict': {
+          const e = r.existingRecord;
+          ops.push({
+            kind: 'conflict',
+            clientId: row.clientId,
+            existing: e
+              ? { id: e.id, kg: normalizeDecimal(e.kg), recordedByMe: e.recordedByMe }
+              : null,
+            record: e ? recordFromExisting(e, row) : null,
+            message: r.message ?? '',
+          });
+          counts.conflicts += 1;
+          break;
         }
-      } catch {
-        // Yerel yazma başarısız: satır bekler (işaret kalır); sonraki turda AYNI clientId ile tekrar gönderilir ->
-        // sunucu AlreadyExisted döner, çift kayıt olmaz.
-        summary.dbError = true;
+        case 'Error': {
+          const info = classifyItemError(r.errorCode, r.message);
+          ops.push({
+            kind: 'error',
+            clientId: row.clientId,
+            record: null,
+            resolution: { kind: info.kind, code: r.errorCode, message: info.text },
+          });
+          if (info.kind === 'transient') counts.transient += 1;
+          else counts.problems += 1;
+          break;
+        }
+        default:
+          // Tanınmayan sonuç türü: kayıt kaybolmaz, bekler.
+          summary.missing += 1;
       }
     }
-    if (anySent) {
+    // Tüm sonuçlar TEK transaction'da; yazılamayan satır diğerlerini kaybettirmez (bekler, aynı clientId ile tekrarlanır).
+    let failed: string[];
+    try {
+      failed = await repo.applyResults(ctx.userId, ops);
+    } catch {
+      summary.dbError = true;
+      return;
+    }
+    if (failed.length > 0) summary.dbError = true;
+    const failedSet = new Set(failed.map((f) => f.toLowerCase()));
+    const okOps = ops.filter((o) => !failedSet.has(o.clientId.toLowerCase()));
+    summary.sent += okOps.filter((o) => o.kind === 'sent').length;
+    summary.conflicts += okOps.filter((o) => o.kind === 'conflict').length;
+    summary.problems += okOps.filter(
+      (o) => o.kind === 'error' && o.resolution.kind !== 'transient',
+    ).length;
+    summary.transient += okOps.filter(
+      (o) => o.kind === 'error' && o.resolution.kind === 'transient',
+    ).length;
+    if (sent > 0 && okOps.some((o) => o.kind === 'sent')) {
       try {
         await repo.setMeta(lastSyncKey(ctx.userId), this.deps.now().toISOString());
       } catch {
