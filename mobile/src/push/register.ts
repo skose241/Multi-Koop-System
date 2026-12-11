@@ -38,13 +38,17 @@ async function run(ask: boolean): Promise<PushState> {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+let last: PushState | null = null;
+
+/** Son kaydın sonucu (kaydı kim başlattıysa: giriş, PIN değişimi, belirteç yenilenmesi); henüz sonuç yoksa null. */
+export const lastPushState = () => last;
 
 /**
  * Telefonu push için sunucuya kaydeder. Çağrılar sıraya girer: son çağrı, o anki oturumun belirteçlerini kullanır
  * (PIN değişince cihaz belirteci de değişir, yeniden kayıt gerekir).
  */
 export function registerPush(options: { ask: boolean }): Promise<PushState> {
-  const next = queue.then(() => run(options.ask));
+  const next = queue.then(async () => (last = await run(options.ask)));
   queue = next;
   return next;
 }

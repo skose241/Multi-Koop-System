@@ -55,6 +55,8 @@ public interface IPushProcessor
     Task<int> ProcessPending(CancellationToken ct);
     /// <summary>Gönderilmişlerin sonucunu sorar; uygulamanın silindiği telefonların kaydını kaldırır.</summary>
     Task CheckReceipts(CancellationToken ct);
+    /// <summary>Oturumu kapanmış (çıkış, PIN/sorumlu değişimi) telefonların push belirtecini siler (KVKK: gereksiz saklanmaz).</summary>
+    Task RemoveRevokedDevices(CancellationToken ct);
 }
 
 /// <summary>
@@ -157,6 +159,14 @@ public sealed class PushProcessor(
         await db.SaveChangesAsync(ct);
     }
 
+    public async Task RemoveRevokedDevices(CancellationToken ct)
+    {
+        var revoked = await db.PushDevices.Where(p => db.TrustedDevices.Any(d => d.Id == p.TrustedDeviceId && d.RevokedAt != null)).Take(500).ToListAsync(ct);
+        if (revoked.Count == 0) return;
+        db.PushDevices.RemoveRange(revoked);
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task RemoveDevices(HashSet<string> tokens, CancellationToken ct)
     {
         if (tokens.Count == 0) return;
@@ -164,7 +174,7 @@ public sealed class PushProcessor(
     }
 }
 
-/// <summary>Push kuyruğunu yoklar; dakikada bir gönderim sonuçlarını sorar.</summary>
+/// <summary>Push kuyruğunu yoklar; dakikada bir gönderim sonuçlarını sorar ve kapanmış oturumların telefonlarını siler.</summary>
 public sealed class PushBackgroundWorker(IServiceScopeFactory scopes, IOptions<PushOptions> options, ILogger<PushBackgroundWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -180,6 +190,7 @@ public sealed class PushBackgroundWorker(IServiceScopeFactory scopes, IOptions<P
                 if (DateTimeOffset.UtcNow - lastReceipts > TimeSpan.FromMinutes(1))
                 {
                     lastReceipts = DateTimeOffset.UtcNow;
+                    await Run(async p => { await p.RemoveRevokedDevices(stoppingToken); return 0; });
                     await Run(async p => { await p.CheckReceipts(stoppingToken); return 0; });
                 }
             }

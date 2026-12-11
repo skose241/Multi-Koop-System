@@ -8,7 +8,7 @@ import { invalidateNotifications } from '../features/notifications/invalidate';
 import { notificationTarget } from '../features/notifications/notificationTypes';
 import { navigationRef } from '../navigation/navigationRef';
 import { pushNative } from './native';
-import { registerPush, type PushState } from './register';
+import { lastPushState, registerPush } from './register';
 
 interface Tap {
   type: string;
@@ -31,7 +31,6 @@ export function PushManager() {
   const client = useQueryClient();
   const [tap, setTap] = useState<Tap | null>(null);
   const handled = useRef(new Set<string>());
-  const state = useRef<PushState | null>(null);
   const userId = status === 'authenticated' ? (me?.userId ?? null) : null;
 
   const onResponse = useCallback((response: NotificationResponse | null) => {
@@ -73,18 +72,15 @@ export function PushManager() {
   useEffect(() => {
     const native = pushNative();
     if (!userId || !native) return;
-    state.current = null;
-    const register = async (ask: boolean) => {
-      state.current = await registerPush({ ask });
-    };
-    void register(true);
+    void registerPush({ ask: true });
     const app = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       void invalidateNotifications(client);
-      if (state.current === 'failed' || state.current === 'denied') void register(false);
+      const state = lastPushState();
+      if (state === 'failed' || state === 'denied') void registerPush({ ask: false });
     });
     const token = native.notifications.addPushTokenListener(() => {
-      if (state.current !== null) void register(false);
+      if (lastPushState() !== null) void registerPush({ ask: false });
     });
     return () => {
       app.remove();

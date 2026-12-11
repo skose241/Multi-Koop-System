@@ -94,6 +94,29 @@ public sealed class PushTests : AuthTestBase
     }
 
     [DbFact]
+    public async Task Push_token_of_a_closed_session_is_deleted_and_others_stay()
+    {
+        var (_, session, token) = await Phone();
+        var (_, _, other) = await Phone();
+        await Post("/api/auth/logout", new { refreshToken = session.RefreshToken });
+        using var scope = F.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IPushProcessor>().RemoveRevokedDevices(default);
+        Assert.False(await HasDevice(token));
+        Assert.True(await HasDevice(other));
+    }
+
+    [DbFact]
+    public async Task Phone_not_seen_for_ninety_days_gets_no_push()
+    {
+        var (u, _, _) = await Phone();
+        F.Clock.Advance(TimeSpan.FromDays(91));
+        await Notify(u.UserId);
+        await RunPush();
+        Assert.Empty(F.Push.Messages);
+        Assert.Equal(0, await Pending());
+    }
+
+    [DbFact]
     public async Task Inactive_user_read_and_stale_notifications_are_not_pushed()
     {
         var (u, session, _) = await Phone();

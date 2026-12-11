@@ -161,6 +161,36 @@ describe('Telefonun kaydı', () => {
   });
 });
 
+describe('PIN değişimi sonrası kayıt düşerse', () => {
+  it('uygulama öne gelince yeniden denenir (yoksa bildirimler bir sonraki girişe kadar kesilirdi)', async () => {
+    const activate = captureAppState();
+    fakeNative();
+    let up = true;
+    const api = await renderFarmerApp({
+      ...routes,
+      [REGISTER]: () => (up ? registered() : (new Error('ağ yok') as unknown as Response)),
+      'POST /api/auth/change-pin': () => {
+        up = false;
+        return json(200, tokens('2', { deviceToken: 'cihaz-2' }));
+      },
+    });
+    await waitFor(() => expect(api.count(REGISTER)).toBe(1));
+    await press('Ayarlar');
+    await press('PIN değiştir');
+    await typeInto('Şimdiki PIN', '739402');
+    await typeInto('Yeni PIN (6 haneli)', '739105');
+    await typeInto('Yeni PIN (tekrar)', '739105');
+    await press("PIN'i değiştir");
+    await waitFor(() => expect(api.count(REGISTER)).toBeGreaterThan(1));
+    await act(async () => {});
+    up = true;
+    const before = api.count(REGISTER);
+    await activate();
+    await waitFor(() => expect(api.count(REGISTER)).toBe(before + 1));
+    expect(api.of(REGISTER).at(-1)?.body).toMatchObject({ deviceToken: 'cihaz-2' });
+  });
+});
+
 describe('Bildirime dokunma', () => {
   it('uygulama kapalıyken dokunulduysa açılıştan sonra ilgili ekran açılır ve bildirim okundu olur', async () => {
     const native = fakeNative();
