@@ -9,22 +9,8 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-11):** Faz 0–4 ile Faz 5'in 1. ve 2. parçası main'de (PR #1–#8). **Faz 5 3A (internetsiz süt toplama) yazıldı, PR'ı AÇILMADI:** dal `faz-5-internetsiz-sut`, GitHub'a gönderildi. Testler: backend birim 412, entegrasyon 282 (~7 dk), mobil 321. İki inceleme turu yapıldı; ikinci turun 4 bulgusu düzeltildi, bu son düzeltmeler için ayrı inceleme turu yapılmadı.
-2. **Kullanıcının telefonda denemesi bekleniyor** (aşağıdaki liste). Sorun çıkarsa düzelt; "tamam" derse PR aç, CI yeşil olunca birleştir.
-3. **Sonra 3B: push bildirimleri.** Expo Go'da çalışmaz, kendi deneme uygulamamız derlenecek. Kullanıcının Firebase + Expo hesabı açması gerekir (paket adı `tr.multikoop.mobil`; `google-services.json` repoya girebilir, gizli servis anahtarı yalnızca Expo hesabına yüklenir). Süt push metninde kg yazmaz.
-
-### Telefonda deneme listesi — internetsiz süt toplama (henüz yapılmadı)
-
-**Başlatma:** Docker Desktop açık, telefon USB ile bağlı ve kilidi açık. 1. terminal: `cd C:\Proje\Multi-Koop\backend` → `dotnet run --project src/MultiKoop.Api --launch-profile http`. 2. terminal: `cd C:\Proje\Multi-Koop\mobile` → `npm run telefon`. **Hesap:** süt toplayıcı TC `40000000396`, telefon `5550000203`. "İnternet yok" durumu **API'yi Ctrl+C ile durdurarak** denenir (uçak modu USB bağlantısını kesmez).
-
-- [ ] **1. İnternetli kayıt:** "Süt toplama" kartı → hane → kg → Kaydet → "Gönderildi".
-- [ ] **2. Kaydet, sıradaki hane:** sıradaki boş haneye geçiyor; hane, tarih ve sağım ekranda açık.
-- [ ] **3. İnternetsiz kayıt (önemli):** API'yi durdur, kayıt gir; API'yi aç, "Şimdi gönder" → gidiyor, tek kayıt oluşuyor.
-- [ ] **4. İnternetsiz açılış (önemli):** API kapalıyken uygulamayı kapatıp aç (Metro açık kalsın); toplama ekranı açılıyor, bekleyen kayıt duruyor.
-- [ ] **5. Düzeltme:** gönderilmiş kaydı gerekçeyle düzelt.
-- [ ] **6. Uyarılar:** çok yüksek kg, "1.250", akşam saatinde sabah sağımı.
-- [ ] **7. Çıkış:** bekleyen kayıt varken çıkış uyarısı; aynı kişi girince kayıt duruyor.
-- [ ] **8. Büyük yazı ve hız:** yazılar taşmıyor, liste akıcı.
+1. **Durum (2026-12-11):** Faz 0–4 ile Faz 5'in 1. ve 2. parçası main'de (PR #1–#8). **Faz 5 3A (internetsiz süt toplama):** kullanıcı telefonda deneme listesinden sonra "tamam" dedi (madde madde sonuç yazmadı); `faz-5-internetsiz-sut` dalından PR açıldı, CI yeşil olunca birleştirilecek. Önce `gh pr list --state all` ile birleşip birleşmediğine bak.
+2. **Sıradaki 3B: push bildirimleri.** Expo Go'da çalışmaz, kendi deneme uygulamamız derlenecek. Kullanıcının Firebase + Expo hesabı açması gerekir (paket adı `tr.multikoop.mobil`; `google-services.json` repoya girebilir, gizli servis anahtarı yalnızca Expo hesabına yüklenir). Süt push metninde kg yazmaz.
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
 
