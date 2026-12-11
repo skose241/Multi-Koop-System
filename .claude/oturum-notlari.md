@@ -9,28 +9,31 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-11):** Faz 0–5'in kodu tamam. Faz 5'in son parçası 3B (push) `faz-5-push` dalından PR ile geliyor; `gh pr list --state all` ile birleştiğine bak. Testler: backend birim 424, entegrasyon 296, mobil 332.
-2. **Sıradaki: Faz 6 — Alışveriş Merkezi ve Avans** (`docs/yol-haritasi.md`). Önce plan çıkar, kararları kullanıcıya sor, onaydan sonra başla.
+1. **Durum (2026-12-11):** Faz 0–5 tamam ve main'de (PR #1–#10); yarım iş yok. Yeni işe main'den yeni dal açarak başla. Testler: backend birim 424, entegrasyon 296, mobil 332.
+2. **Sıradaki: Faz 6 — Alışveriş Merkezi ve Avans** (`docs/yol-haritasi.md`). Kullanıcı henüz başlama onayı vermedi: önce planı ve gereken kararları çıkar, onaydan sonra kod yaz. Bu fazdan itibaren her modül web + mobil birlikte geliştirilir.
 
 **Telefonda çalıştırma:** artık Expo Go değil, telefonda kurulu kendi uygulamamız (EAS `development` derlemesi; proje `@skose241/multikoop-mobile`). Terminaller: API `dotnet run --project src/MultiKoop.Api --launch-profile http` (backend), `npm run telefon` (mobile), `npm run dev` (web). Yeni native paket eklenince yeniden derlemek gerekir: `npx eas-cli build --profile development --platform android`. `google-services.json` yalnızca bilgisayarda (`mobile/`) ve EAS değişkeninde; depo herkese açık olduğu için repoya konmaz. Firebase gizli anahtarı yalnızca Expo hesabında.
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
 
-**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`; program yolu `C:\Users\koses\AppData\Local\Programs\DockerDesktop\`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Test telefonu: Samsung SM-A325F, Android 13, Expo Go 58 kurulu. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); çiftçiler `NationalId.Complete("3000000"+i:00)` / `555000010i`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+**Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`; program yolu `C:\Users\koses\AppData\Local\Programs\DockerDesktop\`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Test telefonu: Samsung SM-A325F, Android 13, Multi-Koop deneme uygulaması kurulu. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); çiftçiler `NationalId.Complete("3000000"+i:00)` / `555000010i`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
 
 ---
 
-## 2026-12-11 — Oturum: çiftçi ekranları birleşti, internetsiz süt toplama (3A)
+## 2026-12-11 — Oturum: Faz 5 kapanışı (internetsiz süt toplama ve push bildirimleri)
 
 ### Yapılanlar
 * Kullanıcı çiftçi ekranlarını telefonda denedi; PR #8 birleşti.
 * **3A:** sunucuda toplayıcı paketi ucu; mobilde telefondaki SQLite kuyruğu, eşitleme, internetsiz açılış, toplama ekranları.
 * İncelemelerde bulunup düzeltilen başlıca hatalar: yanıtı kaybolmuş kaydın silinebilmesi; saat değişince yanlış güne kayıt; reddedilen kaydın iz bırakmadan kapanması; bağlantı yokken kaydın kilitlenmesi.
-* PR #9 (3A) birleşti.
-* **3B (push):** bildirimle aynı transaction'da kuyruk, Expo'ya gönderim ve sonuç takibi; metin bildirim türünden üretilir; telefon kaydı tanınan cihaza bağlı (çıkışta kesilir); mobilde izin, dokununca ekran açma, Ayarlar'da uyarı. Kullanıcı telefonda denedi, "tamam" dedi; sunucu kayıtları da uyuştu.
+* Kullanıcı 3A'yı telefonda denedi, "tamam" dedi; PR #9 birleşti.
+* **3B (push):** bildirimle aynı transaction'da kuyruk, Expo'ya gönderim ve sonuç takibi; metin bildirim türünden üretilir; telefon kaydı tanınan cihaza bağlı (çıkışta kesilir); mobilde izin, dokununca ekran açma, Ayarlar'da uyarı. Kullanıcı telefonda denedi, "tamam" dedi; sunucu kayıtları da uyuştu. PR #10 ile birleşti.
+* Kullanıcı Firebase projesini ve Expo hesabını açtı, gizli anahtarı Expo'ya yükledi (`4a51aa7e62` ile başlayan seçili). Deneme uygulaması EAS bulutunda derlendi.
 
 ### Alınan kararlar
 * Kullanıcı: mevcut sade tasarımla devam; hane listesi telefona iner (ad + üye no); çakışmada sunucu geçerli; süt push metninde kg yok (CLAUDE.md'de).
+* Kullanıcı: deneme uygulaması Expo bulutunda derlenir.
+* Claude: depo herkese açık olduğu için `google-services.json` repoya konmadı (kullanıcıya söylendi).
 * Claude'un seçtikleri, kullanıcıya söylendi, ayrıca onay alınmadı: "Anladım" öncesi "Muhasebeye söylediniz mi?" sorusu; saat şüpheliyse tarih sorusu; bağlantı yokken gönderim denenmemesi.
 
 ### Açık konular / Sıradaki adımlar
@@ -39,6 +42,9 @@ En yeni oturum en üstte yer alır.
 * Telefondaki hane adları ve kg kayıtları şifresiz; gerçek verili demodan önce şifreleme kararlaştırılmalı.
 * Süt kaydı izni kaldırılan kişinin telefonunda bekleyen kayıt kalırsa ekranına ulaşamaz (nadir).
 * Pasif hane hatası sunucuda genel `conflict` koduyla dönüyor; ayrı kod istemci metnini netleştirir.
+* Kullanıcıya önerildi, yapıldığı bilinmiyor: `9a7670a3f9` ile başlayan eski Firebase anahtarını Google'da iptal etmek ve `C:\Proje` içindeki dosyasını silmek.
+* Yayından/demodan önce: zayıf ağ oturum kuralına üst süre (öneri 7 gün); .NET 10.0.12 → en az 10.0.16; `GetMyAnimal` tutar izni; süt düzeltme ucuna tekrar koruması.
+* Push'ta bilinen küçük test boşlukları: kişi adının metne eklenmesini yakalayan test yok; dinleyici temizliği sınanmıyor.
 * Entegrasyon testleri aynı test veritabanında iki koşu olarak çalıştırılmamalı (birbirinin verisini siler).
 
 ---
