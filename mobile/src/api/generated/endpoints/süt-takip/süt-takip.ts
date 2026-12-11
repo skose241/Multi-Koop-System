@@ -37,6 +37,7 @@ import type {
   ListDailyMilkParams,
   ListMilkRouteAssignmentsParams,
   MilkBatchResultDto,
+  MilkCollectorPackageDto,
   MilkDeviceReadingDto,
   MilkHouseholdReportDto,
   MilkReconciliationDto,
@@ -1136,6 +1137,143 @@ export function useGetMyMilkRoute<TData = Awaited<ReturnType<typeof getMyMilkRou
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMyMilkRouteQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type getMilkCollectorPackageResponse200 = {
+  data: MilkCollectorPackageDto
+  status: 200
+}
+
+export type getMilkCollectorPackageResponse400 = {
+  data: ApiProblem
+  status: 400
+}
+
+export type getMilkCollectorPackageResponse401 = {
+  data: ApiProblem
+  status: 401
+}
+
+export type getMilkCollectorPackageResponse403 = {
+  data: ApiProblem
+  status: 403
+}
+
+export type getMilkCollectorPackageResponse404 = {
+  data: ApiProblem
+  status: 404
+}
+
+export type getMilkCollectorPackageResponse500 = {
+  data: ApiProblem
+  status: 500
+}
+
+export type getMilkCollectorPackageResponseSuccess = (getMilkCollectorPackageResponse200) & {
+  headers: Headers;
+};
+export type getMilkCollectorPackageResponseError = (getMilkCollectorPackageResponse400 | getMilkCollectorPackageResponse401 | getMilkCollectorPackageResponse403 | getMilkCollectorPackageResponse404 | getMilkCollectorPackageResponse500) & {
+  headers: Headers;
+};
+
+export const getGetMilkCollectorPackageUrl = () => {
+
+
+
+
+  return `/api/milk/collector-package`
+}
+
+/**
+ * @summary Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok.
+ */
+export const getMilkCollectorPackage = async ( options?: Parameters<typeof apiFetch>[1]): Promise<getMilkCollectorPackageResponseSuccess> => {
+
+  return apiFetch<getMilkCollectorPackageResponseSuccess>(getGetMilkCollectorPackageUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMilkCollectorPackageQueryKey = () => {
+    return [
+    `/api/milk/collector-package`
+    ] as const;
+    }
+
+
+export const getGetMilkCollectorPackageQueryOptions = <TData = Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError = ErrorType<ApiProblem>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMilkCollectorPackageQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMilkCollectorPackage>>> = ({ signal }) => getMilkCollectorPackage({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMilkCollectorPackageQueryResult = NonNullable<Awaited<ReturnType<typeof getMilkCollectorPackage>>>
+export type GetMilkCollectorPackageQueryError = ErrorType<ApiProblem>
+
+
+/** @summary Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok. */
+export function useGetMilkCollectorPackage<TData = Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError = ErrorType<ApiProblem>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMilkCollectorPackage>>,
+          TError,
+          Awaited<ReturnType<typeof getMilkCollectorPackage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok. */
+export function useGetMilkCollectorPackage<TData = Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMilkCollectorPackage>>,
+          TError,
+          Awaited<ReturnType<typeof getMilkCollectorPackage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok. */
+export function useGetMilkCollectorPackage<TData = Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Toplayıcı paketi (internetsiz toplama): çağıranın aktif güzergahları, tüm aktif haneler (yalnızca üye no + ad) ve son maxBackdateDays günün süt kayıtları. Tutar/fiyat/TC/telefon yok. */
+export function useGetMilkCollectorPackage<TData = Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError = ErrorType<ApiProblem>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMilkCollectorPackage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMilkCollectorPackageQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
