@@ -2988,6 +2988,92 @@
         ]
       }
     },
+    "/api/notifications/push-device": {
+      "post": {
+        "tags": [
+          "Bildirimler"
+        ],
+        "summary": "Bu telefonu push bildirimi için kaydeder (yalnızca mobil; tekrar çağrılabilir).",
+        "operationId": "RegisterPushDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPushDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterPushDeviceResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Geçersiz istek",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kayıt bulunamadı",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Beklenmeyen bir hata oluştu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kimlik doğrulaması gerekli",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bu işlem için yetkiniz yok",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/ledger/households/{householdId}/statement": {
       "get": {
         "tags": [
@@ -14712,6 +14798,32 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RegisterPushDeviceRequest": {
+        "required": [
+          "pushToken",
+          "deviceToken"
+        ],
+        "type": "object",
+        "properties": {
+          "pushToken": {
+            "type": "string"
+          },
+          "deviceToken": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisterPushDeviceResult": {
+        "required": [
+          "registered"
+        ],
+        "type": "object",
+        "properties": {
+          "registered": {
+            "type": "boolean"
           }
         }
       },

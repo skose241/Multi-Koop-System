@@ -60,6 +60,7 @@ builder.Services.AddSystemModule();
 builder.Services.AddAccessModule();
 builder.Services.AddHouseholdsModule(builder.Configuration);
 builder.Services.AddAuthModule(builder.Configuration, builder.Environment);
+builder.Services.AddNotificationsModule(builder.Configuration);
 builder.Services.AddLedgerModule(builder.Configuration);
 builder.Services.AddPricesModule();
 builder.Services.AddMilkModule(builder.Configuration, builder.Environment);

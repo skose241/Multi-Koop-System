@@ -421,6 +421,7 @@ public static class AuditOperationLabels
         [nameof(ResetOtpQuotaCommand)] = "OTP kotası sıfırlama",
         [nameof(MultiKoop.Api.Modules.Notifications.MarkNotificationReadCommand)] = "Bildirim okundu işaretleme",
         [nameof(MultiKoop.Api.Modules.Notifications.MarkAllNotificationsReadCommand)] = "Tüm bildirimleri okundu işaretleme",
+        [nameof(MultiKoop.Api.Modules.Notifications.RegisterPushDeviceCommand)] = "Telefonu bildirimlere kaydetme",
         [SystemAuditOperations.RoleSeed] = "Kurulum: rol ekleme",
         [SystemAuditOperations.FirstSystemOwner] = "Kurulum: ilk sistem sahibi",
         [SystemAuditOperations.DemoSeed] = "Kurulum: demo veri",

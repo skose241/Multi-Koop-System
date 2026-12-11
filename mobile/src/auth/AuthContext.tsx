@@ -27,6 +27,7 @@ import { SessionStorageError } from '../features/auth/authErrors';
 import { OFFLINE_RECONNECT_MS } from '../offline/limits';
 import { getOfflineStore } from '../offline/store';
 import type { OfflineProfile } from '../offline/types';
+import { registerPush } from '../push/register';
 
 /** `offline`: ağ yokken, daha önce giriş yapmış toplayıcı için yalnızca süt toplama ekranları açık. */
 type Status = 'loading' | 'authenticated' | 'anonymous' | 'unavailable' | 'offline';
@@ -377,7 +378,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const replaceTokens = useCallback(
-    (tokens: AuthTokensDto, epoch: number) => store(tokens, epoch),
+    async (tokens: AuthTokensDto, epoch: number) => {
+      const stored = await store(tokens, epoch);
+      // PIN değişince sunucu yeni cihaz belirteci verir; push kaydı eskisine bağlıydı.
+      if (stored) void registerPush({ ask: false });
+      return stored;
+    },
     [store],
   );
 

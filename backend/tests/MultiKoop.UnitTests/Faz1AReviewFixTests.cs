@@ -288,8 +288,8 @@ public class AuditBypassArchitectureTests
     {
         var file = SourceFiles().Single(f => Path.GetFileName(f) == "QueueClaims.cs");
         var text = File.ReadAllText(file);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(text, @"FromSql\(").Count);
-        Assert.True(System.Text.RegularExpressions.Regex.Matches(text, "FOR UPDATE SKIP LOCKED").Count >= 2);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(text, @"FromSql\(").Count);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(text, "FOR UPDATE SKIP LOCKED").Count >= 3);
         Assert.DoesNotContain("ExecuteSql", text);
         Assert.DoesNotContain("ExecuteUpdate", text);
         Assert.DoesNotContain("ExecuteDelete", text);

@@ -179,6 +179,8 @@ export * from './recordMilkResultDto';
 export * from './recordPayoutRequest';
 export * from './recordVetPaymentRequest';
 export * from './refreshRequest';
+export * from './registerPushDeviceRequest';
+export * from './registerPushDeviceResult';
 export * from './requestOtpRequest';
 export * from './responsibleDto';
 export * from './responsibleHistoryDto';

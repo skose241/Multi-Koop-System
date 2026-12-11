@@ -30,6 +30,8 @@ jest.mock('expo-sqlite', () => jest.requireActual('./src/test/sqliteMock'));
 jest.mock('expo-crypto', () => ({
   randomUUID: () => jest.requireActual('node:crypto').randomUUID(),
 }));
+// Push altyapısı testte kapalıdır; push testleri sahte modülü kendisi verir (src/push/push.test.tsx).
+jest.mock('./src/push/native', () => ({ pushNative: jest.fn(() => null) }));
 jest.mock('@react-native-community/netinfo', () =>
   jest.requireActual('@react-native-community/netinfo/jest/netinfo-mock.js'),
 );
