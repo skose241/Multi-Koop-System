@@ -15,6 +15,7 @@ import { Screen } from '../../components/Screen';
 import { Tag } from '../../components/Tag';
 import { useNotice } from '../../components/useNotice';
 import { formatKg } from '../../lib/format';
+import { addDays, daysBetween } from '../../lib/turkeyTime';
 import type { AppStackParamList } from '../../navigation/types';
 import { cellOf, isUnusualKg, nextEmptyHousehold } from '../../offline/collectModel';
 import { entryFormSchema, type EntryFormValues } from '../../offline/collectSchemas';
@@ -216,6 +217,18 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
     if (pending) void run(pending.kgText, pending.next, new Set([...pending.done, step]));
   };
 
+  /** Telefon tarihi yanlış: gerçek gün seçilir. Kayıt yapılmaz; tarih ekranda değişir, kullanıcı görüp yeniden kaydeder. */
+  const pickToday = (day: string) => {
+    const newDate = addDays(date, daysBetween(o.today, day));
+    o.setTodayManually(day);
+    navigation.setParams({ date: newDate });
+    setClockRefused(false);
+    setNotice({
+      kind: 'info',
+      text: `Kayıt tarihi ${longDateLabel(newDate)} oldu. Doğruysa yeniden Kaydet'e basın.`,
+    });
+  };
+
   const submit = (next: boolean) => void handleSubmit((values) => run(values.kg, next))();
 
   const readDevice = async () => {
@@ -289,10 +302,21 @@ export default function CollectEntryScreen({ navigation, route }: Props) {
         <Notice kind="info">{`Şu an ${sessionLabel(nowSession).toLowerCase()}. ${sessionLabel(session)} sağımına yazıyorsunuz.`}</Notice>
       )}
       {clockRefused && (
-        <Notice kind="error">
-          Kayıt yapılmadı. Telefonun saati yanlış: Ayarlardan otomatik tarih ve saati açın,
-          internete bağlanıp listeyi yenileyin. Yazdığınız değer ekranda duruyor.
-        </Notice>
+        <>
+          <Notice kind="error">
+            Kayıt yapılmadı. Telefonun saati yanlış: Ayarlardan otomatik tarih ve saati açın,
+            internete bağlanıp listeyi yenileyin. Yazdığınız değer ekranda duruyor.
+          </Notice>
+          <Text variant="titleLarge">İnternet yoksa: bugün hangi gün?</Text>
+          {[-2, -1, 1, 2].map((n) => {
+            const day = addDays(o.today, n);
+            return (
+              <BigButton key={day} mode="outlined" onPress={() => pickToday(day)}>
+                {longDateLabel(day)}
+              </BigButton>
+            );
+          })}
+        </>
       )}
 
       {!household && <Notice kind="error">Hane bulunamadı. Listeye dönüp tekrar seçin.</Notice>}

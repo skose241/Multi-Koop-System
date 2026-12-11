@@ -452,8 +452,52 @@ describe('eşitleme motoru', () => {
     expect(new ApiError({ status: 0 }).isNetworkError).toBe(true);
   });
 
-  it('kodsuz 4xx (proxy/captive portal) ret sayılmaz: satır bekler, işaret kalır, bölünmez, yeniden denenir', async () => {
-    for (const status of [400, 401, 403, 413, 422]) {
+  it.each([401, 403])(
+    'gövdesiz %i: istek işlenmedi; satır kilitlenmez, düzenlenebilir ve silinebilir kalır',
+    async (status) => {
+      const s = await setup();
+      const a = await add(s.repo);
+      s.server.mode = { status, codeless: true };
+      const r = await s.engine.trigger();
+      expect(r.auth).toBe(true);
+      expect(await s.repo.listQueue(USER_A)).toMatchObject([
+        { status: 'pending', sendStarted: false, maybeWritten: false },
+      ]);
+      expect(await s.repo.deleteUnsent(USER_A, a.clientId)).toBe(true);
+    },
+  );
+
+  it('gövdesiz 413: istek büyük gelmiştir, parça bölünür', async () => {
+    const s = await setup();
+    await add(s.repo);
+    await add(s.repo, { householdId: 'h2' });
+    const sizes: number[] = [];
+    const send: typeof s.server.send = (req) => {
+      sizes.push(req.items.length);
+      return req.items.length > 1
+        ? Promise.reject(new ApiError({ status: 413 }))
+        : s.server.send(req);
+    };
+    expect((await s.build(s.repo, send).trigger()).sent).toBe(2);
+    expect(sizes).toEqual([2, 1, 1]);
+  });
+
+  it('telefon saati güvenilmezken ölçüm saati gönderilmez', async () => {
+    const s = await setup();
+    await add(s.repo);
+    const engine = new SyncEngine({
+      repo: s.repo,
+      send: s.server.send,
+      getSession: () => s.session.current,
+      now: () => NOW,
+      isClockUnreliable: () => true,
+    });
+    expect((await engine.trigger()).sent).toBe(1);
+    expect(s.server.calls[0]!.items[0]!.measuredAt).toBeNull();
+  });
+
+  it('kodsuz 400/422 (proxy/captive portal) ret sayılmaz: satır bekler, işaret kalır, bölünmez, yeniden denenir', async () => {
+    for (const status of [400, 422]) {
       const s = await setup();
       await add(s.repo);
       await add(s.repo, { householdId: 'h2' });

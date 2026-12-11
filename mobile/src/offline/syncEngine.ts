@@ -29,6 +29,8 @@ export interface SyncDeps {
   isOffline?: () => boolean;
   /** Düzeltilmiş "şimdi" (sunucu saatine göre). */
   now: () => Date;
+  /** Telefon saati güvenilmez mi? Öyleyse ölçüm saati gönderilmez (sunucu "gelecekte" diye reddederdi). */
+  isClockUnreliable?: () => boolean;
   /** Her yazmadan sonra (ekran yenilensin). */
   onChange?: () => void;
   /** Her tur sonunda. */
@@ -92,7 +94,7 @@ export const needsRetry = (s: RoundSummary) =>
 
 type ChunkResult = 'continue' | 'stop';
 
-export function toBatchItem(row: QueueRow, now: Date): RecordMilkItem {
+export function toBatchItem(row: QueueRow, now: Date, clockUnreliable = false): RecordMilkItem {
   return {
     clientId: row.clientId,
     householdId: row.householdId,
@@ -100,7 +102,7 @@ export function toBatchItem(row: QueueRow, now: Date): RecordMilkItem {
     session: row.session,
     // Metinden sayıya yalnızca dönüştürme (en çok 3 ondalık, tam gösterilir); hesap yapılmaz.
     kg: Number(row.kg),
-    measuredAt: safeMeasuredAt(row.measuredAt, now),
+    measuredAt: clockUnreliable ? null : safeMeasuredAt(row.measuredAt, now),
     source: row.source,
     deviceReadingId: row.source === 'Device' ? row.deviceReadingId : null,
   };
@@ -306,10 +308,13 @@ export class SyncEngine {
       return 'stop';
     }
     const now = this.deps.now();
+    const unreliable = this.deps.isClockUnreliable?.() ?? false;
     summary.requests += 1;
     let response: MilkBatchResultDto;
     try {
-      response = await this.deps.send({ items: marked.map((r) => toBatchItem(r, now)) });
+      response = await this.deps.send({
+        items: marked.map((r) => toBatchItem(r, now, unreliable)),
+      });
     } catch (e) {
       return this.handleFailure(ctx, marked, e, summary);
     }
@@ -340,10 +345,12 @@ export class SyncEngine {
     const repo = this.deps.repo;
     const ids = marked.map((r) => r.clientId);
     const status = error instanceof ApiError ? error.status : 0;
-    // Yalnızca bizim ProblemDetails kodumuzu taşıyan 4xx gerçek ret/oturum yanıtıdır; kodsuz 4xx (proxy, captive portal)
-    // sonucu bilinmeyen bir hata sayılır: satır beklemeye devam eder.
+    // 401/403/413 kod aranmadan tanınır: sunucu bunları gövdesiz de verebilir ve istek işlenmemiştir. 400/422 ise yalnızca
+    // bizim ProblemDetails kodumuzu taşıyorsa rettir; kodsuz olanı (proxy, captive portal) satırı sorunlu yapmaz, bekler.
+    // (Önceki denemesi bilinmeyen satır her durumda `maybe_written` ile korunur.)
     const hasCode = error instanceof ApiError && !!error.code && error.code !== NETWORK_ERROR_CODE;
-    const cls = hasCode ? classifyHttpFailure(status) : { kind: 'retry' as const };
+    const bodyless = status === 401 || status === 403 || status === 413;
+    const cls = hasCode || bodyless ? classifyHttpFailure(status) : { kind: 'retry' as const };
     try {
       if (cls.kind === 'auth') {
         // İstek işlenmedi; oturum bekleniyor. Kuyruk aynen kalır.

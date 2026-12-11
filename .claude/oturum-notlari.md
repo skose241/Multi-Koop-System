@@ -9,38 +9,45 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-10 sonu):** Faz 0–4 ve Faz 5'in 1. parçası (mobil giriş) main'de (PR #1–#7). **Faz 5'in 2. parçası (çiftçi ekranları) bitti ama PR'ı henüz AÇILMADI:** dal `faz-5-ciftci-ekranlari`, GitHub'a gönderildi. Testler: backend birim 412 (son koşu giriş parçasında), entegrasyon 271 (~8 dk), web 308, mobil 178. Reviewer iki tur yaptı; açık kritik/önemli bulgu yok.
-2. **Kullanıcının telefonda denemesi bekleniyor** (aşağıdaki liste). Sorun çıkarsa düzelt; "tamam" derse PR aç, CI (Backend, Web, Mobile) yeşil olunca birleştir.
-3. **Sonra Faz 5'in 3. parçası:** internetsiz süt toplama (`expo-sqlite` + eşitleme) ve push bildirimleri (`expo-notifications`).
+1. **Durum (2026-12-11):** Faz 0–4 ile Faz 5'in 1. ve 2. parçası main'de (PR #1–#8). **Faz 5 3A (internetsiz süt toplama) yazıldı, PR'ı AÇILMADI:** dal `faz-5-internetsiz-sut`, GitHub'a gönderildi. Testler: backend birim 412, entegrasyon 282 (~7 dk), mobil 321. İki inceleme turu yapıldı; ikinci turun 4 bulgusu düzeltildi, bu son düzeltmeler için ayrı inceleme turu yapılmadı.
+2. **Kullanıcının telefonda denemesi bekleniyor** (aşağıdaki liste). Sorun çıkarsa düzelt; "tamam" derse PR aç, CI yeşil olunca birleştir.
+3. **Sonra 3B: push bildirimleri.** Expo Go'da çalışmaz, kendi deneme uygulamamız derlenecek. Kullanıcının Firebase + Expo hesabı açması gerekir (paket adı `tr.multikoop.mobil`; `google-services.json` repoya girebilir, gizli servis anahtarı yalnızca Expo hesabına yüklenir). Süt push metninde kg yazmaz.
 
-### Telefonda deneme listesi — çiftçi ekranları (henüz yapılmadı)
+### Telefonda deneme listesi — internetsiz süt toplama (henüz yapılmadı)
 
-**Başlatma:** Docker Desktop açık olmalı; telefonu USB ile bağla, kilidini aç. Komutları Windows Terminal'de çalıştır (eski tip pencerede yazı seçmek programı dondurur; donarsa Esc).
+**Başlatma:** Docker Desktop açık, telefon USB ile bağlı ve kilidi açık. 1. terminal: `cd C:\Proje\Multi-Koopackend` → `dotnet run --project src/MultiKoop.Api --launch-profile http`. 2. terminal: `cd C:\Proje\Multi-Koop\mobile` → `npm run telefon`. **Hesap:** süt toplayıcı TC `40000000396`, telefon `5550000203`. "İnternet yok" durumu **API'yi Ctrl+C ile durdurarak** denenir (uçak modu USB bağlantısını kesmez).
 
-```powershell
-# 1. terminal (API)
-cd C:\Proje\Multi-Koop\backend
-dotnet run --project src/MultiKoop.Api --launch-profile http
-
-# 2. terminal (uygulama)
-cd C:\Proje\Multi-Koop\mobile
-npm run telefon
-```
-
-Kablo çıkıp takılırsa `mobile` klasöründe `npm run baglan`. **Hesap:** demo çiftçi 3, TC `30000000328`, telefon `05550000103` (DEMO-003: 8 süt kaydı, 12 cari hareket, 2 hayvan). SMS kodu 1. terminalde "SAHTE SMS" satırında.
-
-- [ ] **1. Ana sayfa:** bakiye, süt, hayvan, fiyat, bildirim kartları görünüyor; her karta **tek** dokunuşla ekranı açılıyor. O gün süt kaydı yoksa kartın bunu yazması normal.
-- [ ] **2. Süt (önemli):** son 7 günün grafiği okunuyor; kayda dokununca ayrıntı açılıyor; önceki aya geçilebiliyor.
-- [ ] **3. Cari hesap:** en yeni kayıt üstte; özet tutarları ve "Alacağınız var" / "Borcunuz var" yazısı anlaşılıyor.
-- [ ] **4. Hayvanlarım:** işlemler, ilaçlar ve ödeme durumu görünüyor.
-- [ ] **5. Fiyatlar (önemli):** grafik ile altındaki liste uyuşuyor.
-- [ ] **6. Bildirimler:** süt bildiriminden süt ekranına geçiliyor; "Tümünü okundu" sonrası ana sayfadaki sayı sıfırlanıyor.
-- [ ] **7. Bağlantı kesilmesi:** Süt ekranı açıkken API'yi Ctrl+C ile durdur, aşağı çekip yenile; veriler kalıyor, "Son güncelleme" uyarısı çıkıyor.
-- [ ] **8. Büyük yazı (önemli):** telefonun yazı boyutunu büyütüp ekranları gez; taşan/üst üste binen yazı var mı? Grafiğin sol kenarındaki sayılar sıkışabilir (kütüphane sınırı).
+- [ ] **1. İnternetli kayıt:** "Süt toplama" kartı → hane → kg → Kaydet → "Gönderildi".
+- [ ] **2. Kaydet, sıradaki hane:** sıradaki boş haneye geçiyor; hane, tarih ve sağım ekranda açık.
+- [ ] **3. İnternetsiz kayıt (önemli):** API'yi durdur, kayıt gir; API'yi aç, "Şimdi gönder" → gidiyor, tek kayıt oluşuyor.
+- [ ] **4. İnternetsiz açılış (önemli):** API kapalıyken uygulamayı kapatıp aç (Metro açık kalsın); toplama ekranı açılıyor, bekleyen kayıt duruyor.
+- [ ] **5. Düzeltme:** gönderilmiş kaydı gerekçeyle düzelt.
+- [ ] **6. Uyarılar:** çok yüksek kg, "1.250", akşam saatinde sabah sağımı.
+- [ ] **7. Çıkış:** bekleyen kayıt varken çıkış uyarısı; aynı kişi girince kayıt duruyor.
+- [ ] **8. Büyük yazı ve hız:** yazılar taşmıyor, liste akıcı.
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
 
 **Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`; program yolu `C:\Users\koses\AppData\Local\Programs\DockerDesktop\`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Test telefonu: Samsung SM-A325F, Android 13, Expo Go 58 kurulu. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); çiftçiler `NationalId.Complete("3000000"+i:00)` / `555000010i`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+
+---
+
+## 2026-12-11 — Oturum: çiftçi ekranları birleşti, internetsiz süt toplama (3A)
+
+### Yapılanlar
+* Kullanıcı çiftçi ekranlarını telefonda denedi; PR #8 birleşti.
+* **3A:** sunucuda toplayıcı paketi ucu; mobilde telefondaki SQLite kuyruğu, eşitleme, internetsiz açılış, toplama ekranları.
+* İncelemelerde bulunup düzeltilen başlıca hatalar: yanıtı kaybolmuş kaydın silinebilmesi; saat değişince yanlış güne kayıt; reddedilen kaydın iz bırakmadan kapanması; bağlantı yokken kaydın kilitlenmesi.
+
+### Alınan kararlar
+* Kullanıcı: mevcut sade tasarımla devam; hane listesi telefona iner (ad + üye no); çakışmada sunucu geçerli; süt push metninde kg yok (CLAUDE.md'de).
+* Claude'un seçtikleri, kullanıcıya söylendi, ayrıca onay alınmadı: "Anladım" öncesi "Muhasebeye söylediniz mi?" sorusu; saat şüpheliyse tarih sorusu; bağlantı yokken gönderim denenmemesi.
+
+### Açık konular / Sıradaki adımlar
+* Telefondaki hane adları ve kg kayıtları şifresiz; gerçek verili demodan önce şifreleme kararlaştırılmalı.
+* Süt kaydı izni kaldırılan kişinin telefonunda bekleyen kayıt kalırsa ekranına ulaşamaz (nadir).
+* Pasif hane hatası sunucuda genel `conflict` koduyla dönüyor; ayrı kod istemci metnini netleştirir.
+* Entegrasyon testleri aynı test veritabanında iki koşu olarak çalıştırılmamalı (birbirinin verisini siler).
 
 ---
 

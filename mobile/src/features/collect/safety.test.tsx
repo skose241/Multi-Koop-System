@@ -6,7 +6,7 @@ import { freezeDate } from '../../test/farmerApp';
 import { json, mockFetch, problem } from '../../test/fetchMock';
 import { renderApp } from '../../test/renderApp';
 import { secureStoreData } from '../../test/secureStoreMock';
-import { batchCreated } from '../../test/collectFixtures';
+import { batchCreated, packageDto } from '../../test/collectFixtures';
 import {
   emitNetInfo,
   openCollectList,
@@ -70,6 +70,48 @@ describe('Telefon saati güvenliği', () => {
     await tap('Kaydet');
     expect(screen.queryByText(/mi\?$/)).toBeNull();
     await waitFor(async () => expect((await repo.listQueue('u1')).length).toBeGreaterThan(1));
+  });
+
+  it('telefon 1 gün ilerideyken liste inip sonra saat düzeltilirse: "Hayır" → gerçek gün seçilir, kayıt doğru güne yazılır', async () => {
+    freezeDate('2026-12-11T09:00:00Z'); // telefon 1 gün ileride; sunucu 10 Aralık
+    const handlers: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((
+      _t: string,
+      h: (s: string) => void,
+    ) => {
+      handlers.push(h);
+      return { remove: () => undefined };
+    }) as never);
+    const api = await renderCollectorApp({
+      'POST /api/milk/records/batch': () => new Error('ağ yok') as unknown as Response,
+    });
+    const repo = await getOfflineStore();
+    await waitFor(async () => expect(await repo.getPackage('u1')).not.toBeNull());
+    await emitNetInfo(false);
+    await act(async () => {
+      // Ayarlardan saat düzeltildi, uygulamaya dönüldü; pakette saklı saat farkı artık yanlış.
+      jest.setSystemTime(new Date('2026-12-10T09:30:00Z'));
+      for (const h of handlers) h('active');
+    });
+    await openCollectList();
+    await tap(/^Üye no 1001/);
+    await typeKg('12,5');
+    await tap('Kaydet');
+    expect(await screen.findByText('Bugün 9 Aralık 2026 Çarşamba mi?')).toBeTruthy();
+    await tap('Hayır');
+    expect(await repo.listQueue('u1')).toEqual([]);
+    await tap('10 Aralık 2026 Perşembe');
+    // Seçim tek başına kaydetmez; değer durur, tarih ekranda değişir.
+    expect(await screen.findByText(/^Kayıt tarihi 10 Aralık 2026 Perşembe oldu/)).toBeTruthy();
+    expect(screen.getByTestId('kg-input').props.value).toBe('12,5');
+    expect(await repo.listQueue('u1')).toEqual([]);
+    await tap('Kaydet');
+    await screen.findByText(/^Kaydedildi\./);
+    expect(await repo.listQueue('u1')).toMatchObject([
+      { collectionDate: '2026-12-10', kg: '12.5', sendStarted: false },
+    ]);
+    expect(api.count('POST /api/milk/records/batch')).toBe(0);
+    spy.mockImplementation((() => ({ remove: () => undefined })) as never);
   });
 
   it('saat normalse tarih sorulmaz', async () => {
@@ -244,11 +286,34 @@ describe('"Anladım" onayı', () => {
 });
 
 describe('Bağlantı yokken gönderim denenmez', () => {
-  it('NetInfo "bağlı değil" derken "Şimdi gönder" İnternet yok der; satır işaretlenmez, düzenlenebilir kalır', async () => {
+  it('NetInfo yanılıyorsa (sunucu yanıt veriyor) "Şimdi gönder" yine de gönderir', async () => {
     const api = await renderCollectorApp({ 'POST /api/milk/records/batch': batchOk });
     const repo = await getOfflineStore();
     await waitFor(async () => expect(await repo.getPackage('u1')).not.toBeNull());
     await openCollectList();
+    await emitNetInfo(false);
+    await tap(/^Üye no 1001/);
+    await typeKg('10');
+    await tap('Kaydet');
+    await screen.findByText(/^Kaydedildi\./);
+    expect(api.count('POST /api/milk/records/batch')).toBe(0);
+    await tap(/^Gönderim\./);
+    await tap('Şimdi gönder');
+    await waitFor(async () => expect(await repo.listQueue('u1')).toEqual([]));
+    expect(api.count('POST /api/milk/records/batch')).toBe(1);
+  });
+
+  it('NetInfo "bağlı değil" derken "Şimdi gönder" İnternet yok der; satır işaretlenmez, düzenlenebilir kalır', async () => {
+    const net = { up: true };
+    const api = await renderCollectorApp({
+      'POST /api/milk/records/batch': batchOk,
+      'GET /api/milk/collector-package': () =>
+        net.up ? json(200, packageDto()) : (new Error('ağ yok') as unknown as Response),
+    });
+    const repo = await getOfflineStore();
+    await waitFor(async () => expect(await repo.getPackage('u1')).not.toBeNull());
+    await openCollectList();
+    net.up = false;
     await emitNetInfo(false);
     await tap(/^Üye no 1001/);
     await typeKg('10');
@@ -263,6 +328,7 @@ describe('Bağlantı yokken gönderim denenmez', () => {
     ).toBeTruthy();
     expect(api.count('POST /api/milk/records/batch')).toBe(0);
     expect(await repo.listQueue('u1')).toMatchObject([{ sendStarted: false, attempts: 0 }]);
+    net.up = true;
     await emitNetInfo(true);
     await waitFor(async () => expect(await repo.listQueue('u1')).toEqual([]));
   });

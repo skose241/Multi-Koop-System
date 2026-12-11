@@ -358,13 +358,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Önceki kullanıcıdan kalan hane listesi/profil yeni oturuma geçmesin (kuyruğa dokunulmaz); yeni profil, kimlik
       // doğrulanınca (getMe) yazılır.
       // Silme BİTMEDEN yeni belirteç yazılmaz (kısa zaman aşımıyla: veritabanı takılırsa giriş engellenmez).
+      // Bekleme dolduysa geç kalan silme artık başlatılmaz: yeni kullanıcının profilini/paketini silerdi.
+      let waiting = true;
       let waitTimer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
-        clearing.current.then(() => clearOfflineSession()),
+        clearing.current.then(() => (waiting ? clearOfflineSession() : undefined)),
         new Promise<void>((resolve) => {
           waitTimer = setTimeout(resolve, CLEAR_WAIT_MS);
         }),
       ]);
+      waiting = false;
       clearTimeout(waitTimer);
       if (!(await store(tokens, epoch))) return;
       setLoginNotice(null);

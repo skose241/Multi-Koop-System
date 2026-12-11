@@ -110,17 +110,17 @@ Aynı kullanıcı + hane + gün + sağım için tekil dizin vardır (çift dokun
 aralıkla yinelenir (yalnızca uygulama açıkken). Parçalar `maxBatchSize`'ı aşmaz. Gönderimden hemen önce satır "gönderilmeye başlandı" diye kalıcı
 işaretlenir; yanıtı kaybolan istek AYNI `clientId` ve AYNI veriyle tekrarlanır (sunucu `AlreadyExisted` döner). Sonuçlar `clientId` ile eşleşir.
 
-| Sonuç                                                        | Satıra ne olur                                                                                                                                                  |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Created / AlreadyExisted                                     | Sunucu kaydı yerel görünüme işlenir, kuyruktan çıkar                                                                                                            |
-| Conflict                                                     | "Sorunlu": iki değer görünür, sistemdeki geçerli kalır, "Anladım" kapatır; kaydı siz girdiyseniz "Düzeltmeye git"                                               |
-| Error: `price_not_defined`, `internal_error`                 | Bekler (neden görünür), yeniden denenir                                                                                                                         |
-| Error: `milk_backdate_limit`, `period_closed`, pasif hane…   | "Sorunlu" + "Muhasebeye söyleyin"                                                                                                                               |
-| Error: bilinmeyen kod                                        | "Sorunlu" + "Tekrar gönder" (kaybolmaz)                                                                                                                         |
-| Ağ yok / 5xx / 429 / **kodsuz 4xx** / sözleşmeye uymayan 200 | Satırlar "gönderilmeye başlandı" kalır (sunucuya yazılmış olabilir), değiştirilemez; tekrar aynı veriyle gider. Kodsuz 4xx (proxy, captive portal) ret sayılmaz |
-| 401 / 403 (bizim `ProblemDetails.code` ile)                  | İstek işlenmedi: kuyruk aynen kalır, işaret kalkar; oturum gelince gönderilir                                                                                   |
-| Tüm istek 400 / 413 / 422 (kodlu)                            | Parça ikiye bölünür; tek kalan bozuk satır "sorunlu" olur (bir bozuk satır diğerlerini engellemez, döngü olmaz)                                                 |
-| Yanıtta bulunmayan satır                                     | Bekleyen kalır                                                                                                                                                  |
+| Sonuç                                                             | Satıra ne olur                                                                                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Created / AlreadyExisted                                          | Sunucu kaydı yerel görünüme işlenir, kuyruktan çıkar                                                                                                                |
+| Conflict                                                          | "Sorunlu": iki değer görünür, sistemdeki geçerli kalır, "Anladım" kapatır; kaydı siz girdiyseniz "Düzeltmeye git"                                                   |
+| Error: `price_not_defined`, `internal_error`                      | Bekler (neden görünür), yeniden denenir                                                                                                                             |
+| Error: `milk_backdate_limit`, `period_closed`, pasif hane…        | "Sorunlu" + "Muhasebeye söyleyin"                                                                                                                                   |
+| Error: bilinmeyen kod                                             | "Sorunlu" + "Tekrar gönder" (kaybolmaz)                                                                                                                             |
+| Ağ yok / 5xx / 429 / **kodsuz 400, 422** / sözleşmeye uymayan 200 | Satırlar "gönderilmeye başlandı" kalır (sunucuya yazılmış olabilir), değiştirilemez; tekrar aynı veriyle gider. Kodsuz 400/422 (proxy, captive portal) ret sayılmaz |
+| 401 / 403 (gövdesiz de olabilir)                                  | İstek işlenmedi: kuyruk aynen kalır, işaret kalkar; oturum gelince gönderilir                                                                                       |
+| Tüm istek 400 / 413 / 422 (kodlu)                                 | Parça ikiye bölünür; tek kalan bozuk satır "sorunlu" olur (bir bozuk satır diğerlerini engellemez, döngü olmaz)                                                     |
+| Yanıtta bulunmayan satır                                          | Bekleyen kalır                                                                                                                                                      |
 
 Gönderim, yalnızca sunucunun kimliğini doğruladığı kullanıcı için (`verifiedUser`, `/api/me` sonrası) ve oturum sayacı (`sessionEpoch`) değişmediyse
 yapılır; her parçadan önce kontrol edilir. Oturum/kullanıcı değişirse eski kullanıcının satırları yeni belirteçle gönderilmez. Gönderilmeye
@@ -139,7 +139,7 @@ saatle hesaplanır, gece yarısı (Türkiye) geçince gün güncellenir. Düzelt
 **Telefon saati güvenliği.** Paket inince |telefon - sunucu| > 5 dk ise ya da telefon saati, son görülen saatten (`meta`: paket, kayıt, öne gelme)
 2 dk'dan fazla geriye gittiyse saat "şüpheli" sayılır: üstte "Telefonun saati yanlış. Ayarlardan otomatik tarih ve saati açın, sonra listeyi
 yenileyin." çıkar ve yeni kayıttan önce "Bugün 10 Aralık 2026 Perşembe mi?" sorulur (uygulama açılışı ve gün başına bir kez; "Hayır" kaydetmez, yazılan
-değer ekranda kalır). Yeni paket indirilince yeniden değerlendirilir. Giriş ekranı tarihi gün adıyla gösterir; bugünün sağımı saatle uyuşmuyorsa
+değer ekranda kalır). "Hayır" sonrası internet yoksa gerçek gün listeden seçilebilir (kayıt ayrıca yeniden onaylanır). Yeni paket indirilince yeniden değerlendirilir. Giriş ekranı tarihi gün adıyla gösterir; bugünün sağımı saatle uyuşmuyorsa
 ("Şu an akşam. Sabah sağımına yazıyorsunuz.") uyarır. Liste, sağımı elle seçilmediyse saate göre kendiliğinden izler. "1.250" gibi belirsiz miktar
 ("1,25 kg mı demek istediniz?") sorulur; "12.5" ve "1,250" sorulmaz.
 

@@ -16,7 +16,7 @@ import {
 } from '../api/generated/endpoints/süt-takip/süt-takip';
 import { sessionEpoch, verifiedUser } from '../api/session';
 import { MILK_CREATE_PERMISSION, useAuth } from '../auth/AuthContext';
-import { msUntilTurkeyMidnight } from '../lib/turkeyTime';
+import { daysBetween, msUntilTurkeyMidnight } from '../lib/turkeyTime';
 import { cellOf } from './collectModel';
 import { clockIssue, correctedNow, correctedToday, isDayAllowed, type ClockIssue } from './clock';
 import { PACKAGE_REFRESH_MIN_MS } from './limits';
@@ -60,6 +60,11 @@ export interface OfflineValue {
   /** Bu uygulama açılışında bu gün onaylandı mı / onayla. */
   isDateConfirmed: (date: string) => boolean;
   confirmDate: (date: string) => void;
+  /**
+   * Telefon tarihi yanlışken kullanıcı gerçek günü seçer: "bugün" o güne kaydırılır ve onaylanmış sayılır.
+   * Yalnızca bu uygulama açılışında ve yeni paket (taze sunucu saati) inene kadar geçerlidir.
+   */
+  setTodayManually: (day: string) => void;
   /** Düzeltilmiş Türkiye günü; gece yarısı geçince ve uygulama öne gelince güncellenir. */
   today: string;
   saveEntry: (input: {
@@ -121,6 +126,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const lastSeenRef = useRef<number | null>(null);
   const lastSeenSaved = useRef(0);
   const confirmedDays = useRef(new Set<string>());
+  /** Kullanıcının seçtiği güne göre tam gün kaydırması (ms); paket inince sıfırlanır. */
+  const manualShift = useRef(0);
   const [clockIssueState, setClockIssueState] = useState<ClockIssue | null>(null);
   const [today, setToday] = useState(() => correctedToday(0));
   const pkgRef = useRef<PackageData | null>(null);
@@ -167,6 +174,14 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   }, []);
   const isDateConfirmed = useCallback((d: string) => confirmedDays.current.has(d), []);
   const confirmDate = useCallback((d: string) => void confirmedDays.current.add(d), []);
+
+  const setTodayManually = useCallback((day: string) => {
+    const shift = daysBetween(correctedToday(offsetRef.current), day) * 86_400_000;
+    manualShift.current += shift;
+    offsetRef.current += shift;
+    confirmedDays.current.add(day);
+    setToday(correctedToday(offsetRef.current));
+  }, []);
 
   // ---- veritabanı ----
   useEffect(() => {
@@ -223,7 +238,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       if (seq !== loadSeq.current || !mounted.current || userIdRef.current !== uid) return;
       pkgRef.current = p;
       queueRef.current = q;
-      if (p) offsetRef.current = p.clockOffsetMs;
+      if (p) offsetRef.current = p.clockOffsetMs + manualShift.current;
       if (seen !== null && Number.isFinite(Number(seen))) lastSeenRef.current = Number(seen);
       setPkg(p);
       setQueue(q);
@@ -250,6 +265,9 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       send: async (request) => (await recordMilkBatch(request)).data as never,
       getSession: () => verifiedUser.get(),
       isOffline: () => disconnectedRef.current,
+      isClockUnreliable: () =>
+        manualShift.current !== 0 ||
+        clockIssue({ offsetMs: offsetRef.current, lastSeenMs: lastSeenRef.current }) === 'rollback',
       now: () => correctedNow(offsetRef.current),
       onChange: () => {
         sendSeq.current += 1;
@@ -328,6 +346,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
             lastSeenRef.current = received;
             lastSeenSaved.current = received;
             confirmedDays.current.clear();
+            manualShift.current = 0;
             await r.setMeta(clockSeenKey(v.userId), String(received)).catch(() => undefined);
             await reload();
             // İndirme sürerken kayıt gönderildiyse bu paket o kaydı içermeyebilir (hane "Girilmedi" görünürdü): yenile.
@@ -353,6 +372,18 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refreshPackageRef.current = refreshPackage;
   }, [refreshPackage]);
+
+  /**
+   * "Şimdi gönder": telefon "bağlantı yok" dese de yanılıyor olabilir. Önce zararsız bir okuma (paket) denenir; sunucu yanıt
+   * verirse bağlantı vardır ve gönderilir. Yanıt yoksa hiçbir satır işaretlenmez, hepsi düzenlenebilir kalır.
+   */
+  const sendNow = useCallback(async () => {
+    if (disconnectedRef.current && (await refreshPackage(true)) === 'ok') {
+      disconnectedRef.current = false;
+      if (mounted.current) setOnline(true);
+    }
+    return syncNow();
+  }, [refreshPackage, syncNow]);
 
   // Tetikleyiciler: doğrulanmış kullanıcı belirince, uygulama öne gelince, bağlantı dönünce.
   const verifiedUserId = auth.verifiedUserId;
@@ -534,13 +565,14 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       checkClock,
       isDateConfirmed,
       confirmDate,
+      setTodayManually,
       today,
       saveEntry,
       editEntry,
       deleteEntry,
       dismissProblem,
       retryProblem,
-      syncNow,
+      syncNow: sendNow,
       refreshPackage,
       reload,
     }),
@@ -558,13 +590,14 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       checkClock,
       isDateConfirmed,
       confirmDate,
+      setTodayManually,
       today,
       saveEntry,
       editEntry,
       deleteEntry,
       dismissProblem,
       retryProblem,
-      syncNow,
+      sendNow,
       refreshPackage,
       reload,
     ],
