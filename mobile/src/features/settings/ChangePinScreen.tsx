@@ -3,6 +3,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRef, useState } from 'react';
 import { ApiError } from '../../api/errors';
 import { useForm } from 'react-hook-form';
+import { useQueryClient } from '@tanstack/react-query';
+import { beginCredentialChange, waitForRefresh } from '../../api/client';
+import { sessionEpoch } from '../../api/session';
 import { tokenStorage } from '../../api/tokenStorage';
 import { useChangePin } from '../../api/generated/endpoints/giriş/giriş';
 import { useAuth } from '../../auth/AuthContext';
@@ -23,6 +26,7 @@ export default function ChangePinScreen({ navigation }: Props) {
   const { replaceTokens, signOut } = useAuth();
   const changePin = useChangePin();
   const guard = useSubmitGuard();
+  const client = useQueryClient();
   const [error, setError, tick] = useNotice<AuthErrorInfo>();
   const [done, setDone] = useState(false);
   const newRef = useRef<FieldHandle>(null);
@@ -42,16 +46,26 @@ export default function ChangePinScreen({ navigation }: Props) {
     guard(async () => {
       setError(null);
       setDone(false);
+      // Sunucu PIN değişince tüm eski belirteçleri iptal eder: arka plan sorguları durdurulur, değişim sürerken
+      // başlayan/gelen 401'ler oturumu bitirmez (bkz. beginCredentialChange).
+      // Oturum sayacı değişim BAŞINDA alınır: yanıt gelene kadar çıkış/başka kullanıcı girişi olduysa belirteç yazılmaz.
+      const epoch = sessionEpoch.get();
+      await client.cancelQueries();
+      if (sessionEpoch.get() !== epoch) return; // beklerken çıkış/başka giriş olduysa istek hiç gönderilmez
+      const endChange = beginCredentialChange();
       try {
+        // Uçuştaki yenileme bitsin: PIN değişince reddedilip oturumu bitirmesin ya da yeni belirteçlerin üstüne yazmasın.
+        await waitForRefresh();
         const deviceToken = await tokenStorage.getDevice().catch(() => null);
         const response = await changePin.mutateAsync({
           data: { currentPin: values.currentPin, newPin: values.newPin, deviceToken },
         });
         // Diğer oturumlar kapanır; sunucu bu oturum için yeni belirteçler (ve yeni cihaz belirteci) verir.
-        await replaceTokens(response.data);
+        if (!(await replaceTokens(response.data, epoch))) return; // oturum değişti: sonuç uygulanmaz
         reset();
         setDone(true);
       } catch (e) {
+        if (sessionEpoch.get() !== epoch) return; // oturum değişti: eski değişimin hatası gösterilmez
         if (e instanceof SessionStorageError) {
           // PIN değişti ama yeni belirteçler telefona yazılamadı; sunucu eski oturumları kapattı.
           await signOut({
@@ -72,6 +86,9 @@ export default function ChangePinScreen({ navigation }: Props) {
         setError(info);
         if (info.currentPinError) setFieldError('currentPin', { message: info.currentPinError });
         if (info.newPinError) setFieldError('newPin', { message: info.newPinError });
+      } finally {
+        endChange();
+        void client.invalidateQueries();
       }
     }),
   );

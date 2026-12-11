@@ -27,8 +27,8 @@ public static class LedgerModule
     {
         var g = app.MapGroup("/api/ledger").WithTags("Cari Hesap").RequireAuthorization();
 
-        g.MapGet("households/{householdId:guid}/statement", (IDispatcher d, Guid householdId, Guid? periodId, int? page, int? pageSize, CancellationToken ct) =>
-                d.Query(new GetHouseholdStatementQuery(householdId, periodId, page ?? 1, pageSize ?? 50), ct))
+        g.MapGet("households/{householdId:guid}/statement", (IDispatcher d, Guid householdId, Guid? periodId, int? page, int? pageSize, bool? newestFirst, CancellationToken ct) =>
+                d.Query(new GetHouseholdStatementQuery(householdId, periodId, page ?? 1, pageSize ?? 50, newestFirst ?? false), ct))
             .WithName("GetHouseholdStatement")
             .WithSummary("Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür.")
             .Produces<StatementDto>();

@@ -23,7 +23,8 @@ export const getHouseholdStatementQueryPageSizeRegExpTwo = new RegExp('^-?(?:0|[
 export const GetHouseholdStatementQueryParams = zod.object({
   "periodId": zod.uuid().optional(),
   "page": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementQueryPageRegExpTwo)]).optional(),
-  "pageSize": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementQueryPageSizeRegExpTwo)]).optional()
+  "pageSize": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementQueryPageSizeRegExpTwo)]).optional(),
+  "newestFirst": zod.boolean().optional()
 })
 
 export const getHouseholdStatementResponseSummaryCarryInRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');

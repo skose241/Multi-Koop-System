@@ -53,6 +53,47 @@ Uygulama Expo Go içinde çalışır; özel native modül yoktur. Önce Android 
 - İki adım: (1) TC + telefon, (2) kod + yeni PIN. İkinci adımda Android geri tuşu, kenar hareketi ve başlıktaki ok önce birinci adıma döner; girilenler ve bekleme sayacı korunur.
 - Yeni kod için 60 sn bekleme (sunucudaki `ResendCooldownSeconds` ile aynı) hem birinci hem ikinci adımda uygulanır. Süre içinde aynı kişi için "Kodum var" ile yeniden SMS istemeden ikinci adıma dönülebilir. TC/telefon değişirse eski istek kullanılmaz (yeni kod istenir).
 
+## Çiftçi ekranları (Faz 5B)
+
+Hepsi salt okunur; hane `/api/me` içindeki `householdId`'dir. Gezinme **ana sayfa kartlarıyla** yapılır (alt sekme yok):
+tek ekranda özet + gidilecek yer bir arada olur, izne bağlı hedefler kartın görünmesiyle doğal olarak gizlenir.
+
+| Ekran       | Not                                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ana sayfa   | Bakiye (yazıyla alacak/borç), bugünkü süt, yaklaşan veteriner kontrolü, hayvanlar, fiyatlar, bildirimler. Her kartın kendi yüklenme/hata durumu vardır.                         |
+| Süt         | Ay seçici, günlük liste, ay toplamı, son 7 gün grafiği, kayıt ayrıntısı ve düzeltme geçmişi. Kayıt yoksa "Kayıt yok" yazılır, 0 yazılmaz. Tutar yalnızca `includesAmounts` ise. |
+| Cari hesap  | Dönem özeti + sayfalı kalem listesi; önceki dönemler `balance.previous`'tan (`/api/settlement` kullanılmaz).                                                                    |
+| Hayvanlar   | Liste (durum filtresi), ayrıntı, yaklaşan kontroller, işlemlerim. Önceki sahiplik dönemi tutarsız gösterilir.                                                                   |
+| Fiyatlar    | Kalem listesi + geçmiş ekranında basamaklı grafik ve okunur liste.                                                                                                              |
+| Bildirimler | Liste, tek/tümünü okundu yapma, türe göre ilgili ekrana gitme; bilinmeyen tür düz gösterilir.                                                                                   |
+
+İzinler: süt `Milk.Record.View.Own`, cari `Ledger.View.Own`, hayvanlar `Vet.Animals.View.Own`, işlemler/kontroller `Vet.Records.View.Own`.
+Hanesi olmayan kullanıcıya kısa açıklama + fiyatlar ve bildirimler gösterilir.
+
+**Biçim ve saat.** Hermes'in `Intl` desteğine güvenilmez: `src/lib/format.ts` (1.234,50 ₺ / 12,5 kg) ve `src/lib/turkeyTime.ts`
+(Türkiye = sabit UTC+3) kendi yazılmıştır ve test edilir. "Bugün", ay sınırları telefonun saat diliminden bağımsız Türkiye saatine göredir.
+İstemci para/kg hesabı yapmaz; sunucunun değerleri gösterilir (API sayıları `number | string` gelebilir).
+
+**Yenileme.** Uygulama öne gelince ve bağlantı dönünce bayat veri yenilenir (AppState → focusManager, NetInfo → onlineManager).
+Yenileme hatasında eski veri ekranda kalır, "Son güncelleme: SS:DD" uyarısı çıkar. Önbellek diske yazılmaz; çıkışta silinir.
+
+**PIN değişimi.** `beginCredentialChange()` (src/api/client.ts): değişim sürerken sorgular iptal edilir, yeni istekler bekler,
+eski belirteçle alınan 401 oturumu bitirmez; yeni belirteçle bir kez tekrar denenir.
+
+**İnceleme düzeltmeleri.**
+
+- PIN değişimi: oturum sayacı değişim BAŞINDA alınır; yanıt gelene kadar çıkış/başka kullanıcı girişi olduysa belirteç yazılmaz ve "değişti" gösterilmez. Eski oturumdan kalan değişim yeni oturumun isteklerini bekletmez.
+- Bakiye kartı: şimdiki dönem yoksa "Son dönem bakiyesi" (yoksa "Henüz dönem yok"); kapanmamış önceki dönem ayrı satırda gösterilir ve bakiyeye eklenmez.
+- Sonsuz kaydırmada sayfalar arası yinelenen kayıtlar tek yapılır; yenileme sürerken sonraki sayfa istenmez.
+- Süt: son 7 gün grafiği ay listesinden bağımsız kendi isteğini atar; yalnızca içinde bulunulan ayda görünür.
+- "Bugün", Türkiye gece yarısında ve uygulama öne gelince güncellenir (`useTurkeyToday`).
+- Zayıf ağ: GET zaman aşımı 12 sn; ağ hatasında sorgu tekrar denenmez, 5xx en çok 1 kez denenir.
+- Grafik etiketleri yazı ölçeğinden bağımsız (`maxFontSizeMultiplier`), dar ekranda yalnızca gün numarası; yan yana düğmeler dar ekranda alt alta geçer.
+- Testlerde `react-native-gifted-charts` düz bileşenle değiştirilir (kütüphane, kapanışta temizlenmeyen animasyon zamanlayıcıları başlatıp Jest ortamı kapandıktan sonra hata verir); QueryClient testte `gcTime: Infinity` ile açılır, `forceExit` kullanılmaz.
+
+Yeni paketler: `react-native-gifted-charts`, `react-native-svg`, `expo-linear-gradient` (grafik bağımlılığı),
+`@react-native-community/netinfo`, `tslib` (gifted-charts için).
+
 ## API kodu (Orval)
 
 Tipler, TanStack Query hook'ları ve Zod şemaları `../backend/openapi/multikoop.json` dosyasından üretilir ve **elle düzenlenmez**:

@@ -9,7 +9,7 @@ import {
 import type { BalanceSummaryDto, LedgerEntryDto } from '../../api/generated/model';
 import { useAuth } from '../../auth/AuthContext';
 import { P } from '../../auth/permissions';
-import { BalanceTag, CREDIT_COLOR, DEBIT_COLOR, Money, SignedMoney } from '../../components/Money';
+import { BalanceTag, CREDIT_COLOR, Money, SignedMoney } from '../../components/Money';
 import { describeError } from '../../lib/errorMessages';
 import { formatDate, formatQuantity, formatUnitPrice, toNumber } from '../../lib/format';
 import { periodLabel } from '../../lib/period';
@@ -43,22 +43,14 @@ export function SummaryCards({ summary }: { summary: BalanceSummaryDto }) {
       <Col xs={12} md={8} xl={4}>
         <Statistic
           title="Kesintiler"
-          valueRender={() => (
-            <span style={{ color: DEBIT_COLOR }}>
-              - <Money value={summary.deductions} />
-            </span>
-          )}
+          valueRender={() => <SignedMoney value={-toNumber(summary.deductions)} />}
           value={0}
         />
       </Col>
       <Col xs={12} md={8} xl={4}>
         <Statistic
           title="Ödemeler"
-          valueRender={() => (
-            <span style={{ color: DEBIT_COLOR }}>
-              - <Money value={summary.payouts} />
-            </span>
-          )}
+          valueRender={() => <SignedMoney value={-toNumber(summary.payouts)} />}
           value={0}
         />
       </Col>

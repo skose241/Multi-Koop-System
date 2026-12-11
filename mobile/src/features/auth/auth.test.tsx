@@ -4,6 +4,7 @@ import { secureStoreData, secureStoreFailures } from '../../test/secureStoreMock
 import { json, mockFetch, problem, tokens } from '../../test/fetchMock';
 import { press, renderApp, typeInto } from '../../test/renderApp';
 import { accessTokenStore } from '../../api/session';
+import { apiFetch } from '../../api/client';
 
 const REFRESH_KEY = 'mk_refresh_token';
 const DEVICE_KEY = 'mk_device_token';
@@ -386,6 +387,47 @@ describe('OTP: geri tuşu ve adımlar', () => {
     expect(api.of('POST /api/auth/otp/request')[1]!.body).toMatchObject({
       nationalId: '10000000147',
     });
+  });
+});
+
+describe('PIN değiştirme: yarış durumu', () => {
+  it('değişim sürerken başlayan istek bekler, yeni belirteçle gider; 401 oturumu bitirmez, refresh çağrılmaz', async () => {
+    secureStoreData.set(REFRESH_KEY, 'refresh-0');
+    let sideRequest: Promise<unknown> | undefined;
+    const api = mockFetch({
+      'POST /api/auth/refresh': () => json(200, tokens('1')),
+      'GET /api/me': (req) => {
+        const auth = req.headers.get('Authorization');
+        return auth === 'Bearer access-1' || auth === 'Bearer access-2'
+          ? meOk()
+          : problem(401, 'unauthorized');
+      },
+      'GET /api/prices/items': () => json(200, []),
+      'GET /api/notifications': () =>
+        json(200, { items: [], page: 1, pageSize: 20, totalCount: 0, unreadCount: 0 }),
+      'POST /api/auth/change-pin': () => {
+        // PIN değişimi sürerken başka bir ekran istek atmaya çalışır.
+        sideRequest = apiFetch('/api/prices/items');
+        return json(200, tokens('2'));
+      },
+    });
+    await renderApp();
+    await screen.findByText('Merhaba, Test Çiftçi');
+    await press('Ayarlar');
+    await press('PIN değiştir');
+    await typeInto('Şimdiki PIN', PIN);
+    await typeInto('Yeni PIN (6 haneli)', '739105');
+    await typeInto('Yeni PIN (tekrar)', '739105');
+    await press("PIN'i değiştir");
+
+    expect(await screen.findByText("PIN'iniz değiştirildi.")).toBeTruthy();
+    await expect(sideRequest).resolves.toMatchObject({ status: 200 });
+    expect(api.of('GET /api/prices/items').at(-1)!.headers.get('Authorization')).toBe(
+      'Bearer access-2',
+    );
+    expect(api.count('POST /api/auth/refresh')).toBe(1); // yalnızca açılış
+    expect(screen.queryByLabelText('Giriş yap')).toBeNull();
+    expect(secureStoreData.get(REFRESH_KEY)).toBe('refresh-2');
   });
 });
 

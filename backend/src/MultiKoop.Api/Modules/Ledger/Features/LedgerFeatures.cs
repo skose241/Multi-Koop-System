@@ -74,9 +74,9 @@ internal static class LedgerAccess
 }
 
 // ---- Hane cari hesap dökümü ----
-/// <summary>Dönem boşsa şimdiki dönem. Kayıtlar eskiden yeniye sıralıdır. Çiftçi yalnızca kendi hanesini görür (başkası 404).</summary>
+/// <summary>Dönem boşsa şimdiki dönem. Kayıtlar eskiden yeniye sıralıdır (<c>NewestFirst</c> ile yeniden eskiye). Çiftçi yalnızca kendi hanesini görür (başkası 404).</summary>
 [RequirePermission(Perm.Ledger.View, Perm.Ledger.ViewOwn)]
-public sealed record GetHouseholdStatementQuery(Guid HouseholdId, Guid? PeriodId, int Page = 1, int PageSize = 50) : IQuery<StatementDto>;
+public sealed record GetHouseholdStatementQuery(Guid HouseholdId, Guid? PeriodId, int Page = 1, int PageSize = 50, bool NewestFirst = false) : IQuery<StatementDto>;
 
 internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser user, IPeriodService periods, TimeProvider time)
     : IQueryHandler<GetHouseholdStatementQuery, StatementDto>
@@ -94,7 +94,10 @@ internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser
         var summary = SettlementCalculator.CalculateOne(q.HouseholdId, await LedgerAggregates.ForPeriod(db, period.Id, q.HouseholdId, ct));
         var query = db.LedgerEntries.AsNoTracking().Where(e => e.HouseholdId == q.HouseholdId && e.PeriodId == period.Id);
         var total = await query.CountAsync(ct);
-        var rows = await query.OrderBy(e => e.OccurredAt).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id)
+        var ordered = q.NewestFirst
+            ? query.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
+            : query.OrderBy(e => e.OccurredAt).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id);
+        var rows = await ordered
             .Skip((page - 1) * size).Take(size).ToListAsync(ct);
 
         var actorIds = rows.Where(r => r.ActorUserId != null).Select(r => r.ActorUserId!.Value).Distinct().ToList();

@@ -36,12 +36,17 @@ export interface AuthContextValue {
   status: Status;
   me: MeDto | null;
   unavailableReason: UnavailableReason;
+  /** Sunucudan gelen izinlere bakar (rol adına değil). */
+  hasPermission: (permission: string) => boolean;
   /** Oturum yerelde bittiğinde giriş ekranında gösterilen bilgi (süre doldu, PIN değişti vb.). */
   loginNotice: string | null;
   /** Giriş/OTP sonrası: belirteçleri güvenli depoya yazar, kullanıcı bilgisini çeker. Öncekinin önbelleği silinir. */
   signIn: (tokens: AuthTokensDto) => Promise<void>;
-  /** PIN değişimi sonrası yeni belirteçleri saklar (kullanıcı aynıdır; önbellek korunur). */
-  replaceTokens: (tokens: AuthTokensDto) => Promise<void>;
+  /**
+   * PIN değişimi sonrası yeni belirteçleri saklar (kullanıcı aynıdır; önbellek korunur). `epoch` değişim BAŞLARKEN
+   * alınan oturum sayacıdır: yanıt gelene kadar çıkış/başka giriş olduysa hiçbir şey yazılmaz ve false döner.
+   */
+  replaceTokens: (tokens: AuthTokensDto, epoch: number) => Promise<boolean>;
   /**
    * Çıkış: uçuştaki refresh beklenir, sunucuda EN GÜNCEL belirteçle oturum + cihaz tanıması iptal edilir, sonra yerel
    * belirteçler ve önbellek silinir. Sunucuya ulaşılamazsa ya da depo okunamazsa oturum korunur ve false döner.
@@ -147,9 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const replaceTokens = useCallback(
-    async (tokens: AuthTokensDto) => {
-      await store(tokens, sessionEpoch.get());
-    },
+    (tokens: AuthTokensDto, epoch: number) => store(tokens, epoch),
     [store],
   );
 
@@ -190,6 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       me,
       unavailableReason,
+      hasPermission: (p: string) => me?.permissions.includes(p) ?? false,
       loginNotice,
       signIn,
       replaceTokens,

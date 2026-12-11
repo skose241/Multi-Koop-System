@@ -1,8 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import App from '../App';
+import { AppContent } from '../App';
+import { createQueryClient } from '../queryClient';
 
 export async function renderApp() {
-  return render(<App />);
+  // gc zamanlayıcısı kurulmaz (süreci açık tutar), yeniden deneme beklemesi kısa.
+  return render(
+    <AppContent queryClient={createQueryClient({ gcTime: Infinity, retryDelay: 1 })} />,
+  );
 }
 
 export async function typeInto(label: string, text: string) {
