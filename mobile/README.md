@@ -198,7 +198,7 @@ kaydedilir. Bağlantısız "Yine de bu telefondan çık" sunucuya ulaşmaz: o te
 **Kurulum.** Expo Go (Android) uzaktan push desteklemez; kendi deneme derlememiz gerekir. Expo Go'da (`npm run telefon:go`) push kodu hiç yüklenmez.
 
 1. `google-services.json` bu klasöre konur (depoya girmez; depo herkese açık). Bulut derleme için EAS'a dosya değişkeni olarak eklenir:
-   `npx eas-cli env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment development --visibility sensitive`
+   `npx eas-cli env:set development --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility sensitive`
 2. `npx eas-cli login`, `npx eas-cli init`; çıkan proje kimliği `app.json` > `extra.eas.projectId` alanına yazılır (yoksa push kapalı kalır).
 3. Firebase gizli servis anahtarı **yalnızca** Expo hesabına yüklenir: `npx eas-cli credentials` > Android > Google Service Account > FCM V1.
 4. `npx eas-cli build --profile development --platform android`; çıkan APK telefona kurulur. Sonra `npm run telefon` bu uygulamayı açar.
