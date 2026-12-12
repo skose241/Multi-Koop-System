@@ -57,6 +57,11 @@ public sealed class RefreshOptions
     public int ReuseToleranceSeconds { get; set; } = 30;
     /// <summary>Tolerans içinde bir belirteç için verilebilecek en çok kardeş yenileme; aşılınca süre dışı kuralı uygulanır.</summary>
     public int MaxReplaysInTolerance { get; set; } = 3;
+    /// <summary>
+    /// "Yanıt ulaşmamış" kabulünün üst sınırı (gün, belirtecin ilk kullanımından itibaren). Bu süreden sonra gelen eski belirteç çalınma sayılmadan
+    /// reddedilir (uyarı gitmez, cihaz tanınmaya devam eder); kişi PIN ile yeniden girer.
+    /// </summary>
+    public int LostResponseMaxDays { get; set; } = 7;
 }
 
 public sealed class WorkerOptions
