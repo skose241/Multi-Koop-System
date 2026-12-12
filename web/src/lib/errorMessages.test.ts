@@ -61,3 +61,23 @@ describe('describeError (Faz 4 veteriner hata kodları)', () => {
     expect(describeError(error)).toMatch(pattern);
   });
 });
+
+describe('describeError (Faz 6 alışveriş, avans, kasa hata kodları)', () => {
+  const err = (code: string, status = 409) =>
+    new ApiError({ status, code: code as never, detail: 'sunucu metni' });
+
+  it.each([
+    ['receipt_no_exists', /aynı fiş numarasıyla/],
+    ['shop_backdate_limit', /en çok 2 gün öncesi/],
+    ['advance_open_exists', /zaten açık/],
+    ['advance_invalid_state', /durumu değişmiş/],
+    ['advance_expired', /süresi dolmuş/],
+    ['cash_day_not_open', /Açık kasa günü yok/],
+    ['cash_day_stale', /Önceki kasa günü kapanmamış; önce o günü kapatın/],
+    ['cash_insufficient', /yetersiz/],
+    ['cash_day_already_open', /Zaten açık bir kasa günü/],
+    ['cash_immutable', /Kapanan kasa günü/],
+  ])('%s anlaşılır Türkçe mesaja çevrilir', (code, pattern) => {
+    expect(describeError(err(code))).toMatch(pattern);
+  });
+});

@@ -2,7 +2,11 @@ import { lazy } from 'react';
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router-dom';
 import { RedirectIfAuthenticated, RequireAuth, RequirePermissions } from './auth/RouteGuards';
 import {
+  ADVANCE_VIEW_ANY,
   AUDIT_ANY,
+  CASH_OPERATE_ANY,
+  CASH_REPORT_ANY,
+  CREDIT_SALES_ANY,
   HOUSEHOLD_VIEW_ANY,
   LEDGER_VIEW_ANY,
   MILK_ENTRY_ANY,
@@ -51,6 +55,12 @@ const VetIncomePage = lazy(() => import('./features/vet/IncomePage'));
 const VetUpcomingChecksPage = lazy(() => import('./features/vet/UpcomingChecksPage'));
 const MyAnimalsPage = lazy(() => import('./features/vet/MyAnimalsPage'));
 const MyAnimalDetailPage = lazy(() => import('./features/vet/MyAnimalDetailPage'));
+const CreditSalesPage = lazy(() => import('./features/shop/CreditSalesPage'));
+const AdvanceListPage = lazy(() => import('./features/advance/AdvanceListPage'));
+const AdvanceDetailPage = lazy(() => import('./features/advance/AdvanceDetailPage'));
+const CashPage = lazy(() => import('./features/cash/CashPage'));
+const CashReportsPage = lazy(() => import('./features/cash/CashReportsPage'));
+const CashDayDetailPage = lazy(() => import('./features/cash/CashDayDetailPage'));
 const UsersPage = lazy(() => import('./features/users/UsersPage'));
 const RolesPage = lazy(() => import('./features/roles/RolesPage'));
 const AuditLogPage = lazy(() => import('./features/audit/AuditLogPage'));
@@ -137,6 +147,12 @@ export const routes: RouteObject[] = [
             path: 'hayvanlarim/:id',
             element: guard([P.VetAnimalsViewOwn], <MyAnimalDetailPage />),
           },
+          { path: 'veresiye', element: guard(CREDIT_SALES_ANY, <CreditSalesPage />) },
+          { path: 'avans', element: guard(ADVANCE_VIEW_ANY, <AdvanceListPage />) },
+          { path: 'avans/:id', element: guard(ADVANCE_VIEW_ANY, <AdvanceDetailPage />) },
+          { path: 'kasa', element: guard(CASH_OPERATE_ANY, <CashPage />) },
+          { path: 'kasa/raporlar', element: guard(CASH_REPORT_ANY, <CashReportsPage />) },
+          { path: 'kasa/raporlar/:id', element: guard(CASH_REPORT_ANY, <CashDayDetailPage />) },
           { path: 'kullanicilar', element: guard(USERS_ANY, <UsersPage />) },
           { path: 'roller', element: guard(ROLES_ANY, <RolesPage />) },
           { path: 'islem-kayitlari', element: guard(AUDIT_ANY, <AuditLogPage />) },

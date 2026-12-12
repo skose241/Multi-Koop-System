@@ -7,10 +7,11 @@ import {
 } from '../../api/generated/endpoints/hakedis/hakedis';
 import type { PeriodListItemDto } from '../../api/generated/model';
 import { useAuth } from '../../auth/AuthContext';
-import { P } from '../../auth/permissions';
+import { ADVANCE_SETTINGS_ANY, P } from '../../auth/permissions';
 import { describeError } from '../../lib/errorMessages';
 import { periodLabel } from '../../lib/period';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
+import { AdvanceSettingsCard } from '../advance/AdvanceSettingsCard';
 import { PeriodSettingsCard } from './PeriodSettingsCard';
 
 export function runStatusTag(item: Pick<PeriodListItemDto, 'runStatus' | 'runRevision'>) {
@@ -21,7 +22,7 @@ export function runStatusTag(item: Pick<PeriodListItemDto, 'runStatus' | 'runRev
 }
 
 export default function PeriodsPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasAnyPermission } = useAuth();
   const canPrepare = hasPermission(P.SettlementPrepare);
   const client = useQueryClient();
   const { message } = App.useApp();
@@ -50,6 +51,7 @@ export default function PeriodsPage() {
         />
       )}
       <PeriodSettingsCard />
+      {hasAnyPermission(ADVANCE_SETTINGS_ANY) && <AdvanceSettingsCard />}
       <Card title="Dönemler ve hakediş">
         {error && (
           <Alert type="error" showIcon title={describeError(error)} style={{ marginBottom: 16 }} />

@@ -10,7 +10,7 @@ import * as zod from 'zod';
 
 
 /**
- * @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür.
+ * @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem; source = kaynak modül süzgeci, örn. Shop ya da Advance). Çiftçi yalnızca kendi hanesini görür.
  */
 export const GetHouseholdStatementParams = zod.object({
   "householdId": zod.uuid()
@@ -24,7 +24,8 @@ export const GetHouseholdStatementQueryParams = zod.object({
   "periodId": zod.uuid().optional(),
   "page": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementQueryPageRegExpTwo)]).optional(),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementQueryPageSizeRegExpTwo)]).optional(),
-  "newestFirst": zod.boolean().optional()
+  "newestFirst": zod.boolean().optional(),
+  "source": zod.string().optional()
 })
 
 export const getHouseholdStatementResponseSummaryCarryInRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');

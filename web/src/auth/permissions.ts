@@ -40,6 +40,14 @@ export const P = {
   VetPricesManage: 'Vet.Prices.Manage',
   VetCustomersManage: 'Vet.Customers.Manage',
   VetReportsView: 'Vet.Reports.View',
+  CreditSaleCreate: 'Credit.Sale.Create',
+  AdvanceRequestOwn: 'Advance.Request.Own',
+  AdvanceRequest: 'Advance.Request',
+  AdvanceApprove: 'Advance.Approve',
+  AdvancePayout: 'Advance.Payout',
+  CashDayManage: 'Cash.Day.Manage',
+  CashMovementCreate: 'Cash.Movement.Create',
+  CashReportView: 'Cash.Report.View',
 } as const;
 
 export const HOUSEHOLD_VIEW_ANY = [P.HouseholdsView, P.HouseholdsViewBasic, P.HouseholdsViewOwn];
@@ -58,3 +66,24 @@ export const MILK_VIEW_ANY = [P.MilkView, P.MilkViewOwn];
 
 /** Çiftçi: kendi hanesinin hayvanları ya da veteriner işlemleri. */
 export const MY_ANIMALS_ANY = [P.VetAnimalsViewOwn, P.VetRecordsViewOwn];
+
+/** Veresiye satış listesi: giren kasiyer ya da cari hesabı görenler. */
+export const CREDIT_SALES_ANY = [P.CreditSaleCreate, P.LedgerView];
+/** Avans listesi/ayrıntısı (sunucudaki izin kümesiyle aynı). */
+export const ADVANCE_VIEW_ANY = [
+  P.AdvanceRequestOwn,
+  P.AdvanceRequest,
+  P.AdvanceApprove,
+  P.AdvancePayout,
+  P.LedgerView,
+];
+/** Kasayı işletenler (gün aç/kapat, elle hareket). */
+export const CASH_OPERATE_ANY = [P.CashDayManage, P.CashMovementCreate];
+/** Kasa raporları (gün listesi ve ayrıntısı). */
+export const CASH_REPORT_ANY = [P.CashReportView, P.CashDayManage];
+/** Avans ayarını görenler (değiştirmek için ayrıca Settlement.PeriodSettings.Manage gerekir). */
+export const ADVANCE_SETTINGS_ANY = [
+  P.AdvanceApprove,
+  P.AdvancePayout,
+  P.SettlementPeriodSettingsManage,
+];

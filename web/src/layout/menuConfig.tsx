@@ -4,6 +4,10 @@ import {
   BarChartOutlined,
   BellOutlined,
   CalendarOutlined,
+  AccountBookOutlined,
+  CreditCardOutlined,
+  InboxOutlined,
+  ShopOutlined,
   ContactsOutlined,
   ExperimentOutlined,
   FileSearchOutlined,
@@ -29,7 +33,11 @@ import {
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import {
+  ADVANCE_VIEW_ANY,
   AUDIT_ANY,
+  CASH_OPERATE_ANY,
+  CASH_REPORT_ANY,
+  CREDIT_SALES_ANY,
   HOUSEHOLD_VIEW_ANY,
   MILK_ENTRY_ANY,
   MY_ANIMALS_ANY,
@@ -39,11 +47,13 @@ import {
   USERS_ANY,
 } from '../auth/permissions';
 
-export type MenuGroupKey = 'milk' | 'vet';
+export type MenuGroupKey = 'milk' | 'vet' | 'shop' | 'cash';
 
 export const menuGroups: Record<MenuGroupKey, { label: string; icon: ReactNode }> = {
   milk: { label: 'Süt', icon: <ExperimentOutlined /> },
   vet: { label: 'Veteriner', icon: <MedicineBoxOutlined /> },
+  shop: { label: 'Alışveriş ve Avans', icon: <ShopOutlined /> },
+  cash: { label: 'Kasa', icon: <AccountBookOutlined /> },
 };
 
 export interface AppMenuItem {
@@ -215,6 +225,38 @@ export const menuItems: AppMenuItem[] = [
     label: 'Hayvanlarım',
     icon: <HeartOutlined />,
     permissions: MY_ANIMALS_ANY,
+  },
+  {
+    key: 'credit-sales',
+    path: '/veresiye',
+    label: 'Veresiye satış',
+    icon: <CreditCardOutlined />,
+    group: 'shop',
+    permissions: CREDIT_SALES_ANY,
+  },
+  {
+    key: 'advances',
+    path: '/avans',
+    label: 'Avans talepleri',
+    icon: <InboxOutlined />,
+    group: 'shop',
+    permissions: ADVANCE_VIEW_ANY,
+  },
+  {
+    key: 'cash',
+    path: '/kasa',
+    label: 'Kasa',
+    icon: <AccountBookOutlined />,
+    group: 'cash',
+    permissions: CASH_OPERATE_ANY,
+  },
+  {
+    key: 'cash-reports',
+    path: '/kasa/raporlar',
+    label: 'Kasa raporları',
+    icon: <BarChartOutlined />,
+    group: 'cash',
+    permissions: CASH_REPORT_ANY,
   },
   {
     key: 'periods',

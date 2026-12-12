@@ -63,6 +63,26 @@ function describeByCode(error: ApiError): string | undefined {
       return 'İptal edilmiş işlem ya da ödeme üzerinde değişiklik yapılamaz.';
     case 'vet_history_immutable':
       return 'Veteriner geçmişi (fiyat sürümleri, ödeme dağıtımları, düzeltme geçmişi) değiştirilemez ve silinemez.';
+    case 'receipt_no_exists':
+      return 'Bu hanede aynı fiş numarasıyla bir veresiye satış zaten var. Fiş numarasını kontrol edin; mükerrer girişse mevcut satışı listeden bulun.';
+    case 'shop_backdate_limit':
+      return 'Veresiye satış bugün ya da en çok 2 gün öncesi için girilebilir. Daha eski tarihli satışı muhasebe girer.';
+    case 'advance_open_exists':
+      return 'Bu hanenin zaten açık (beklemede ya da onaylı) bir avans talebi var. Önce o sonuçlanmalı ya da iptal edilmeli.';
+    case 'advance_invalid_state':
+      return 'Avansın durumu değişmiş; bu işlem artık yapılamıyor. Sayfayı yenileyip güncel durumu görün.';
+    case 'advance_expired':
+      return 'Onaylı avansın ödeme süresi dolmuş; avans iptal oldu. Gerekirse yeni talep açılmalı.';
+    case 'cash_day_not_open':
+      return 'Açık kasa günü yok. Önce kasa gününü açın.';
+    case 'cash_day_stale':
+      return 'Önceki kasa günü kapanmamış; önce o günü kapatın.';
+    case 'cash_insufficient':
+      return 'Kasadaki beklenen nakit bu çıkış için yetersiz. Tutarı düşürün ya da önce kasaya giriş kaydedin.';
+    case 'cash_day_already_open':
+      return 'Zaten açık bir kasa günü var. Yeni gün açmadan önce onu kapatın.';
+    case 'cash_immutable':
+      return 'Kapanan kasa günü ve hareketleri değiştirilemez.';
     default:
       return undefined;
   }
