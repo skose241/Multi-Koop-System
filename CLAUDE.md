@@ -178,6 +178,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * OTP isteğinde IP başına sınır yüksek tutulur (ortak Wi-Fi/CGNAT); asıl sınır kişi (TC+telefon) bazındadır
 * Aynı refresh token kısa tolerans (30 sn) içinde tekrar gelirse çalınma sayılmaz; çalınma bildirimleri saatte bire seyreltilir
 * Tolerans dışında tekrar gelen eski refresh token, yerine verilen yeni token **hiç kullanılmadıysa** (zayıf ağda yanıt kaybolmuştur) kabul edilir ve kullanılmayan iptal edilir; yeni token kullanıldıysa ya da iptal edilen sonradan gelirse çalınma sayılır *(2026-12-10, kullanıcı kararı)*
+* Bu "yanıt kayboldu" kabulünün **üst sınırı 7 gündür** (eski token'ın ilk kullanımından itibaren); daha geç gelen eski token çalınma sayılmadan sessizce reddedilir (uyarı gitmez, cihaz tanınır kalır), kişi PIN ile yeniden girer *(2026-12-12, kullanıcı kararı)*
 
 ---
 

@@ -260,6 +260,35 @@ public sealed class AuthRefreshToleranceTests : AuthTestBase
     }
 
     [DbFact]
+    public async Task Lost_response_is_still_recovered_just_before_the_upper_limit()
+    {
+        var (u, first) = await UserWithPin();
+        await Tokens(await Refresh(first.RefreshToken)); // yanıt telefona ulaşmadı
+        F.Clock.Advance(TimeSpan.FromDays(7) - TimeSpan.FromMinutes(1));
+        await Tokens(await Refresh(first.RefreshToken));
+        Assert.Equal(0, await AuditCount("TokenTheftDetected", u.UserId));
+    }
+
+    [DbFact]
+    public async Task Lost_response_beyond_the_upper_limit_is_rejected_silently_not_as_theft()
+    {
+        var (u, first) = await UserWithPin();
+        var version = await TokenVersion(u.UserId);
+        await Tokens(await Refresh(first.RefreshToken)); // yanıt telefona ulaşmadı
+        F.Clock.Advance(TimeSpan.FromDays(7) + TimeSpan.FromMinutes(1));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(first.RefreshToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(first.RefreshToken)).StatusCode); // tekrar da reddedilir
+        Assert.Equal(0, await AuditCount("TokenTheftDetected", u.UserId));
+        Assert.Equal(0, await TheftNotifications(u.UserId));
+        Assert.Equal(version, await TokenVersion(u.UserId));
+        // Cihaz tanınmaya devam eder; kişi PIN ile yeniden girer
+        var hash = AuthCrypto.Sha256(first.DeviceToken!);
+        Assert.Null(await Db(db => db.TrustedDevices.Where(d => d.TokenHash == hash).Select(d => d.RevokedAt).SingleAsync()));
+        Assert.Equal(HttpStatusCode.OK, (await Login(u.Tc, ApiFactory.StrongPin, first.DeviceToken)).StatusCode);
+    }
+
+    [DbFact]
     public async Task Replays_beyond_the_limit_replace_unused_successors_instead_of_theft()
     {
         var (u, first) = await UserWithPin();

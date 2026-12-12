@@ -398,6 +398,7 @@ public class AuthOptionDefaultsTests
         Assert.Equal(1, o.Otp.MaxAlertSmsPerPersonPerDay);
         Assert.Equal(50, o.Otp.MaxWrongAttemptsPerCode);
         Assert.Equal(30, o.Refresh.ReuseToleranceSeconds);
+        Assert.Equal(7, o.Refresh.LostResponseMaxDays);
         Assert.Equal(5, o.Worker.MaxAttempts);
         Assert.True(o.RateLimit.MaxConcurrent < 100 / 2, "Eşzamanlılık sınırı varsayılan Npgsql havuzunun (100) yarısından az olmalı.");
     }

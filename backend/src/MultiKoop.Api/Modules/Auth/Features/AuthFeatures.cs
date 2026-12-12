@@ -257,6 +257,8 @@ internal sealed class RefreshTokenHandler(
             // Daha geç geldi ama yerine verilen belirteçlerin HİÇBİRİ kullanılmadı: yanıt yolda kaybolmuştur (zayıf ağ). Kullanılmayanlar iptal edilir,
             // yerine yenisi verilir. İptal edilen sonradan gelirse iki taraf var demektir: aşağıda çalınma sayılır.
             var responseLost = !withinTolerance && successors.Count > 0 && successors.All(t => t.UsedAt is null);
+            // Üst sınır: çok geç gelen eski belirteç artık kurtarılmaz ama çalınma da sayılmaz (uyarı yok); yalnızca 401, kişi PIN ile girer.
+            if (responseLost && now - usedAt > TimeSpan.FromDays(r.LostResponseMaxDays)) throw AuthErrors.InvalidSession();
             if (!withinTolerance && !responseLost)
             {
                 audit.Details = new AuditDetails { TargetUserId = found.UserId, Summary = "Kullanılmış yenileme belirteci tekrar kullanıldı; zincir iptal edildi." };
