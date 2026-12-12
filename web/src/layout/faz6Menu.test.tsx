@@ -51,6 +51,10 @@ describe('Faz 6 menüsü izne göre', () => {
     ]);
   });
 
+  it('yalnızca eski tarihli veresiye izni olan veresiye menüsünü görür', async () => {
+    expect(await visible([P.CreditSaleCreateAnyDate])).toEqual(['Veresiye satış']);
+  });
+
   it('izinsiz kullanıcı hiçbirini görmez', async () => {
     expect(await visible([P.HouseholdsViewBasic])).toEqual([]);
   });

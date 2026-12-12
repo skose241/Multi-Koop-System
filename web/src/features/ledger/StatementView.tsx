@@ -116,6 +116,12 @@ export function StatementView({ householdId }: { householdId: string }) {
     : [];
 
   const entries = statement.data?.data.entries.items ?? [];
+  // Ters kayıtların kaynağı "Ledger"dır; etiket için orijinal kaydın kaynağı (aynı sayfadaysa) kullanılır.
+  const byId = new Map(entries.map((x) => [x.id, x]));
+  const sourceOf = (e: LedgerEntryDto): string =>
+    e.reversesEntryId
+      ? (byId.get(e.reversesEntryId)?.sourceModule ?? e.sourceModule)
+      : e.sourceModule;
   // Ters çevrilen kayıt ile onun ters kaydı birlikte vurgulanır.
   const linked = new Set<string>();
   if (hovered) {
@@ -221,8 +227,8 @@ export function StatementView({ householdId }: { householdId: string }) {
                 </span>
                 {e.description && <span style={{ color: '#8c8c8c' }}>{e.description}</span>}
                 <Space size={4} wrap>
-                  {sourceTagLabel(e.sourceModule) && (
-                    <Tag color="blue">{sourceTagLabel(e.sourceModule)}</Tag>
+                  {sourceTagLabel(sourceOf(e)) && (
+                    <Tag color="blue">{sourceTagLabel(sourceOf(e))}</Tag>
                   )}
                   {e.reversesEntryId && (
                     <Tag color="orange">
@@ -261,10 +267,7 @@ export function StatementView({ householdId }: { householdId: string }) {
                   title: '',
                   width: 160,
                   render: (_: unknown, e: LedgerEntryDto) =>
-                    e.sourceModule === 'Advance' && !e.isReversed && !e.reversesEntryId ? (
-                      // Avans kayıtları genel ters kayıtla düzeltilmez (409); ayrı işlem kullanılır.
-                      <span style={{ color: '#8c8c8c' }}>Avans ekranından geri alınır</span>
-                    ) : !e.isReversed && !e.reversesEntryId && e.category !== 'CarryOver' ? (
+                    e.canReverse ? (
                       <Button
                         size="small"
                         icon={<RollbackOutlined />}
@@ -272,6 +275,9 @@ export function StatementView({ householdId }: { householdId: string }) {
                       >
                         Ters çevir
                       </Button>
+                    ) : e.sourceModule === 'Advance' && !e.isReversed && !e.reversesEntryId ? (
+                      // Avans kayıtları genel ters kayıtla düzeltilmez (409); ayrı işlem kullanılır.
+                      <span style={{ color: '#8c8c8c' }}>Avans ekranından geri alınır</span>
                     ) : null,
                 },
               ]

@@ -279,6 +279,9 @@ Projede 2 farklı bildirim türü olacaktır:
 * **Avans tutarına sınır yoktur;** onaylayan kişi hanenin güncel bakiyesini ve dönemin süt alacağını görerek karar verir. Avans cari hesaba **kasiyer ödediğinde** yazılır.
 * Onaylanıp **7 gün içinde ödenmeyen avans** otomatik iptal olur (süre ayarlanabilir; süre N. günün sonunda, Türkiye saatiyle 23:59'da dolar), çiftçiye bildirim gider. Avans SMS'lerinde tutar yazmaz.
 * Onaylayan (avans onay yetkisi olan), henüz ödenmemiş onaylı avansı gerekçeyle iptal edebilir. Ödenmiş avans yalnızca ayrı **"avans ödemesini geri al"** işlemiyle geri alınır (ters cari kayıt + kasaya giriş + avans durumu birlikte, gerekçe zorunlu); genel ters kayıt avans kayıtlarına uygulanmaz.
+* Kasiyer veresiyeyi en çok 2 gün geriye girer; daha eskisini **muhasebe** açık dönem içinde girer (süt kaydındaki düzenle aynı).
+* Avans iptalinde gerekçe yalnızca personel (onaylayan) iptalinde zorunludur; çiftçi kendi talebini gerekçesiz iptal eder.
+* Kasada beklenen nakitten büyük avans ödemesi (elle çıkış gibi) **reddedilir**; önce kasaya giriş hareketi yapılır.
 * **Kasa** yalnızca bu sistemin nakdini kapsar: gün açılış tutarı + avans ödemeleri + elle girilen giriş/çıkışlar; gün sonu sayımı farkı kaydeder. Alışveriş merkezinin peşin satışları mevcut uygulamada kalır.
 
 ### Kimlik Doğrulama Ekleri

@@ -82,7 +82,8 @@ export const GetHouseholdStatementResponse = zod.object({
   "reversesEntryId": zod.uuid().nullable(),
   "reversesEntryOccurredAt": zod.iso.datetime({"offset":true}).nullable(),
   "isReversed": zod.boolean(),
-  "createdAt": zod.iso.datetime({"offset":true})
+  "createdAt": zod.iso.datetime({"offset":true}),
+  "canReverse": zod.boolean()
 })),
   "page": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementResponseEntriesPageRegExpTwo)]),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', getHouseholdStatementResponseEntriesPageSizeRegExpTwo)]),

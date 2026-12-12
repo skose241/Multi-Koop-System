@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { App, Button, Descriptions, Modal, Space } from 'antd';
+import { Alert, App, Button, Descriptions, Modal, Space } from 'antd';
 import { useState } from 'react';
 import { ApiError } from '../../api/errors';
 import { usePayAdvance } from '../../api/generated/endpoints/avans/avans';
@@ -8,18 +8,23 @@ import { Money } from '../../components/Money';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
 import { lastPayableDayLabel } from '../advance/advanceDates';
 import { useSingleFlight } from '../vet/useSingleFlight';
+import { amountToCents } from './cashMath';
+import { refreshCashOnError } from './cashErrors';
 import { CashErrorAlert } from './CashErrorAlert';
 import type { KeyedRequestIds } from './useKeyedRequestIds';
 
 /** Onaylı avans ödeme penceresi (kasadan nakit çıkışı). `clientRequestId` avans başına sabittir; tekrar güvenlidir. */
 export function PayAdvanceModal({
   advance,
+  expectedCash,
   ids,
   onClose,
   onCloseDay,
   onOpenDay,
 }: {
   advance: AdvanceRequestDto | null;
+  /** Açık kasa gününün beklenen nakdi (biliniyorsa); avans tutarından azsa ödeme engellenir. */
+  expectedCash?: number | string;
   ids: KeyedRequestIds;
   onClose: () => void;
   onCloseDay?: () => void;
@@ -36,6 +41,7 @@ export function PayAdvanceModal({
       {advance && (
         <PayForm
           advance={advance}
+          expectedCash={expectedCash}
           ids={ids}
           onClose={onClose}
           onCloseDay={onCloseDay}
@@ -48,12 +54,14 @@ export function PayAdvanceModal({
 
 function PayForm({
   advance,
+  expectedCash,
   ids,
   onClose,
   onCloseDay,
   onOpenDay,
 }: {
   advance: AdvanceRequestDto;
+  expectedCash?: number | string;
   ids: KeyedRequestIds;
   onClose: () => void;
   onCloseDay?: () => void;
@@ -66,6 +74,9 @@ function PayForm({
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const key = `pay:${advance.id}`;
+  const expected = amountToCents(expectedCash);
+  const amount = amountToCents(advance.amount);
+  const insufficient = expected !== null && amount !== null && expected < amount;
 
   const submit = async () => {
     setError(null);
@@ -90,6 +101,7 @@ function PayForm({
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'client_id_conflict') ids.renew(key);
+      refreshCashOnError(client, e);
       setError(e);
     } finally {
       setPending(false);
@@ -116,10 +128,27 @@ function PayForm({
         Bu tutar kasadan çıkış olarak yazılır ve hanenin cari hesabına işlenir. Parayı teslim
         etmeden önce onaylayın.
       </div>
+      {insufficient && (
+        <Alert
+          type="warning"
+          showIcon
+          title="Kasada görünen nakit yetersiz; önce kasaya giriş hareketi yapın."
+          description={
+            <span>
+              Beklenen nakit: <Money value={expectedCash} />
+            </span>
+          }
+        />
+      )}
       <CashErrorAlert error={error} onCloseDay={onCloseDay} onOpenDay={onOpenDay} />
       <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button onClick={onClose}>Vazgeç</Button>
-        <Button type="primary" loading={pending} onClick={() => void guard(submit)}>
+        <Button
+          type="primary"
+          disabled={insufficient}
+          loading={pending}
+          onClick={() => void guard(submit)}
+        >
           Ödemeyi yap
         </Button>
       </Space>

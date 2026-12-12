@@ -301,6 +301,12 @@ internal sealed class PayAdvanceHandler(AppDbContext db, ILedger ledger, IPeriod
             ?? throw new ApiException(ApiErrorCodes.CashDayNotOpen, "Açık kasa günü yok; avans ödemesi için önce kasa gününü açın.", StatusCodes.Status409Conflict);
         if (Modules.Cash.CashRules.IsStale(day.BusinessDate, TurkeyTime.ToLocalDate(now)))
             throw new ApiException(ApiErrorCodes.CashDayStale, "Açık kasa günü bugüne ait değil; önce önceki kasa gününü kapatıp bugünü açın.", StatusCodes.Status409Conflict);
+        // Kasa yeterliliği (elle çıkışla aynı kural, aynı kasa kilidi altında): beklenen nakit avans tutarından azsa ödenmez; önce kasaya giriş yapılır.
+        var current = await db.CashMovements.AsNoTracking().Where(m => m.CashDayId == day.Id).Select(m => new { m.Direction, m.Amount }).ToListAsync(ct);
+        var expectedBefore = Modules.Cash.CashRules.Expected(day.OpeningAmount, current.Select(m => (m.Direction, m.Amount)));
+        if (!Modules.Cash.CashRules.CanPayOut(expectedBefore, request.Amount))
+            throw new ApiException(ApiErrorCodes.CashInsufficient,
+                $"Kasadaki beklenen nakit ({expectedBefore:N2} TL) avans tutarından ({request.Amount:N2} TL) az; önce kasaya giriş hareketi yapın.", StatusCodes.Status409Conflict);
 
         var entry = await ledger.Append(new LedgerAppendRequest(request.HouseholdId, LedgerDirection.Debit, LedgerCategory.Payout, request.Amount,
             LedgerSources.Advance, request.Id, 0, null, null, null, "Avans ödemesi", now, LedgerPaymentMethod.Cash), ct);

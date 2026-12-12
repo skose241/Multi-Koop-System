@@ -66,7 +66,7 @@ function describeByCode(error: ApiError): string | undefined {
     case 'receipt_no_exists':
       return 'Bu hanede aynı fiş numarasıyla bir veresiye satış zaten var. Fiş numarasını kontrol edin; mükerrer girişse mevcut satışı listeden bulun.';
     case 'shop_backdate_limit':
-      return 'Veresiye satış bugün ya da en çok 2 gün öncesi için girilebilir. Daha eski tarihli satışı muhasebe girer.';
+      return 'Veresiye satış en fazla 2 gün öncesine kadar girilebilir; daha eski tarih için muhasebeye başvurun (muhasebe, açık dönem içindeki herhangi bir tarihe girebilir).';
     case 'advance_open_exists':
       return 'Bu hanenin zaten açık (beklemede ya da onaylı) bir avans talebi var. Önce o sonuçlanmalı ya da iptal edilmeli.';
     case 'advance_invalid_state':
@@ -78,7 +78,7 @@ function describeByCode(error: ApiError): string | undefined {
     case 'cash_day_stale':
       return 'Önceki kasa günü kapanmamış; önce o günü kapatın.';
     case 'cash_insufficient':
-      return 'Kasadaki beklenen nakit bu çıkış için yetersiz. Tutarı düşürün ya da önce kasaya giriş kaydedin.';
+      return 'Kasada görünen nakit yetersiz; önce kasaya giriş hareketi yapın.';
     case 'cash_day_already_open':
       return 'Zaten açık bir kasa günü var. Yeni gün açmadan önce onu kapatın.';
     case 'cash_immutable':

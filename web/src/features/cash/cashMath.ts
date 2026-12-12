@@ -3,7 +3,8 @@ import type { MoneyLimits } from '../../lib/moneyInput';
 /** Kasa tutarı giriş sınırları (sunucudaki üst sınırla aynı; son söz sunucudadır). Sayım tutarı 0 olabilir. */
 export const COUNT_LIMITS: MoneyLimits = { maxDecimals: 2, min: 0, max: 100_000_000 };
 export const MOVEMENT_LIMITS: MoneyLimits = { maxDecimals: 2, min: 0.01, max: 100_000_000 };
-export const SALE_LIMITS: MoneyLimits = { maxDecimals: 2, min: 0.01, max: 100_000_000 };
+/** Veresiye üst sınırı sunucudaki varsayılan `Shop:MaxSaleAmount` ile aynı (son söz sunucuda). */
+export const SALE_LIMITS: MoneyLimits = { maxDecimals: 2, min: 0.01, max: 1_000_000 };
 
 /** Sunucu tutarını ("1250.50", 1250.5, "-3") kuruşa çevirir; ondalık kayması olmasın diye tamsayı aritmetiği. */
 export function amountToCents(value: number | string | null | undefined): bigint | null {

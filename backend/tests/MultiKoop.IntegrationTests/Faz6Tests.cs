@@ -709,4 +709,83 @@ public sealed class Faz6ReviewTests : Faz6TestBase
             Assert.Equal(0, await F.WithDb((db, _) => db.LedgerEntries.CountAsync(e => e.SourceRecordId == id)));
         }
     }
+
+    [DbFact]
+    public async Task Advance_payment_is_rejected_when_the_expected_cash_is_insufficient_and_passes_when_equal()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 150m);
+        await OpenDay(100m);
+        Assert.Equal("cash_insufficient", await ErrorCode(await Pay(Cashier, id)));
+        Assert.Equal(AdvanceStatus.Approved, (await Adv(id)).Status);
+        Assert.Equal(0, await F.WithDb((db, _) => db.LedgerEntries.CountAsync(e => e.SourceModule == LedgerSources.Advance && e.SourceRecordId == id)));
+        Assert.Equal(0, await F.WithDb((db, _) => db.CashMovements.CountAsync(m => m.AdvanceRequestId == id)));
+        await Ok(await As(Cash).PostAsJsonAsync("/api/cash/movements", new { clientId = Guid.NewGuid(), type = "ManualIn", amount = 50m, description = "kasaya giriş" }));
+        var paid = await Ok(await Pay(Cashier, id)); // beklenen 150 = avans tutarı: geçer
+        Assert.Equal(0m, paid.GetProperty("expectedCashAfter").GetDecimal());
+    }
+
+    [DbFact]
+    public async Task Accounting_enters_old_credit_sales_in_an_open_period_while_the_cashier_stays_within_two_days()
+    {
+        var hh = (await Farmer()).HouseholdId!.Value;
+        await Ok(await Sale(Cashier, hh, 5m, "OLD-0"));
+        var period = (await Periods()).Single();
+        var diff = Today.DayNumber - period.StartDate.DayNumber;
+        if (diff < 4) F.Clock.Advance(TimeSpan.FromDays(4 - diff)); // bugün dönem içinde kalır, dönem başlangıcı en az 4 gün geride
+        var old = Today.AddDays(-4);
+        Assert.True(old >= period.StartDate);
+
+        Assert.Equal("shop_backdate_limit", await ErrorCode(await Sale(Cashier, hh, 10m, "OLD-1", old)));
+        var res = await Ok(await Sale(Muh, hh, 10m, "OLD-2", old));
+        var sale = res.GetProperty("sale");
+        Assert.Equal(old, DateOnly.Parse(sale.GetProperty("saleDate").GetString()!));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Sale(Muh, hh, 10m, null, Today.AddDays(1))).StatusCode); // gelecek tarih hiçbir zaman
+
+        // kasiyer muhasebenin girdiği satışı iptal edemez; muhasebe eder
+        var id = sale.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Cashier).PostAsJsonAsync($"/api/shop/credit-sales/{id}/cancel", new { reason = "kasiyer" })).StatusCode);
+        Assert.True((await Ok(await As(Muh).PostAsJsonAsync($"/api/shop/credit-sales/{id}/cancel", new { reason = "muhasebe iptali" }))).GetProperty("isCancelled").GetBoolean());
+
+        // kapalı döneme muhasebe de giremez
+        AdvancePast(period);
+        await Prepare(period.Id);
+        await Ok(await Approve(period.Id, 1));
+        Assert.Equal("period_closed", await ErrorCode(await Sale(Muh, hh, 10m, "OLD-3", period.StartDate)));
+    }
+
+    [DbFact]
+    public async Task Statement_entries_tell_whether_they_can_be_reversed_and_reversal_rows_come_from_the_ledger_source()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        var sale = (await Ok(await Sale(Cashier, hh, 25m, "R-9"))).GetProperty("sale");
+        var advId = await ApprovedAdvance(farmer, 100m);
+        await Milk(hh, 10m, 20m);
+        await OpenDay();
+        await Ok(await Pay(Cashier, advId));
+        await Ok(await As(Muh).PostAsJsonAsync($"/api/ledger/entries/{sale.GetProperty("ledgerEntryId").GetGuid()}/reverse", new { reason = "genel" }));
+
+        var statement = await Ok(await As(Muh).GetAsync($"/api/ledger/households/{hh}/statement?pageSize=100"));
+        var entries = statement.GetProperty("entries").GetProperty("items").EnumerateArray().ToList();
+        bool Can(Func<JsonElement, bool> pick) => entries.Single(pick).GetProperty("canReverse").GetBoolean();
+        Assert.False(Can(e => e.GetProperty("sourceModule").GetString() == "Advance")); // avans ödemesi: "ödemeyi geri al" ile
+        Assert.False(Can(e => e.GetProperty("sourceModule").GetString() == "Shop")); // zaten ters çevrilmiş
+        Assert.False(Can(e => e.GetProperty("sourceModule").GetString() == "Ledger")); // ters kayıt satırı (kaynak: Ledger)
+        Assert.True(Can(e => e.GetProperty("sourceModule").GetString() == "Milk")); // süt kaydı yok (yalnızca defter satırı): genel yolla geri alınabilir
+
+        var own = await Ok(await As(farmer).GetAsync($"/api/ledger/households/{hh}/statement?pageSize=100"));
+        Assert.All(own.GetProperty("entries").GetProperty("items").EnumerateArray(), e => Assert.False(e.GetProperty("canReverse").GetBoolean())); // izni yok
+    }
+
+    [DbFact]
+    public async Task Open_exists_error_carries_the_existing_advance_id_and_requester_cancel_needs_no_reason()
+    {
+        var farmer = await Farmer();
+        var first = await Requested(farmer, 100m);
+        var body = await Body(await RequestAdv(farmer, null, 50m));
+        Assert.Equal("advance_open_exists", body.GetProperty("code").GetString());
+        Assert.Equal(first, body.GetProperty("existingAdvanceId").GetGuid());
+        Assert.Equal("Cancelled", (await Ok(await Act(farmer, first, "cancel"))).GetProperty("status").GetString()); // talep eden/hane: gerekçe zorunlu değil
+    }
 }

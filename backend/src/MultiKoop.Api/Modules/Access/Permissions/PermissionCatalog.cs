@@ -104,6 +104,7 @@ public static class PermissionCatalog
 
         // Alışveriş, Avans, Yem, Gübre/İlaç, Depo (Faz 6-7)
         All(Perm.Credit.SaleCreate, "Veresiye satış girme", Shop, "Veresiye satış girme", financial: true),
+        All(Perm.Credit.SaleCreateAnyDate, "Veresiye satışı 2 günden eski tarihle girme", Shop, "Veresiye satışı 2 günden eski tarihle girme (açık dönem içinde)", financial: true),
         Own(Perm.Advance.RequestOwn, "Kendi hanesi için avans talebi", Shop, "Avans talebi oluşturma", financial: true),
         All(Perm.Advance.Request, "Avans talebi oluşturma", Shop, "Avans talebi oluşturma", financial: true),
         All(Perm.Advance.Approve, "Avans onaylama", Shop, "Avans onaylama", financial: true),
@@ -195,7 +196,11 @@ public static class Perm
         public const string CustomersManage = "Vet.Customers.Manage";
         public const string ReportsView = "Vet.Reports.View";
     }
-    public static class Credit { public const string SaleCreate = "Credit.Sale.Create"; }
+    public static class Credit
+    {
+        public const string SaleCreate = "Credit.Sale.Create";
+        public const string SaleCreateAnyDate = "Credit.Sale.CreateAnyDate";
+    }
     public static class Advance
     {
         public const string RequestOwn = "Advance.Request.Own";

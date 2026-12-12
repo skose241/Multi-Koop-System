@@ -37,11 +37,15 @@ public static class ShopRules
         return string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
     }
 
-    /// <summary>Sınır günü dahildir: bugün-2 geçerli, bugün-3 değil (süt kaydıyla aynı kural).</summary>
-    public static bool IsBackdateAllowed(DateOnly saleDate, DateOnly today, int maxBackdateDays) => saleDate >= today.AddDays(-maxBackdateDays);
+    /// <summary>
+    /// Sınır günü dahildir: bugün-2 geçerli, bugün-3 değil (süt kaydıyla aynı kural). <paramref name="canEnterAnyDate"/> (muhasebe) olanın geriye sınırı yoktur;
+    /// yalnızca kaydın düşeceği dönemin açık olması gerekir (ayrıca denetlenir). Gelecek tarih hiçbir zaman girilemez (çağıran denetler).
+    /// </summary>
+    public static bool IsBackdateAllowed(DateOnly saleDate, DateOnly today, int maxBackdateDays, bool canEnterAnyDate = false) =>
+        canEnterAnyDate || saleDate >= today.AddDays(-maxBackdateDays);
 
     public static string BackdateMessage(int maxBackdateDays) =>
-        $"Veresiye satış en fazla {maxBackdateDays} gün öncesine kadar girilebilir; daha eski tarih için muhasebeye başvurun.";
+        $"Veresiye satış en fazla {maxBackdateDays} gün öncesine kadar girilebilir; daha eski tarih için muhasebeye başvurun (muhasebe, açık dönem içindeki herhangi bir tarihe girebilir).";
 
     /// <summary>
     /// Cari kaydın iş zamanı: bugünse şimdi; geçmiş günse o günün Türkiye saatiyle 12:00'ı (gün içinde kalır, dönem belirlenimli olur).

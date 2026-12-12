@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Form, Input, Modal, Space } from 'antd';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ApiError } from '../../api/errors';
 import { useRequestAdvance } from '../../api/generated/endpoints/avans/avans';
 import { useAuth } from '../../auth/AuthContext';
 import { P } from '../../auth/permissions';
@@ -49,7 +51,7 @@ function RequestForm({
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<{ household?: string; amount?: string }>({});
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<unknown>(null);
 
   const onFinish = async () => {
     setServerError(null);
@@ -80,7 +82,7 @@ function RequestForm({
       await invalidateByPrefix(client, '/api/advance');
       onClose();
     } catch (e) {
-      setServerError(describeError(e));
+      setServerError(e);
     }
   };
 
@@ -127,8 +129,18 @@ function RequestForm({
           onChange={(e) => setNote(e.target.value)}
         />
       </Form.Item>
-      {serverError && (
-        <Alert type="error" showIcon title={serverError} style={{ marginBottom: 16 }} />
+      {serverError != null && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={describeError(serverError)}
+          description={
+            serverError instanceof ApiError && serverError.existingAdvanceId ? (
+              <Link to={`/avans/${serverError.existingAdvanceId}`}>Mevcut talebi aç</Link>
+            ) : undefined
+          }
+        />
       )}
       <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button onClick={onClose}>Vazgeç</Button>

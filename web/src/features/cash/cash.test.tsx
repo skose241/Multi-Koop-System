@@ -294,7 +294,7 @@ describe('Kasa: elle hareket', () => {
 describe('Kasa: onaylı avans ödemesi', () => {
   it('liste yalnızca onaylıları ister; ödeme penceresi tutarı ve son ödeme gününü gösterir; clientRequestId gider', async () => {
     loginAs(CASHIER);
-    mockCurrent(openDay());
+    mockCurrent(openDay({ expectedAmount: '5000.00' }));
     const urls: URL[] = [];
     mockAdvanceList([payable, advance({ id: 'a-2', ...APPROVED, canPay: false })], (u) =>
       urls.push(u),
@@ -328,7 +328,7 @@ describe('Kasa: onaylı avans ödemesi', () => {
 
   it('zayıf ağ: hata sonrası tekrar aynı clientRequestId ile gider; alreadyExisted bilgisi gösterilir', async () => {
     loginAs(CASHIER);
-    mockCurrent(openDay());
+    mockCurrent(openDay({ expectedAmount: '5000.00' }));
     mockAdvanceList([payable]);
     const ids: string[] = [];
     server.use(
@@ -363,7 +363,7 @@ describe('Kasa: onaylı avans ödemesi', () => {
 
   it('çift tıklama tek istek gönderir', async () => {
     loginAs(CASHIER);
-    mockCurrent(openDay());
+    mockCurrent(openDay({ expectedAmount: '5000.00' }));
     mockAdvanceList([payable]);
     let posts = 0;
     server.use(
@@ -391,7 +391,7 @@ describe('Kasa: onaylı avans ödemesi', () => {
 
   it('cash_day_stale: "Önceki kasa günü kapanmamış; önce o günü kapatın" ve kapatma eylemi', async () => {
     loginAs(CASHIER);
-    mockCurrent(openDay());
+    mockCurrent(openDay({ expectedAmount: '5000.00' }));
     mockAdvanceList([payable]);
     server.use(
       http.post(`${API_URL}/api/advance/requests/a-1/pay`, () => problem(409, 'cash_day_stale')),
@@ -411,7 +411,7 @@ describe('Kasa: onaylı avans ödemesi', () => {
 
   it('cash_day_not_open: gün açma yönlendirmesi', async () => {
     loginAs(CASHIER);
-    mockCurrent(openDay());
+    mockCurrent(openDay({ expectedAmount: '5000.00' }));
     mockAdvanceList([payable]);
     server.use(
       http.post(`${API_URL}/api/advance/requests/a-1/pay`, () => problem(409, 'cash_day_not_open')),
@@ -430,7 +430,7 @@ describe('Kasa: onaylı avans ödemesi', () => {
 
   it('ödeme izni olmayan kasa kullanıcısı ödeme listesini görmez', async () => {
     loginAs(['Cash.Day.Manage', 'Cash.Movement.Create']);
-    mockCurrent(openDay());
+    mockCurrent(openDay({ expectedAmount: '5000.00' }));
     renderApp('/kasa');
     await screen.findByText(/Açık kasa günü/, {}, T);
     expect(screen.queryByText('Ödenecek onaylı avanslar')).toBeNull();
@@ -495,5 +495,128 @@ describe('Kasa raporları', () => {
     loginAs(['Cash.Report.View']);
     renderApp('/kasa');
     expect(await screen.findByText('Erişim yetkiniz yok', {}, T)).toBeInTheDocument();
+  });
+});
+
+describe('Kasa: yetersiz nakit ve durum yenileme', () => {
+  it('beklenen nakit avans tutarından azsa ödeme düğmesi devre dışı ve açıklama gösterilir', async () => {
+    loginAs(CASHIER);
+    mockCurrent(openDay({ expectedAmount: '1000.00' })); // avans 2.500
+    mockAdvanceList([payable]);
+    const user = userEvent.setup();
+    renderApp('/kasa');
+    await user.click(await screen.findByRole('button', { name: 'Öde' }, T));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText('Kasada görünen nakit yetersiz; önce kasaya giriş hareketi yapın.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Ödemeyi yap/ })).toBeDisabled();
+  });
+
+  it('nakit yeterliyse (tam eşit dahil) düğme etkin', async () => {
+    loginAs(CASHIER);
+    mockCurrent(openDay({ expectedAmount: '2500.00' }));
+    mockAdvanceList([payable]);
+    const user = userEvent.setup();
+    renderApp('/kasa');
+    await user.click(await screen.findByRole('button', { name: 'Öde' }, T));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: /Ödemeyi yap/ })).toBeEnabled();
+  });
+
+  it('sunucu yine de cash_insufficient dönerse aynı mesaj gösterilir ve kasa verisi yenilenir', async () => {
+    loginAs(CASHIER);
+    let currents = 0;
+    server.use(
+      http.get(`${API_URL}/api/cash/current`, () => {
+        currents++;
+        return HttpResponse.json({
+          open: openDay({ expectedAmount: '5000.00' }),
+          suggestedOpeningAmount: null,
+        });
+      }),
+    );
+    mockAdvanceList([payable]);
+    server.use(
+      http.post(`${API_URL}/api/advance/requests/a-1/pay`, () => problem(409, 'cash_insufficient')),
+    );
+    const user = userEvent.setup();
+    renderApp('/kasa');
+    await user.click(await screen.findByRole('button', { name: 'Öde' }, T));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Ödemeyi yap/ }));
+    expect(
+      await within(dialog).findByText(
+        'Kasada görünen nakit yetersiz; önce kasaya giriş hareketi yapın.',
+        {},
+        T,
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(currents).toBeGreaterThan(1), T);
+  });
+
+  it.each([
+    ['cash_day_not_open', 'pay'],
+    ['cash_day_stale', 'pay'],
+  ])('%s sonrası kasa verisi yenilenir', async (code) => {
+    loginAs(CASHIER);
+    let currents = 0;
+    server.use(
+      http.get(`${API_URL}/api/cash/current`, () => {
+        currents++;
+        return HttpResponse.json({
+          open: openDay({ expectedAmount: '5000.00' }),
+          suggestedOpeningAmount: null,
+        });
+      }),
+    );
+    mockAdvanceList([payable]);
+    server.use(http.post(`${API_URL}/api/advance/requests/a-1/pay`, () => problem(409, code)));
+    const user = userEvent.setup();
+    renderApp('/kasa');
+    await user.click(await screen.findByRole('button', { name: 'Öde' }, T));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Ödemeyi yap/ }));
+    await waitFor(() => expect(currents).toBeGreaterThan(1), T);
+  });
+
+  it('gün kapatırken cash_day_not_open (zaten kapalı) gelirse kasa verisi yenilenir', async () => {
+    loginAs(CASHIER);
+    let currents = 0;
+    server.use(
+      http.get(`${API_URL}/api/cash/current`, () => {
+        currents++;
+        return HttpResponse.json({ open: openDay(), suggestedOpeningAmount: null });
+      }),
+      http.post(`${API_URL}/api/cash/days/d-1/close`, () => problem(409, 'cash_day_not_open')),
+    );
+    mockAdvanceList([]);
+    const user = userEvent.setup();
+    renderApp('/kasa');
+    await user.click(await screen.findByRole('button', { name: 'Günü kapat' }, T));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Sayılan tutar'), '1000');
+    await user.click(within(dialog).getByRole('button', { name: /Günü kapat/ }));
+    await waitFor(() => expect(currents).toBeGreaterThan(1), T);
+  });
+
+  it('gün açarken cash_day_already_open gelirse kasa verisi yenilenir', async () => {
+    loginAs(CASHIER);
+    let currents = 0;
+    server.use(
+      http.get(`${API_URL}/api/cash/current`, () => {
+        currents++;
+        return HttpResponse.json({ open: null, suggestedOpeningAmount: null });
+      }),
+      http.post(`${API_URL}/api/cash/days/open`, () => problem(409, 'cash_day_already_open')),
+    );
+    mockAdvanceList([]);
+    const user = userEvent.setup();
+    renderApp('/kasa');
+    await user.click(await screen.findByRole('button', { name: 'Gün aç' }, T));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Açılış tutarı'), '0');
+    await user.click(within(dialog).getByRole('button', { name: /Günü aç/ }));
+    await waitFor(() => expect(currents).toBeGreaterThan(1), T);
   });
 });

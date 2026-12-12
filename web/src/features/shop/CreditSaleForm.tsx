@@ -1,18 +1,22 @@
 import { Alert, App, Button, Card, DatePicker, Form, Input } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/errors';
 import { useCreateCreditSale } from '../../api/generated/endpoints/alışveriş/alışveriş';
+import { useListPeriods } from '../../api/generated/endpoints/hakedis/hakedis';
+import { useAuth } from '../../auth/AuthContext';
+import { P } from '../../auth/permissions';
 import type { CreditSaleResultDto } from '../../api/generated/model';
 import { MoneyInput } from '../../components/MoneyInput';
 import { describeError } from '../../lib/errorMessages';
 import { formatDate } from '../../lib/format';
-import { milkDateBounds } from '../../lib/milkDates';
 import { parseMoney } from '../../lib/moneyInput';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
 import { turkeyToday } from '../../lib/turkeyTime';
 import { HouseholdSearchSelect, type HouseholdChoice } from '../milk/HouseholdSearchSelect';
+import { saleDateBounds } from './saleDates';
 import { useRequestSubmit } from '../vet/useRequestSubmit';
 import { Money } from '../../components/Money';
 import { SALE_LIMITS } from '../cash/cashMath';
@@ -23,15 +27,38 @@ export function CreditSaleForm() {
   const { message } = App.useApp();
   const create = useCreateCreditSale();
   const submit = useRequestSubmit();
-  // Satış tarihi bugün ya da en çok 2 gün öncesi (sunucudaki kural; son söz sunucuda).
-  const bounds = milkDateBounds(false);
+  const { hasPermission } = useAuth();
+  // Kasiyer: bugün ya da en çok 2 gün öncesi. Muhasebe (Credit.Sale.CreateAnyDate): açık dönem içinde geriye sınırsız.
+  // Son söz sunucuda (kapalı dönemdeki tarih 409 period_closed).
+  const anyDate = hasPermission(P.CreditSaleCreateAnyDate);
+  const periods = useListPeriods({ query: { enabled: anyDate } });
+  const openStart =
+    (periods.data?.data ?? [])
+      .filter((p) => p.period.status === 'Open')
+      .map((p) => p.period.startDate)
+      .sort()[0] ?? null;
+  const bounds = saleDateBounds(anyDate, openStart);
   const [household, setHousehold] = useState<HouseholdChoice | null>(null);
   const [date, setDate] = useState(turkeyToday());
+  const [dateTouched, setDateTouched] = useState(false);
   const [amount, setAmount] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
   const [description, setDescription] = useState('');
   const [errors, setErrors] = useState<{ household?: string; amount?: string }>({});
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<unknown>(null);
+
+  // Sayfa gece yarısından sonra açık kalırsa varsayılan tarih bayat kalmasın (kullanıcı elle seçtiyse dokunulmaz).
+  useEffect(() => {
+    const refresh = () => {
+      if (!dateTouched) setDate(turkeyToday());
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [dateTouched]);
   const [done, setDone] = useState<CreditSaleResultDto | null>(null);
 
   const onFinish = async () => {
@@ -65,6 +92,8 @@ export function CreditSaleForm() {
           : 'Veresiye satış kaydedildi.',
       );
       submit.renew();
+      setDateTouched(false);
+      setDate(turkeyToday());
       setHousehold(null);
       setAmount('');
       setReceiptNo('');
@@ -74,8 +103,7 @@ export function CreditSaleForm() {
         invalidateByPrefix(client, '/api/ledger'),
       ]);
     } catch (e) {
-      setServerError(describeError(e));
-      if (e instanceof ApiError && e.code === 'client_id_conflict') setDone(null);
+      setServerError(e);
     }
   };
 
@@ -115,7 +143,11 @@ export function CreditSaleForm() {
         </Form.Item>
         <Form.Item
           label="Satış tarihi"
-          extra="Bugün ya da en çok 2 gün öncesi. Daha eski tarihli satışı muhasebe girer."
+          extra={
+            anyDate
+              ? 'Açık dönem içindeki herhangi bir geçmiş tarih seçilebilir.'
+              : 'Bugün ya da en çok 2 gün öncesi. Daha eski tarihli satışı muhasebe girer.'
+          }
         >
           <DatePicker
             allowClear={false}
@@ -126,13 +158,28 @@ export function CreditSaleForm() {
               return day > bounds.max || (bounds.min !== null && day < bounds.min);
             }}
             onChange={(d) => {
-              if (d) setDate(d.format('YYYY-MM-DD'));
+              if (d) {
+                setDate(d.format('YYYY-MM-DD'));
+                setDateTouched(true);
+              }
             }}
             aria-label="Satış tarihi"
           />
         </Form.Item>
-        {serverError && (
-          <Alert type="error" showIcon title={serverError} style={{ marginBottom: 16 }} />
+        {serverError != null && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 16 }}
+            title={describeError(serverError)}
+            description={
+              serverError instanceof ApiError && serverError.existingSaleId ? (
+                <Link to={`/veresiye?satis=${serverError.existingSaleId}`}>
+                  Mevcut satışı göster
+                </Link>
+              ) : undefined
+            }
+          />
         )}
         {done && (
           <Alert

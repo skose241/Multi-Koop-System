@@ -40,6 +40,10 @@ public class ShopRulesTests
         Assert.True(ShopRules.IsBackdateAllowed(today, today, 2));
         Assert.True(ShopRules.IsBackdateAllowed(today.AddDays(-2), today, 2));
         Assert.False(ShopRules.IsBackdateAllowed(today.AddDays(-3), today, 2));
+        // muhasebe (her tarih): geriye sınır yok; gelecek tarih ayrıca komutta reddedilir
+        Assert.True(ShopRules.IsBackdateAllowed(today.AddDays(-45), today, 2, canEnterAnyDate: true));
+        Assert.False(ShopRules.IsBackdateAllowed(today.AddDays(-45), today, 2, canEnterAnyDate: false));
+        Assert.Contains("muhasebe", ShopRules.BackdateMessage(2));
     }
 
     [Fact]

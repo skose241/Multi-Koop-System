@@ -7,6 +7,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { parseMoney } from '../../lib/moneyInput';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
 import type { useRequestSubmit } from '../vet/useRequestSubmit';
+import { refreshCashOnError } from './cashErrors';
 import { CashErrorAlert } from './CashErrorAlert';
 import { MOVEMENT_LIMITS } from './cashMath';
 
@@ -93,6 +94,7 @@ function MovementForm({
       await invalidateByPrefix(client, '/api/cash');
       onClose();
     } catch (e) {
+      refreshCashOnError(client, e);
       setError(e);
     }
   };

@@ -42,6 +42,7 @@ const entry = (id: string, extra: Record<string, unknown> = {}) => ({
   reversesEntryId: null,
   reversesEntryOccurredAt: null,
   isReversed: false,
+  canReverse: true,
   createdAt: '2026-12-02T08:00:00Z',
   ...extra,
 });
@@ -94,8 +95,9 @@ describe('Hane cari hesap dökümü', () => {
   it('çiftçi kendi hanesini görür: ters kayıt düğmesi yok, düzeltme kaydı ve düzeltilen tarih görünür', async () => {
     loginAs(['Ledger.View.Own', 'Households.View.Own'], { householdId: 'h-1' });
     mockLedger([
-      entry('e-1', { isReversed: true }),
+      entry('e-1', { isReversed: true, canReverse: false }),
       entry('e-2', {
+        canReverse: false,
         direction: 'Credit',
         signedAmount: '300.25',
         description: 'Düzeltme kaydı',
@@ -117,7 +119,10 @@ describe('Hane cari hesap dökümü', () => {
 
   it('muhasebe kaydı gerekçeyle ters çevirir; gerekçe zorunludur', async () => {
     loginAs(['Ledger.View', 'Ledger.Entry.Reverse', 'Households.View']);
-    mockLedger([entry('e-1'), entry('e-3', { category: 'CarryOver', categoryLabel: 'Devir' })]);
+    mockLedger([
+      entry('e-1'),
+      entry('e-3', { category: 'CarryOver', categoryLabel: 'Devir', canReverse: false }),
+    ]);
     let body: unknown = null;
     server.use(
       http.post(`${API_URL}/api/ledger/entries/e-1/reverse`, async ({ request }) => {

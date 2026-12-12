@@ -7,6 +7,7 @@ import { describeError } from '../../lib/errorMessages';
 import { parseMoney } from '../../lib/moneyInput';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
 import { useSingleFlight } from '../vet/useSingleFlight';
+import { refreshCashOnError } from './cashErrors';
 import { COUNT_LIMITS, amountToInputText, previewDifference } from './cashMath';
 import { DifferenceText } from './DaySummary';
 import { Money } from '../../components/Money';
@@ -65,6 +66,7 @@ function OpenForm({
       await invalidateByPrefix(client, '/api/cash');
       onClose();
     } catch (e) {
+      refreshCashOnError(client, e);
       setError(describeError(e));
     }
   };

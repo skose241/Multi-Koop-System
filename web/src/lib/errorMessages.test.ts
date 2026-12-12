@@ -68,13 +68,13 @@ describe('describeError (Faz 6 alışveriş, avans, kasa hata kodları)', () => 
 
   it.each([
     ['receipt_no_exists', /aynı fiş numarasıyla/],
-    ['shop_backdate_limit', /en çok 2 gün öncesi/],
+    ['shop_backdate_limit', /en fazla 2 gün öncesine/],
     ['advance_open_exists', /zaten açık/],
     ['advance_invalid_state', /durumu değişmiş/],
     ['advance_expired', /süresi dolmuş/],
     ['cash_day_not_open', /Açık kasa günü yok/],
     ['cash_day_stale', /Önceki kasa günü kapanmamış; önce o günü kapatın/],
-    ['cash_insufficient', /yetersiz/],
+    ['cash_insufficient', /Kasada görünen nakit yetersiz/],
     ['cash_day_already_open', /Zaten açık bir kasa günü/],
     ['cash_immutable', /Kapanan kasa günü/],
   ])('%s anlaşılır Türkçe mesaja çevrilir', (code, pattern) => {

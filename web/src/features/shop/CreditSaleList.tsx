@@ -14,8 +14,10 @@ import {
 } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   useCancelCreditSale,
+  useGetCreditSale,
   useListCreditSales,
 } from '../../api/generated/endpoints/alışveriş/alışveriş';
 import type { CreditSaleDto } from '../../api/generated/model';
@@ -41,6 +43,8 @@ export function CreditSaleList() {
   const [page, setPage] = useState(1);
   const [cancelling, setCancelling] = useState<CreditSaleDto | null>(null);
   const cancel = useCancelCreditSale();
+  const [params, setParams] = useSearchParams();
+  const highlightId = params.get('satis');
 
   const list = useListCreditSales({
     page,
@@ -98,6 +102,15 @@ export function CreditSaleList() {
             İptal edilenleri göster
           </Space>
         </Space>
+        {highlightId && (
+          <HighlightedSale
+            id={highlightId}
+            onClose={() => {
+              params.delete('satis');
+              setParams(params, { replace: true });
+            }}
+          />
+        )}
         {list.error && <Alert type="error" showIcon title={describeError(list.error)} />}
         {data && (
           <Space size="large">
@@ -195,5 +208,33 @@ export function CreditSaleList() {
         }}
       />
     </Card>
+  );
+}
+
+/** "Mevcut satışı göster" bağlantısı: aynı fiş numaralı satış (receipt_no_exists). */
+function HighlightedSale({ id, onClose }: { id: string; onClose: () => void }) {
+  const query = useGetCreditSale(id);
+  const sale = query.data?.data;
+  return (
+    <Alert
+      type="info"
+      showIcon
+      closable
+      onClose={onClose}
+      title="Mevcut satış"
+      description={
+        query.error ? (
+          describeError(query.error)
+        ) : sale ? (
+          <span>
+            {sale.memberNo} · {sale.householdName} · <Money value={sale.amount} /> ·{' '}
+            {formatDate(sale.saleDate)} · fiş {sale.receiptNo ?? '-'} · {sale.createdByName ?? '-'}
+            {sale.isCancelled && ' · İptal edildi'}{' '}
+          </span>
+        ) : (
+          'Yükleniyor...'
+        )
+      }
+    />
   );
 }

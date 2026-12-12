@@ -133,6 +133,7 @@ export default function CashPage() {
       />
       <PayAdvanceModal
         advance={paying}
+        expectedCash={stale ? undefined : open?.day.expectedAmount}
         ids={payIds}
         onClose={() => setPaying(null)}
         onCloseDay={canManageDay ? openCloseDialog : undefined}

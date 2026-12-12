@@ -175,7 +175,7 @@ describe('Veresiye satış', () => {
 
   it.each([
     ['receipt_no_exists', 409, /aynı fiş numarasıyla/],
-    ['shop_backdate_limit', 403, /Veresiye satış bugün ya da en çok 2 gün/],
+    ['shop_backdate_limit', 403, /en fazla 2 gün öncesine/],
     ['period_closed', 409, /dönem kapalı/],
   ])('%s hatası anlaşılır mesaj verir', async (code, status, pattern) => {
     loginAs(CASHIER);

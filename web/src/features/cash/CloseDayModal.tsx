@@ -9,6 +9,7 @@ import { describeError } from '../../lib/errorMessages';
 import { parseMoney } from '../../lib/moneyInput';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
 import { useSingleFlight } from '../vet/useSingleFlight';
+import { refreshCashOnError } from './cashErrors';
 import { COUNT_LIMITS, previewDifference } from './cashMath';
 import { DifferenceText } from './DaySummary';
 
@@ -71,6 +72,7 @@ function CloseForm({
       onClosed(res.data);
       onClose();
     } catch (e) {
+      refreshCashOnError(client, e);
       setError(describeError(e));
     }
   };

@@ -41,6 +41,7 @@ export const P = {
   VetCustomersManage: 'Vet.Customers.Manage',
   VetReportsView: 'Vet.Reports.View',
   CreditSaleCreate: 'Credit.Sale.Create',
+  CreditSaleCreateAnyDate: 'Credit.Sale.CreateAnyDate',
   AdvanceRequestOwn: 'Advance.Request.Own',
   AdvanceRequest: 'Advance.Request',
   AdvanceApprove: 'Advance.Approve',
@@ -68,7 +69,9 @@ export const MILK_VIEW_ANY = [P.MilkView, P.MilkViewOwn];
 export const MY_ANIMALS_ANY = [P.VetAnimalsViewOwn, P.VetRecordsViewOwn];
 
 /** Veresiye satış listesi: giren kasiyer ya da cari hesabı görenler. */
-export const CREDIT_SALES_ANY = [P.CreditSaleCreate, P.LedgerView];
+export const CREDIT_SALES_ANY = [P.CreditSaleCreate, P.CreditSaleCreateAnyDate, P.LedgerView];
+/** Veresiye giriş formunu görenler (kasiyer: 2 gün sınırı; muhasebe: açık dönem içinde sınırsız). */
+export const CREDIT_SALE_ENTRY_ANY = [P.CreditSaleCreate, P.CreditSaleCreateAnyDate];
 /** Avans listesi/ayrıntısı (sunucudaki izin kümesiyle aynı). */
 export const ADVANCE_VIEW_ANY = [
   P.AdvanceRequestOwn,

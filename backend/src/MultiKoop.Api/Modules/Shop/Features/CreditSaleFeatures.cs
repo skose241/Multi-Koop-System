@@ -50,7 +50,7 @@ internal static class ShopMapper
 /// Aynı hanede aynı fiş no ile iptal edilmemiş satış varsa 409 <c>receipt_no_exists</c> (çift giriş engeli; iptal edilen fişin numarası yeniden kullanılabilir).
 /// Tarih bugün ya da en çok 2 gün öncesi; kapalı döneme düşen tarih 409 <c>period_closed</c>. Pasif haneye girilemez.
 /// </summary>
-[RequirePermission(Perm.Credit.SaleCreate)]
+[RequirePermission(Perm.Credit.SaleCreate, Perm.Credit.SaleCreateAnyDate)]
 public sealed record CreateCreditSaleCommand(Guid ClientId, Guid HouseholdId, decimal Amount, string? ReceiptNo, string? Description, DateOnly? SaleDate)
     : ICommand<CreditSaleResultDto>, IOnBehalfOfHousehold
 {
@@ -88,7 +88,8 @@ internal sealed class CreateCreditSaleHandler(
         if (byClient is not null) return await Repeat(byClient, c, receipt, now, ct);
 
         if (saleDate > today) throw new ApiException(ApiErrorCodes.BadRequest, "Gelecek tarihli veresiye satış girilemez.");
-        if (!ShopRules.IsBackdateAllowed(saleDate, today, options.Value.MaxBackdateDays))
+        // Kasiyer en çok MaxBackdateDays geriye girer; muhasebe (Credit.Sale.CreateAnyDate) açık dönemdeki herhangi bir tarihe girer (dönem kilitliyse aşağıda 409).
+        if (!ShopRules.IsBackdateAllowed(saleDate, today, options.Value.MaxBackdateDays, user.HasPermission(Perm.Credit.SaleCreateAnyDate)))
             throw new ApiException(ApiErrorCodes.ShopBackdateLimit, ShopRules.BackdateMessage(options.Value.MaxBackdateDays), StatusCodes.Status403Forbidden);
 
         // Kilit sırası (AdvisoryLocks): dönem hazırlama -> satış kilidi -> defter.

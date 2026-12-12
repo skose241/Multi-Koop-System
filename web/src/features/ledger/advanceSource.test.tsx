@@ -40,6 +40,7 @@ const entry = (id: string, extra: Record<string, unknown>) => ({
   reversesEntryId: null,
   reversesEntryOccurredAt: null,
   isReversed: false,
+  canReverse: false,
   createdAt: '2026-12-02T08:00:00Z',
   ...extra,
 });
@@ -78,6 +79,7 @@ describe('Cari döküm: avans kayıtları ve kaynak süzgeci', () => {
     mockLedger([
       entry('e-1', {}),
       entry('e-2', {
+        canReverse: true,
         sourceModule: 'Feed',
         category: 'ModuleCharge',
         categoryLabel: 'Modül kesintisi',
@@ -101,5 +103,38 @@ describe('Cari döküm: avans kayıtları ve kaynak süzgeci', () => {
     await user.click(await screen.findByTitle('Avans', {}, T));
     await waitFor(() => expect(urls.at(-1)!.searchParams.get('source')).toBe('Advance'), T);
     expect(urls[0]!.searchParams.has('source')).toBe(false);
+  });
+});
+
+describe('Cari döküm: canReverse ve ters kayıt etiketi', () => {
+  it('ters çevir düğmesi yalnızca canReverse olan satırda; avans satırında not kalır', async () => {
+    loginAs(['Ledger.View', 'Ledger.Entry.Reverse', 'Households.View']);
+    mockLedger([
+      entry('e-1', { canReverse: true, sourceModule: 'Feed', description: 'Yem' }),
+      entry('e-2', { canReverse: false, sourceModule: 'Feed', description: 'Kilitli dönem' }),
+      entry('e-3', {}),
+    ]);
+    renderApp('/cari-hesap/h-1');
+    await screen.findByText('Kilitli dönem', {}, T);
+    expect(screen.getAllByRole('button', { name: /Ters çevir/ })).toHaveLength(1);
+    expect(screen.getByText('Avans ekranından geri alınır')).toBeInTheDocument();
+  });
+
+  it('ters kaydın kaynağı Ledger olsa da orijinalin kaynağıyla etiketlenir', async () => {
+    loginAs(['Ledger.View', 'Households.View']);
+    mockLedger([
+      entry('e-1', { isReversed: true }),
+      entry('e-2', {
+        sourceModule: 'Ledger',
+        direction: 'Credit',
+        signedAmount: '500.00',
+        reversesEntryId: 'e-1',
+        reversesEntryOccurredAt: '2026-12-02T08:00:00Z',
+        description: 'Avans ödemesi geri alma',
+      }),
+    ]);
+    renderApp('/cari-hesap/h-1');
+    await screen.findByText('Avans ödemesi geri alma', {}, T);
+    expect(screen.getAllByText('Avans ödemesi', { selector: '.ant-tag' })).toHaveLength(2);
   });
 });

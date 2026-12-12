@@ -17,6 +17,7 @@ import { Money } from '../../components/Money';
 import { describeError } from '../../lib/errorMessages';
 import { formatDateTime } from '../../lib/format';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
+import { refreshCashOnError } from '../cash/cashErrors';
 import { PayAdvanceModal } from '../cash/PayAdvanceModal';
 import { useKeyedRequestIds } from '../cash/useKeyedRequestIds';
 import { ReasonModal } from '../vet/ReasonModal';
@@ -46,6 +47,8 @@ export default function AdvanceDetailPage() {
 
   const detail = query.data?.data;
   const request = detail?.request;
+  // Gerekçe yalnızca onaylayan (personel) olarak onaylı avansı iptalde zorunludur; talebi açan gerekçesiz iptal edebilir.
+  const cancelReasonRequired = request?.status === 'Approved' && hasPermission(P.AdvanceApprove);
   const refresh = () =>
     Promise.all([
       invalidateByPrefix(client, '/api/advance'),
@@ -59,6 +62,7 @@ export default function AdvanceDetailPage() {
     try {
       await fn();
     } catch (e) {
+      refreshCashOnError(client, e);
       if (
         e instanceof ApiError &&
         (e.code === 'advance_invalid_state' || e.code === 'advance_expired')
@@ -150,14 +154,18 @@ export default function AdvanceDetailPage() {
         okText="İptal et"
         danger
         reasonLabel="İptal gerekçesi"
+        optional={!cancelReasonRequired}
         info={
-          request?.status === 'Approved'
-            ? 'Henüz ödenmemiş onaylı avans iptal edilir; çiftçiye bildirim gider.'
+          cancelReasonRequired
+            ? 'Henüz ödenmemiş onaylı avans iptal edilir; çiftçiye bildirim gider. Onaylayan olarak iptalde gerekçe zorunludur.'
             : undefined
         }
         onClose={() => setDialog(null)}
         onSubmit={(reason) =>
-          act(() => cancel.mutateAsync({ id, data: { reason } }), 'Avans iptal edildi.')
+          act(
+            () => cancel.mutateAsync({ id, data: { reason: reason === '' ? null : reason } }),
+            'Avans iptal edildi.',
+          )
         }
       />
       <ReasonModal
