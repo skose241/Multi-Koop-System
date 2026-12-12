@@ -8,6 +8,9 @@ using MultiKoop.Api.Modules.Milk.Domain;
 using MultiKoop.Api.Modules.Prices.Domain;
 using MultiKoop.Api.Modules.Settlement.Domain;
 using MultiKoop.Api.Modules.Veterinary.Domain;
+using MultiKoop.Api.Modules.Shop.Domain;
+using MultiKoop.Api.Modules.Advance.Domain;
+using MultiKoop.Api.Modules.Cash.Domain;
 using MultiKoop.Api.Modules.Notifications;
 
 namespace MultiKoop.Api.Common.Persistence;
@@ -61,6 +64,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<VetPaymentAllocation> VetPaymentAllocations => Set<VetPaymentAllocation>();
     public DbSet<VetReminder> VetReminders => Set<VetReminder>();
     public DbSet<VetAnimalNote> VetAnimalNotes => Set<VetAnimalNote>();
+    public DbSet<CreditSale> CreditSales => Set<CreditSale>();
+    public DbSet<AdvanceRequest> AdvanceRequests => Set<AdvanceRequest>();
+    public DbSet<AdvanceSettings> AdvanceSettings => Set<AdvanceSettings>();
+    public DbSet<CashDay> CashDays => Set<CashDay>();
+    public DbSet<CashMovement> CashMovements => Set<CashMovement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

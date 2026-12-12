@@ -393,7 +393,10 @@ public static class SystemAuditOperations
     public const string DemoLedgerSeed = "DemoCariHesapSeed";
     public const string DemoMilkSeed = "DemoSutSeed";
     public const string DemoVetSeed = "DemoVeterinerSeed";
-    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed, DemoVetSeed];
+    public const string DemoShopSeed = "DemoAlisverisAvansSeed";
+    /// <summary>Onaylanıp süresi içinde ödenmeyen avansın otomatik iptali (arka plan işi; kullanıcısız sistem işlemi).</summary>
+    public const string AdvanceExpiry = "AvansSureDolumu";
+    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed, DemoVetSeed, DemoShopSeed, AdvanceExpiry];
 }
 
 /// <summary>Audit işlem türü etiketleri (TEK yer). Her komut tipi ve sistem/güvenlik olayı burada etiketlenmelidir (birim test korur).</summary>
@@ -445,6 +448,19 @@ public static class AuditOperationLabels
         [nameof(MultiKoop.Api.Modules.Milk.Features.SetMilkRouteHouseholdsCommand)] = "Güzergah hane ataması/sıralaması",
         [nameof(MultiKoop.Api.Modules.Milk.Features.SetMilkRouteCollectorsCommand)] = "Güzergah toplayıcı ataması",
         [nameof(MultiKoop.Api.Modules.Milk.Features.ExportMilkReconciliationCommand)] = "Süt mutabakat raporu dışa aktarma",
+        [SystemAuditOperations.DemoShopSeed] = "Kurulum: demo veresiye ve avans",
+        [SystemAuditOperations.AdvanceExpiry] = "Avans süre dolumu (otomatik iptal)",
+        [nameof(MultiKoop.Api.Modules.Shop.Features.CreateCreditSaleCommand)] = "Veresiye satış girişi",
+        [nameof(MultiKoop.Api.Modules.Shop.Features.CancelCreditSaleCommand)] = "Veresiye satış iptali",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.RequestAdvanceCommand)] = "Avans talebi",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.ApproveAdvanceCommand)] = "Avans onayı",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.RejectAdvanceCommand)] = "Avans reddi",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.CancelAdvanceCommand)] = "Avans talebi iptali",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.PayAdvanceCommand)] = "Avans ödemesi (kasadan)",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.SetAdvanceExpiryDaysCommand)] = "Avans geçerlilik süresi ayarı",
+        [nameof(MultiKoop.Api.Modules.Cash.Features.OpenCashDayCommand)] = "Kasa günü açılışı",
+        [nameof(MultiKoop.Api.Modules.Cash.Features.RecordCashMovementCommand)] = "Kasaya elle giriş/çıkış",
+        [nameof(MultiKoop.Api.Modules.Cash.Features.CloseCashDayCommand)] = "Kasa günü kapanışı (sayım)",
         // Veteriner (Faz 4): etiketlidir ama audit GÖRÜNÜMÜNDEN hariç tutulur (bkz. AuditPrivacy).
         [SystemAuditOperations.DemoVetSeed] = "Kurulum: demo veteriner verisi",
         [nameof(MultiKoop.Api.Modules.Veterinary.Features.CreateAnimalCommand)] = "Hayvan kaydı",

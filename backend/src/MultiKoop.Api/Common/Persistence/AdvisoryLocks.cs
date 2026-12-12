@@ -11,10 +11,13 @@ public static class AdvisoryLocks
 {
     // TEK SABİT KİLİT SIRASI (deadlock'u önler; her işlem kilitleri yalnızca bu sırayla ve yalnızca ihtiyaç duyduklarını alır):
     //   0. MilkRoutes (güzergah değişiklikleri; başka kilitle BİRLİKTE alınmaz)
+    //   0a. "advance|avans" (Faz 6: avans onay/red/iptal/ödeme/süre dolumu; avans işlemi ilk kilidini alır), ardından
+    //   0b. CashDesk (tek fiziksel kasa: gün açma/kapama/elle hareket/avans ödemesi). Avans ödemesi: 0a -> dönem(3) -> 0b -> defter(6).
     //   1. "settlement|dönem" (hakediş hazırlama/onay)
     //   2. LedgerBulk (toplu defter yazımı: açılış bakiyesi, devir)
     //   3. PeriodCreation (dönem oluşturma)
     //   4. "milk|hane|gün|sağım" (süt kaydı/düzeltmesi; toplu gönderimde SIRALI ve işin başında hepsi birden alınır)
+    //      "shopsale|istemciUUID" (veresiye satış girişi/iptali; dönem hazırlandıktan SONRA alınır)
     //   5. "payout|hane" (hanenin ödeme ve ters kayıtları)
     //   6. kayıt anahtarı ("ledger|..." / "reverse|...")
     //   7. dönem satırı (veritabanı satır kilidi: dönemi kapatan onay ya da ekleme tetikleyicisinin paylaşımlı kilidi)
@@ -25,6 +28,15 @@ public static class AdvisoryLocks
     // Süt işleri: dönem(ler) önce hazırlanır (3), sonra süt kilidi/kilitleri (4), en sonda defter (5-7). Süt kilidi alındıktan sonra
     // dönem oluşturma kilidi İSTENMEZ (süt düzeltmesi ters kaydı orijinal dönemine yazar; dönem zaten vardır).
     // Yeni kilit eklerken bu sıraya uyun.
+    /// <summary>Avans talebi bazında serileşme: onay/red/iptal/ödeme/süre dolumu aynı avans için sırayla işlenir (çift ödeme ve ödeme/süre dolumu yarışı). Sıra 0a.</summary>
+    public static long Advance(Guid advanceId) => KeyFor($"advance|{advanceId}");
+
+    /// <summary>Tek fiziksel kasa: kasa günü açma/kapama, elle hareket ve avans ödemesi tek kilit altında serileşir (kapanış ile hareket yarışmaz). Sıra 0b.</summary>
+    public const long CashDesk = 7_301_006;
+
+    /// <summary>Veresiye satış (istemci UUID'si bazında): aynı satışın girişi/iptali sırayla işlenir. Sıra 4.</summary>
+    public static long ShopSale(Guid clientId) => KeyFor($"shopsale|{clientId}");
+
     /// <summary>Güzergah tanımı/atama değişiklikleri: tek kilit altında serileşir (sıra 0; başka kilitle birlikte alınmaz).</summary>
     public const long MilkRoutes = 7_301_004;
 

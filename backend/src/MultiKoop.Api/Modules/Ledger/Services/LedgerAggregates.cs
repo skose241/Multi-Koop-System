@@ -17,14 +17,4 @@ internal static class LedgerAggregates
             .ToListAsync(ct);
         return rows.Select(r => new CalcEntry(r.HouseholdId, r.Category, r.Direction, r.Total)).ToList();
     }
-
-    public static string CategoryLabel(LedgerCategory c) => c switch
-    {
-        LedgerCategory.MilkEarning => "Süt alacağı",
-        LedgerCategory.ModuleCharge => "Modül kesintisi",
-        LedgerCategory.Payout => "Çiftçiye ödeme",
-        LedgerCategory.OpeningBalance => "Açılış bakiyesi",
-        LedgerCategory.CarryOver => "Önceki dönemden devir",
-        _ => c.ToString(),
-    };
 }

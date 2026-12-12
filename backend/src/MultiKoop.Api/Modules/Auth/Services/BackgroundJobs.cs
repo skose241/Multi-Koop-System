@@ -212,14 +212,22 @@ public sealed class AuthJobProcessor(
         var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == item.PersonId, ct);
         if (person is null) return;
         var now = time.GetUtcNow();
+        // İş bildirimleri (avans sonucu vb.): kişi başına günlük GERÇEKTEN gönderilen sınırı; dolunca sessizce gönderilmez (kuyruğa alırken zaten uygulama içine düşer).
+        var notice = HouseholdNotifier.IsNoticeType(item.Type);
+        if (notice)
+        {
+            var sentNotices = await db.SmsLog.CountAsync(s => s.PersonId == person.Id && s.Kind == SmsKind.Notice && s.SentAt > now.AddHours(-24), ct);
+            if (sentNotices >= options.Value.Otp.MaxNoticeSmsPerPersonPerDay) return;
+        }
         // Günlük kota yalnızca kritik olmayan uyarılar içindir; kritik uyarılar (PIN geçersiz, çalınma) her zaman gider.
-        if (!SecurityNotifier.IsCritical(item.Type))
+        else if (!SecurityNotifier.IsCritical(item.Type))
         {
             var sentToday = await db.SmsOutbox.CountAsync(x => x.PersonId == person.Id && x.Type == item.Type && x.Id != item.Id && x.ProcessedAt != null && x.CreatedAt > now.AddHours(-24), ct);
             if (sentToday >= options.Value.Otp.MaxAlertSmsPerPersonPerDay) return; // kota dolu (kuyruğa alırken de uygulanır)
         }
-        await sms.SendAsync(new Common.Sms.SmsMessage(person.Phone, item.Text, SmsKind.Alert), ct);
-        db.SmsLog.Add(new SmsLogEntry { Id = Guid.CreateVersion7(), PersonId = person.Id, PhoneHash = protector.Hash("phone:" + person.Phone), Kind = SmsKind.Alert, SentAt = time.GetUtcNow() });
+        var kind = notice ? SmsKind.Notice : SmsKind.Alert;
+        await sms.SendAsync(new Common.Sms.SmsMessage(person.Phone, item.Text, kind), ct);
+        db.SmsLog.Add(new SmsLogEntry { Id = Guid.CreateVersion7(), PersonId = person.Id, PhoneHash = protector.Hash("phone:" + person.Phone), Kind = kind, SentAt = time.GetUtcNow() });
     }
 
     public async Task Cleanup(CancellationToken ct)

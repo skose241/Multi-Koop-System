@@ -107,10 +107,15 @@ Faz 4 notları *(2026-12-09)*: **Veteriner mali roldür:** işlem, ödeme, fiyat
 | Avans talebi oluşturma | 👤 | ✅ | | | | | ✅ | | | |
 | Avans onaylama | | | | | | | ✅ | | | |
 | Onaylanmış avansı ödeme | | ✅ | | | | | | | | |
+| Kasa gününü açma ve kapatma (gün sonu sayımı) | | ✅ | | | | | | | | |
+| Kasaya elle giriş/çıkış kaydetme | | ✅ | | | | | | | | |
+| Kasa günlerini ve hareketlerini görme | | ✅ | | | | | ✅ | ✅ | | |
 | Yem/gübre/ilaç/depo siparişi oluşturma | 👤 | | | ✅ ³ | | ✅ | ✅ | | | |
 | Depo stoğunu görme | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Stok giriş/çıkış, teslim edildi işaretleme | | | | | | ✅ | ✅ | | | |
 | Sipariş dönemlerini tanımlama | | | | | | | | ✅ | | |
+
+Faz 6 notları *(2026-12-12)*: **Veresiye** fiş toplamı olarak girilir (ürün/barkod yok); hane aktif olmalı, tarih bugün ya da en çok 2 gün geri ve açık dönemde olmalı; aynı hanede aynı fiş no ikinci kez girilemez (iptal edilen fişin numarası yeniden kullanılabilir). Kasiyer yalnızca kendi girdiği satışı aynı gün (Türkiye saati) iptal eder; sonrasını "Ters kayıt" izniyle muhasebe yapar. **Avans:** tutar sınırı yoktur; onaylayan hanenin güncel bakiyesini ve dönemin süt alacağını görür. Hanenin tek açık (beklemede/onaylı) talebi olur. Talebi yalnızca açan kişi ya da hanenin kendisi iptal eder (ödenen avans iptal edilmez). Onaylayan, talebi kendisi açtıysa ya da talep kendi hanesine aitse "kendi talebini onayladı" işaretlenir ve listede süzülür. **Cari hesaba yalnızca kasiyer ödediğinde yazılır** (kategori Ödeme, nakit, kaynak Avans; hanenin bakiyesini ve hakedişi düşürür); açık kasa günü yoksa ödeme reddedilir. Onaylanıp 7 gün (ayarlanabilir) içinde ödenmeyen avans otomatik iptal olur; süre ayarını **Settlement.PeriodSettings.Manage** izni olan yönetim kurulu belirler. Onay, red, süre dolumu ve personelin iptali çiftçiye hane kanalına göre bildirilir (SMS tercihli haneye SMS, günlük kota 5, dolunca uygulama içi; push ve SMS metninde tutar yoktur). **Kasa** yalnızca bu sistemin nakdidir: gün açılış sayımı + avans ödemeleri (otomatik çıkış) + elle giriş/çıkış (açıklama zorunlu); tek fiziksel kasa olduğundan aynı anda tek açık gün vardır; gün sonu sayımında beklenen/sayılan/fark kaydedilir, kapanan gün ve hareketler değişmez. Üç kasa izni de MALİ izindir (kasiyer işletir; muhasebe ve yönetim kurulu yalnızca görür).
 
 ³ Yem siparişi bugün süt toplayıcıların defterine yazdırılıyor; süt toplayıcı hane adına yem siparişi girebilir.
 

@@ -271,6 +271,169 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.ToTable("user_roles", (string)null);
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Advance.Domain.AdvanceRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<DateTimeOffset?>("ExpiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expired_at");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<Guid?>("LedgerEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ledger_entry_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<Guid?>("PaidByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("paid_by_user_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<bool>("SelfApproved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("self_approved");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_advance_requests");
+
+                    b.HasIndex("CancelledByUserId")
+                        .HasDatabaseName("ix_advance_requests_cancelled_by_user_id");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_advance_requests_client")
+                        .HasFilter("client_id IS NOT NULL");
+
+                    b.HasIndex("DecidedByUserId")
+                        .HasDatabaseName("ix_advance_requests_decided_by_user_id");
+
+                    b.HasIndex("HouseholdId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_advance_requests_open")
+                        .HasFilter("status IN ('Requested', 'Approved')");
+
+                    b.HasIndex("PaidByUserId")
+                        .HasDatabaseName("ix_advance_requests_paid_by_user_id");
+
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("ix_advance_requests_requested_at");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_advance_requests_requested_by_user_id");
+
+                    b.HasIndex("HouseholdId", "RequestedAt")
+                        .HasDatabaseName("ix_advance_requests_household_id_requested_at");
+
+                    b.HasIndex("Status", "ExpiresAt")
+                        .HasDatabaseName("ix_advance_requests_status_expires_at");
+
+                    b.ToTable("advance_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_advance_requests_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_advance_requests_approved", "status NOT IN ('Approved', 'Paid') OR (expires_at IS NOT NULL AND decided_by_user_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_advance_requests_paid", "(status = 'Paid') = (paid_at IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Advance.Domain.AdvanceSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ExpiryDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("expiry_days");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_advance_settings");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_advance_settings_updated_by_user_id");
+
+                    b.ToTable("advance_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_advance_settings_days", "expiry_days BETWEEN 1 AND 60");
+                        });
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Auth.Domain.LoginFailure", b =>
                 {
                     b.Property<Guid>("Id")
@@ -728,6 +891,172 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasDatabaseName("ix_trusted_devices_user_id");
 
                     b.ToTable("trusted_devices", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Cash.Domain.CashDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date")
+                        .HasColumnName("business_date");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by_user_id");
+
+                    b.Property<string>("ClosingNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("closing_note");
+
+                    b.Property<decimal?>("CountedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("counted_amount");
+
+                    b.Property<decimal?>("Difference")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("difference");
+
+                    b.Property<decimal?>("ExpectedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("expected_amount");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OpenedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opened_by_user_id");
+
+                    b.Property<decimal>("OpeningAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("opening_amount");
+
+                    b.Property<string>("OpeningNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("opening_note");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cash_days");
+
+                    b.HasIndex("ClosedByUserId")
+                        .HasDatabaseName("ix_cash_days_closed_by_user_id");
+
+                    b.HasIndex("OpenedByUserId")
+                        .HasDatabaseName("ix_cash_days_opened_by_user_id");
+
+                    b.HasIndex("Status")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cash_days_open")
+                        .HasFilter("status = 'Open'");
+
+                    b.HasIndex("BusinessDate", "OpenedAt")
+                        .HasDatabaseName("ix_cash_days_business_date_opened_at");
+
+                    b.ToTable("cash_days", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cash_days_closed", "(status = 'Closed') = (closed_at IS NOT NULL AND counted_amount IS NOT NULL AND expected_amount IS NOT NULL AND difference IS NOT NULL AND closed_by_user_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_cash_days_counted", "counted_amount IS NULL OR counted_amount >= 0");
+
+                            t.HasCheckConstraint("ck_cash_days_opening", "opening_amount >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Cash.Domain.CashMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AdvanceRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("advance_request_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("CashDayId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cash_day_id");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cash_movements");
+
+                    b.HasIndex("AdvanceRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cash_movements_advance")
+                        .HasFilter("advance_request_id IS NOT NULL");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cash_movements_client")
+                        .HasFilter("client_id IS NOT NULL");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_cash_movements_created_by_user_id");
+
+                    b.HasIndex("CashDayId", "CreatedAt")
+                        .HasDatabaseName("ix_cash_movements_cash_day_id_created_at");
+
+                    b.ToTable("cash_movements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cash_movements_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_cash_movements_type", "(type = 'ManualIn' AND direction = 'In' AND advance_request_id IS NULL AND description IS NOT NULL) OR (type = 'ManualOut' AND direction = 'Out' AND advance_request_id IS NULL AND description IS NOT NULL) OR (type = 'AdvancePayout' AND direction = 'Out' AND advance_request_id IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Households.Domain.Household", b =>
@@ -1604,6 +1933,101 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.ToTable("settlement_runs", (string)null);
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Shop.Domain.CreditSale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<Guid>("LedgerEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ledger_entry_id");
+
+                    b.Property<string>("ReceiptNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("receipt_no");
+
+                    b.Property<Guid?>("ReversalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_entry_id");
+
+                    b.Property<DateOnly>("SaleDate")
+                        .HasColumnType("date")
+                        .HasColumnName("sale_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_credit_sales");
+
+                    b.HasIndex("CancelledByUserId")
+                        .HasDatabaseName("ix_credit_sales_cancelled_by_user_id");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_credit_sales_client");
+
+                    b.HasIndex("CreatedByUserId", "CreatedAt")
+                        .HasDatabaseName("ix_credit_sales_created_by_user_id_created_at");
+
+                    b.HasIndex("HouseholdId", "ReceiptNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_credit_sales_receipt")
+                        .HasFilter("receipt_no IS NOT NULL AND cancelled_at IS NULL");
+
+                    b.HasIndex("HouseholdId", "SaleDate")
+                        .HasDatabaseName("ix_credit_sales_household_id_sale_date");
+
+                    b.HasIndex("SaleDate", "CreatedAt")
+                        .HasDatabaseName("ix_credit_sales_sale_date_created_at");
+
+                    b.ToTable("credit_sales", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_credit_sales_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_credit_sales_cancel", "(cancelled_at IS NULL) = (cancelled_by_user_id IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.Animal", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2461,6 +2885,50 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasConstraintName("fk_user_roles_users_user_id");
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Advance.Domain.AdvanceRequest", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_advance_requests_users_cancelled_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_advance_requests_users_decided_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_advance_requests_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("PaidByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_advance_requests_users_paid_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_advance_requests_users_requested_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Advance.Domain.AdvanceSettings", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_advance_settings_users_updated_by_user_id");
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Auth.Domain.OtpCode", b =>
                 {
                     b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
@@ -2526,6 +2994,45 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_trusted_devices_users_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Cash.Domain.CashDay", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_cash_days_users_closed_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OpenedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_days_users_opened_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Cash.Domain.CashMovement", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Advance.Domain.AdvanceRequest", null)
+                        .WithMany()
+                        .HasForeignKey("AdvanceRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_cash_movements_advance_requests_advance_request_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Cash.Domain.CashDay", null)
+                        .WithMany()
+                        .HasForeignKey("CashDayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_movements_cash_days_cash_day_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cash_movements_users_created_by_user_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Households.Domain.HouseholdResponsible", b =>
@@ -2758,6 +3265,29 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasForeignKey("PreparedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_settlement_runs_users_prepared_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Shop.Domain.CreditSale", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_credit_sales_users_cancelled_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_credit_sales_users_created_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_credit_sales_households_household_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Veterinary.Domain.Animal", b =>

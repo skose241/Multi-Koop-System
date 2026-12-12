@@ -48,5 +48,21 @@ public static class ApiErrorCodes
     public const string VetCancelled = "vet_cancelled";
     /// <summary>Veteriner geçmişi (fiyat sürümleri, ödeme dağıtımları, düzeltme geçmişi, işlem silme) değiştirilemez (MKP10-MKP13).</summary>
     public const string VetHistoryImmutable = "vet_history_immutable";
+    /// <summary>Veresiye (Faz 6): aynı hanede aynı fiş no ile iptal edilmemiş başka bir satış var (çift giriş engeli).</summary>
+    public const string ReceiptNoExists = "receipt_no_exists";
+    /// <summary>Veresiye: tarih, izin verilen geriye dönük gün sayısından eski.</summary>
+    public const string ShopBackdateLimit = "shop_backdate_limit";
+    /// <summary>Avans: hanenin zaten açık (beklemede/onaylı) bir avans talebi var.</summary>
+    public const string AdvanceOpenExists = "advance_open_exists";
+    /// <summary>Avans: talep bu işlem için uygun durumda değil (örn. zaten ödenmiş, iptal edilmiş).</summary>
+    public const string AdvanceInvalidState = "advance_invalid_state";
+    /// <summary>Avans: onaylı avansın ödeme süresi doldu.</summary>
+    public const string AdvanceExpired = "advance_expired";
+    /// <summary>Kasa: açık kasa günü yok (avans ödemesi / hareket / kapanış için gün açılmalı).</summary>
+    public const string CashDayNotOpen = "cash_day_not_open";
+    /// <summary>Kasa: zaten açık bir kasa günü var (tek fiziksel kasa).</summary>
+    public const string CashDayAlreadyOpen = "cash_day_already_open";
+    /// <summary>Kasa: hareketler yalnızca eklenir; kapanan kasa günü değiştirilemez (MKP15-MKP16).</summary>
+    public const string CashImmutable = "cash_immutable";
     public const string InternalError = "internal_error";
 }

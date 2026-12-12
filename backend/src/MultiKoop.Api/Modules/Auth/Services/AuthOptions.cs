@@ -34,6 +34,8 @@ public sealed class OtpOptions
     public int MaxPerPhonePerDay { get; set; } = 5;
     /// <summary>Uyarı SMS'leri (hane SMS tercihliyse) için ayrı günlük sınır.</summary>
     public int MaxAlertSmsPerPersonPerDay { get; set; } = 1;
+    /// <summary>İş bildirimi SMS'leri (avans onay/red/süre dolumu; hane SMS tercihliyse) için ayrı günlük sınır: 24 saatte GERÇEKTEN gönderilen + sıradaki. Dolunca bildirim uygulama içine düşer.</summary>
+    public int MaxNoticeSmsPerPersonPerDay { get; set; } = 5;
     /// <summary>
     /// Kuyruğu şişirmeye karşı gevşek IP sınırı: aynı IP'den saatte kuyruğa alınacak en çok OTP isteği (yanıt değişmez). Ofis/operatör ortak IP'si
     /// (CGNAT) arkasındaki çok sayıda köylüyü engellememesi için yüksektir; asıl sınır kişi (TC + telefon) bazındadır.

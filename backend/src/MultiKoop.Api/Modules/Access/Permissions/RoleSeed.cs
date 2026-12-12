@@ -31,7 +31,7 @@ public static class RoleSeed
         new("cashier", "Kasiyer", false,
         [
             Perm.Households.ViewBasic, Perm.Credit.SaleCreate, Perm.Advance.Request,
-            Perm.Advance.Payout, Perm.Stock.View,
+            Perm.Advance.Payout, Perm.Stock.View, Perm.Cash.DayManage, Perm.Cash.MovementCreate, Perm.Cash.ReportView,
         ]),
         new("waterman", "Sucu", false,
         [
@@ -56,14 +56,14 @@ public static class RoleSeed
             Perm.Households.OtpQuotaReset, Perm.Ledger.View, Perm.Prices.Manage, Perm.Ledger.OpeningBalanceImport,
             Perm.Settlement.Prepare, Perm.Settlement.PayoutRecord, Perm.Reports.View, Perm.Ledger.EntryReverse,
             Perm.Milk.View, Perm.Milk.CorrectAny, Perm.Milk.RoutesManage, Perm.Advance.Request, Perm.Advance.Approve,
-            Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage,
+            Perm.Orders.Create, Perm.Stock.View, Perm.Stock.Manage, Perm.Cash.ReportView,
         ]),
         new("board", "Yönetim kurulu", false,
         [
             Perm.Households.View, Perm.Households.Deactivate, Perm.Audit.View,
             Perm.Users.FinancialRolesManage, Perm.Roles.FinancialPermissionsManage,
             Perm.Ledger.View, Perm.Settlement.Approve, Perm.Settlement.PeriodSettingsManage, Perm.Reports.View,
-            Perm.Milk.View, Perm.Stock.View, Perm.Orders.PeriodsManage, Perm.Reservations.RulesManage,
+            Perm.Milk.View, Perm.Stock.View, Perm.Orders.PeriodsManage, Perm.Reservations.RulesManage, Perm.Cash.ReportView,
         ]),
         new("veterinarian", "Veteriner", false,
         [

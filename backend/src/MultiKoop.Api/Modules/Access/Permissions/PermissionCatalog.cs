@@ -108,6 +108,9 @@ public static class PermissionCatalog
         All(Perm.Advance.Request, "Avans talebi oluşturma", Shop, "Avans talebi oluşturma", financial: true),
         All(Perm.Advance.Approve, "Avans onaylama", Shop, "Avans onaylama", financial: true),
         All(Perm.Advance.Payout, "Onaylanmış avansı ödeme", Shop, "Onaylanmış avansı ödeme", financial: true),
+        All(Perm.Cash.DayManage, "Kasa gününü açma ve kapatma (gün sonu sayımı)", Shop, "Kasa gününü açma ve kapatma (gün sonu sayımı)", financial: true),
+        All(Perm.Cash.MovementCreate, "Kasaya elle giriş/çıkış kaydetme", Shop, "Kasaya elle giriş/çıkış kaydetme", financial: true),
+        All(Perm.Cash.ReportView, "Kasa günlerini ve hareketlerini görme", Shop, "Kasa günlerini ve hareketlerini görme", financial: true),
         Own(Perm.Orders.CreateOwn, "Kendi hanesi için sipariş oluşturma", Shop, "Yem/gübre/ilaç/depo siparişi oluşturma"),
         All(Perm.Orders.Create, "Yem/gübre/ilaç/depo siparişi oluşturma", Shop, "Yem/gübre/ilaç/depo siparişi oluşturma"),
         All(Perm.Stock.View, "Depo stoğunu görme", Shop, "Depo stoğunu görme", everyHouseholdUser: true),
@@ -199,6 +202,12 @@ public static class Perm
         public const string Request = "Advance.Request";
         public const string Approve = "Advance.Approve";
         public const string Payout = "Advance.Payout";
+    }
+    public static class Cash
+    {
+        public const string DayManage = "Cash.Day.Manage";
+        public const string MovementCreate = "Cash.Movement.Create";
+        public const string ReportView = "Cash.Report.View";
     }
     public static class Orders
     {

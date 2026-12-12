@@ -6,6 +6,9 @@ using MultiKoop.Api.Common.Persistence;
 using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Common.Startup;
 using MultiKoop.Api.Modules.Access;
+using MultiKoop.Api.Modules.Advance;
+using MultiKoop.Api.Modules.Cash;
+using MultiKoop.Api.Modules.Shop;
 using MultiKoop.Api.Modules.Auth;
 using MultiKoop.Api.Modules.Notifications;
 using MultiKoop.Api.Modules.Households;
@@ -65,6 +68,9 @@ builder.Services.AddLedgerModule(builder.Configuration);
 builder.Services.AddPricesModule();
 builder.Services.AddMilkModule(builder.Configuration, builder.Environment);
 builder.Services.AddVeterinaryModule(builder.Configuration);
+builder.Services.AddShopModule(builder.Configuration);
+builder.Services.AddAdvanceModule(builder.Configuration);
+builder.Services.AddCashModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -102,6 +108,9 @@ app.MapSettlementEndpoints();
 app.MapPricesEndpoints();
 app.MapMilkEndpoints();
 app.MapVeterinaryEndpoints();
+app.MapShopEndpoints();
+app.MapAdvanceEndpoints();
+app.MapCashEndpoints();
 
 app.Run();
 

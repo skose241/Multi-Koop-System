@@ -109,7 +109,8 @@ public sealed class OtpRequestJob
     public DateTimeOffset? NextAttemptAt { get; set; }
 }
 
-public enum SmsKind { Otp, Alert }
+/// <summary>Otp: doğrulama kodu; Alert: güvenlik uyarısı; Notice: iş bildirimi (avans onay/red/süre dolumu gibi sonuç bildirimleri).</summary>
+public enum SmsKind { Otp, Alert, Notice }
 
 /// <summary>Gönderilmeyi bekleyen uyarı SMS'i (içerik kişisel veri taşımaz; telefon gönderim anında kişiden çözülür).</summary>
 public sealed class SmsOutboxItem
