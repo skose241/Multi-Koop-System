@@ -320,3 +320,19 @@ public class LedgerSourceLabelTests
         Assert.Equal("Süt alacağı", LedgerLabels.EntryLabel(LedgerCategory.MilkEarning, LedgerSources.Milk));
     }
 }
+
+public class LedgerReversibilityTests
+{
+    [Theory]
+    [InlineData(LedgerCategory.ModuleCharge, LedgerSources.Shop, false, false, false, true)]
+    [InlineData(LedgerCategory.MilkEarning, LedgerSources.Milk, false, false, false, true)] // süt kaydına bağlı değil
+    [InlineData(LedgerCategory.MilkEarning, LedgerSources.Milk, false, false, true, false)] // süt düzeltmesiyle
+    [InlineData(LedgerCategory.Payout, LedgerSources.Advance, false, false, false, false)] // "ödemeyi geri al" ile
+    [InlineData(LedgerCategory.CarryOver, LedgerSources.Settlement, false, false, false, false)] // dönem devri
+    [InlineData(LedgerCategory.ModuleCharge, LedgerSources.Ledger, true, false, false, false)] // ters kayıt satırı
+    [InlineData(LedgerCategory.ModuleCharge, LedgerSources.Shop, false, true, false, false)] // zaten ters çevrilmiş
+    [InlineData(LedgerCategory.OpeningBalance, LedgerSources.OpeningBalance, false, false, false, true)]
+    [InlineData(LedgerCategory.Payout, LedgerSources.Settlement, false, false, false, true)]
+    public void General_reversal_matches_server_rules(LedgerCategory category, string source, bool isReversal, bool alreadyReversed, bool milkBound, bool expected) =>
+        Assert.Equal(expected, LedgerReversibility.CanReverseGenerally(category, source, isReversal, alreadyReversed, milkBound));
+}

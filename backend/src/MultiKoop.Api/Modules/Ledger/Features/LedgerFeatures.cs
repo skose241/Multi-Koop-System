@@ -25,7 +25,7 @@ public sealed record BalanceSummaryDto(decimal CarryIn, decimal MilkEarnings, de
 
 /// <param name="SignedAmount">Alacak +, borç -.</param>
 /// <param name="IsReversed">Bu kayıt için bir ters kayıt yazılmış.</param>
-/// <param name="CanReverse">Çağıran bu kaydı genel ters kayıt yoluyla geri alabilir mi: ters kayıt izni var; kayıt ters kayıt değil, henüz ters çevrilmemiş, avans ödemesi değil (avans: "ödemeyi geri al") ve süt kaydından doğmamış (süt düzeltmesi). Ters kayıt satırlarının <c>sourceModule</c> değeri "Ledger"dır.</param>
+/// <param name="CanReverse">Çağıran bu kaydı genel ters kayıt yoluyla geri alabilir mi: ters kayıt izni var; kayıt ters kayıt değil, henüz ters çevrilmemiş, dönem devri değil, avans ödemesi değil (avans: "ödemeyi geri al") ve süt kaydından doğmamış (süt düzeltmesi). Ters kayıt satırlarının <c>sourceModule</c> değeri "Ledger"dır.</param>
 /// <param name="ReversesEntryId">Bu bir ters kayıtsa, düzelttiği kaydın kimliği.</param>
 /// <param name="ReversesEntryOccurredAt">Bu bir ters kayıtsa, düzelttiği kaydın işlem zamanı (başvuru için).</param>
 /// <param name="Description">Kendi kapsamındaki (çiftçi) dökümde ters kayıtlar için genel "Düzeltme kaydı"; muhasebe gerekçesi yalnızca mali izinli personele döner.</param>
@@ -132,7 +132,8 @@ internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser
             full || e.ReversesEntryId is null ? e.Description : "Düzeltme kaydı",
             full ? e.ActorUserId : null, e.ActorUserId is { } a ? names.GetValueOrDefault(a) : null,
             e.ReversesEntryId, e.ReversesEntryId is { } rid && originals.TryGetValue(rid, out var od) ? od.OccurredAt : null, reversed.Contains(e.Id), e.CreatedAt,
-            mayReverse && e.ReversesEntryId is null && !reversed.Contains(e.Id) && e.SourceModule != LedgerSources.Advance && !(e.SourceModule == LedgerSources.Milk && milkBound.Contains(e.SourceRecordId)))).ToList();
+            mayReverse && LedgerReversibility.CanReverseGenerally(e.Category, e.SourceModule, e.ReversesEntryId is not null, reversed.Contains(e.Id),
+                milkBound.Contains(e.SourceRecordId)))).ToList();
         return new StatementDto(household, LedgerAccess.ToDto(period), BalanceSummaryDto.From(summary), new PagedResult<LedgerEntryDto>(items, page, size, total));
     }
 }
