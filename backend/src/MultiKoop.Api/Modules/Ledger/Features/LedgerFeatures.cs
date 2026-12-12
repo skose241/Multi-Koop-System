@@ -208,7 +208,7 @@ internal sealed class ReverseLedgerEntryValidator : AbstractValidator<ReverseLed
     }
 }
 
-internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger, IAuditContext audit, ICurrentUser user, TimeProvider time)
+internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger, IPeriodService periods, IAuditContext audit, ICurrentUser user, TimeProvider time)
     : ICommandHandler<ReverseLedgerEntryCommand, LedgerEntryIdResult>
 {
     public async Task<LedgerEntryIdResult> Handle(ReverseLedgerEntryCommand c, CancellationToken ct)
@@ -221,10 +221,15 @@ internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger,
             throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir süt kaydından doğdu; düzeltmek için süt kaydı düzeltmesini kullanın.", StatusCodes.Status409Conflict);
         audit.OnBehalfOfHouseholdId = household; // "kim adına": düzeltilen kaydın hanesi (başarısız denemede de görünür)
         audit.Note = c.Reason.Trim();
+        // Avans ödemesinin defter kaydı avans/kasa ile birlikte tutarlı kalmalı: yalnızca "avans ödemesini geri al" işlemiyle düzeltilir.
+        if (found.SourceModule == LedgerSources.Advance)
+            throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir avans ödemesinden doğdu; düzeltmek için \"avans ödemesini geri al\" işlemini kullanın.", StatusCodes.Status409Conflict);
         // Veresiye satışın ters kaydı satış kaydını da iptal işaretler (satış listesi ile defter ayrışmasın). Satışın kilidi, defter kilitlerinden ÖNCE alınır.
+        // Kilit sırası (AdvisoryLocks): önce dönem hazırlama, sonra kaynak kilitleri.
+        await periods.EnsureForDate(TurkeyTime.ToLocalDate(time.GetUtcNow()), ct);
         var sale = found.SourceModule == LedgerSources.Shop ? await db.CreditSales.AsNoTracking().Where(s => s.Id == found.SourceRecordId).Select(s => new { s.ClientId }).FirstOrDefaultAsync(ct) : null;
         if (sale is not null) await AdvisoryLocks.Acquire(db, AdvisoryLocks.ShopSale(sale.ClientId), ct);
-        var result = await ledger.Reverse(c.EntryId, c.Reason, ct);
+        var result = sale is not null ? await LedgerReversal.ReverseFollowingPeriodRule(db, ledger, c.EntryId, c.Reason, ct) : await ledger.Reverse(c.EntryId, c.Reason, ct); // veresiye: iptalle aynı dönem kuralı
         if (sale is not null)
         {
             var row = await db.CreditSales.FirstAsync(s => s.Id == found.SourceRecordId, ct);

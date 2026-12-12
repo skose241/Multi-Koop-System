@@ -40,6 +40,15 @@ public static class CashRules
     /// <summary>Sayılan - beklenen: negatif eksik, pozitif fazla.</summary>
     public static decimal Difference(decimal counted, decimal expected) => counted - expected;
 
+    /// <summary>Elle çıkış beklenen nakitten büyük olamaz (kasada olmayan para çıkarılamaz).</summary>
+    public static bool CanPayOut(decimal expected, decimal amount) => amount <= expected;
+
+    /// <summary>Açık kasa günü bugüne (Türkiye takvim günü) ait değil: önce o gün kapatılmalıdır.</summary>
+    public static bool IsStale(DateOnly businessDate, DateOnly today) => businessDate != today;
+
+    /// <summary>Açılış farkı: açılış tutarı - önceki kapanışın sayılan tutarı (ilk gün için null).</summary>
+    public static decimal? OpeningDifference(decimal opening, decimal? previousCounted) => previousCounted is { } p ? opening - p : null;
+
     /// <summary>Elle hareket açıklaması zorunlu (3-300 karakter, kırpılmış); geçerliyse null.</summary>
     public static string? ValidateManualDescription(string? description) =>
         string.IsNullOrWhiteSpace(description) || description.Trim().Length < 3 ? "Açıklama (en az 3 karakter) zorunludur."

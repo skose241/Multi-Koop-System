@@ -191,7 +191,14 @@ public sealed class CapturingSmsSender : ISmsSender
     private readonly List<SmsMessage> _messages = [];
     public IReadOnlyList<SmsMessage> Messages { get { lock (_messages) return _messages.ToList(); } }
     public void Clear() { lock (_messages) _messages.Clear(); }
-    public Task SendAsync(SmsMessage message, CancellationToken ct) { lock (_messages) _messages.Add(message); return Task.CompletedTask; }
+    /// <summary>Doğruysa gönderim hata verir (sağlayıcı kesintisi).</summary>
+    public volatile bool Throw;
+    public Task SendAsync(SmsMessage message, CancellationToken ct)
+    {
+        if (Throw) throw new HttpRequestException("test: SMS sağlayıcısına ulaşılamadı");
+        lock (_messages) _messages.Add(message);
+        return Task.CompletedTask;
+    }
 
     public string? LastCodeFor(string phoneE164)
     {

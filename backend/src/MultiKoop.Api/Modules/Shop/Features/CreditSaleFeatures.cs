@@ -185,10 +185,7 @@ internal sealed class CancelCreditSaleHandler(AppDbContext db, ILedger ledger, I
         if (decision != SaleCancelDecision.Allowed)
             throw new ApiException(ApiErrorCodes.Forbidden, ShopRules.CancelMessage(decision), StatusCodes.Status403Forbidden);
 
-        var originalPeriodOpen = await db.LedgerEntries.AsNoTracking().Where(e => e.Id == sale.LedgerEntryId)
-            .Join(db.SettlementPeriods, e => e.PeriodId, p => p.Id, (_, p) => p.Status).FirstAsync(ct) == PeriodStatus.Open;
-        var reason = $"Veresiye satış iptali: {c.Reason.Trim()}";
-        var reversal = originalPeriodOpen ? await ledger.ReverseInSamePeriod(sale.LedgerEntryId, reason, ct) : await ledger.Reverse(sale.LedgerEntryId, reason, ct);
+        var reversal = await LedgerReversal.ReverseFollowingPeriodRule(db, ledger, sale.LedgerEntryId, $"Veresiye satış iptali: {c.Reason.Trim()}", ct);
 
         sale.CancelledAt = now;
         sale.CancelledByUserId = me;

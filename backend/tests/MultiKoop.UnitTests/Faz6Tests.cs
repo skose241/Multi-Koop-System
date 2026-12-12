@@ -83,7 +83,7 @@ public class ShopRulesTests
 
 public class AdvanceRulesTests
 {
-    private static readonly DateTimeOffset T0 = new(2026, 12, 12, 9, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset T0 = new(2026, 12, 12, 9, 0, 0, TimeSpan.Zero); // TR 12:00
 
     [Theory]
     [InlineData("0", false)]
@@ -97,13 +97,27 @@ public class AdvanceRulesTests
         Assert.Equal(ok, AdvanceRules.ValidateAmount(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), 100_000_000m) is null);
 
     [Fact]
-    public void Expiry_is_fixed_at_approval_and_the_exact_deadline_is_already_expired()
+    public void Expiry_is_the_end_of_the_nth_turkey_day_after_approval()
     {
-        var expires = AdvanceRules.ExpiresAt(T0, 7);
-        Assert.Equal(T0.AddDays(7), expires);
-        Assert.False(AdvanceRules.IsExpired(expires, expires.AddTicks(-1)));
+        var expires = AdvanceRules.ExpiresAt(T0, 7); // 12'sinde onay -> 19'unun sonu = 20'sinin 00:00'ı (TR)
+        Assert.Equal(TurkeyTime.StartOfDay(new DateOnly(2026, 12, 20)), expires);
+        Assert.Equal(new DateOnly(2026, 12, 19), AdvanceRules.LastPayableDay(expires));
+        // gün sınırı: 19'unun 23:59'u ödenebilir, 20'sinin 00:00'ı dolmuş
+        Assert.False(AdvanceRules.IsExpired(expires, expires.AddMinutes(-1)));
         Assert.True(AdvanceRules.IsExpired(expires, expires));
-        Assert.True(AdvanceRules.IsExpired(expires, expires.AddHours(1)));
+        Assert.True(AdvanceRules.IsPayable(AdvanceStatus.Approved, expires, TurkeyTime.StartOfDay(new DateOnly(2026, 12, 19)).AddHours(23).AddMinutes(59)));
+        Assert.False(AdvanceRules.IsPayable(AdvanceStatus.Approved, expires, TurkeyTime.StartOfDay(new DateOnly(2026, 12, 20))));
+    }
+
+    [Fact]
+    public void Expiry_does_not_depend_on_the_approval_time_of_day_or_utc_date()
+    {
+        // TR 23:50'de (UTC hâlâ aynı gün 20:50) ve TR 00:10'da (UTC bir önceki gün 21:10) onay: Türkiye günü esas
+        var late = new DateTimeOffset(2026, 12, 12, 20, 50, 0, TimeSpan.Zero);
+        var early = new DateTimeOffset(2026, 12, 11, 21, 10, 0, TimeSpan.Zero); // TR 12 Aralık 00:10
+        Assert.Equal(AdvanceRules.ExpiresAt(late, 3), TurkeyTime.StartOfDay(new DateOnly(2026, 12, 16)));
+        Assert.Equal(AdvanceRules.ExpiresAt(early, 3), TurkeyTime.StartOfDay(new DateOnly(2026, 12, 16)));
+        Assert.Equal(TurkeyTime.StartOfDay(new DateOnly(2026, 12, 14)), AdvanceRules.ExpiresAt(T0, 1)); // N=1: 12'sinde onay -> 13'ünün sonu
     }
 
     [Theory]
@@ -116,7 +130,7 @@ public class AdvanceRulesTests
     [Fact]
     public void Only_approved_unexpired_advances_are_payable()
     {
-        var expires = T0.AddDays(7);
+        var expires = AdvanceRules.ExpiresAt(T0, 7);
         Assert.True(AdvanceRules.IsPayable(AdvanceStatus.Approved, expires, T0.AddDays(3)));
         Assert.False(AdvanceRules.IsPayable(AdvanceStatus.Approved, expires, expires));
         Assert.False(AdvanceRules.IsPayable(AdvanceStatus.Approved, null, T0));
@@ -146,6 +160,7 @@ public class AdvanceRulesTests
         {
             (AdvanceStatus.Requested, AdvanceStatus.Approved), (AdvanceStatus.Requested, AdvanceStatus.Rejected), (AdvanceStatus.Requested, AdvanceStatus.Cancelled),
             (AdvanceStatus.Approved, AdvanceStatus.Paid), (AdvanceStatus.Approved, AdvanceStatus.Cancelled), (AdvanceStatus.Approved, AdvanceStatus.Expired),
+            (AdvanceStatus.Paid, AdvanceStatus.Reversed),
         };
         foreach (var from in all)
             foreach (var to in all)
@@ -164,7 +179,19 @@ public class AdvanceRulesTests
     }
 
     [Fact]
-    public void Notification_texts_for_the_phone_never_leak_amount_and_in_app_texts_do()
+    public void Approver_may_cancel_only_an_unpaid_approved_advance_with_a_reason()
+    {
+        var me = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        Assert.Equal(AdvanceCancelDecision.AllowedAsApprover, AdvanceRules.EvaluateCancel(AdvanceStatus.Approved, me, other, false, actorCanApprove: true));
+        Assert.Equal(AdvanceCancelDecision.NotAllowed, AdvanceRules.EvaluateCancel(AdvanceStatus.Requested, me, other, false, actorCanApprove: true)); // beklemedekini reddeder
+        Assert.Equal(AdvanceCancelDecision.InvalidState, AdvanceRules.EvaluateCancel(AdvanceStatus.Paid, me, other, false, actorCanApprove: true));
+        Assert.Equal(AdvanceCancelDecision.InvalidState, AdvanceRules.EvaluateCancel(AdvanceStatus.Reversed, me, other, false, actorCanApprove: true));
+        Assert.Equal(AdvanceCancelDecision.Allowed, AdvanceRules.EvaluateCancel(AdvanceStatus.Approved, me, me, false, actorCanApprove: true)); // kendi talebi: normal yol
+    }
+
+    [Fact]
+    public void Sms_texts_never_contain_the_amount_or_the_rejection_reason_but_in_app_texts_do()
     {
         // Push metni türden üretilir: tutar ve kişisel veri yok.
         foreach (var type in new[] { NotificationTypes.AdvanceApproved, NotificationTypes.AdvanceRejected, NotificationTypes.AdvanceExpired, NotificationTypes.AdvanceCancelled })
@@ -174,15 +201,25 @@ public class AdvanceRulesTests
             Assert.DoesNotMatch(@"\d", body);
             Assert.NotEqual(PushText.Fallback, (title, body));
         }
-        var approved = AdvanceNotificationText.Approved(1250m, T0.AddDays(7));
+        var expires = AdvanceRules.ExpiresAt(T0, 7);
+        var approved = AdvanceNotificationText.Approved(1250m, expires);
+        var rejected = AdvanceNotificationText.Rejected(500m, "Bakiye yetersiz");
+        var expired = AdvanceNotificationText.Expired(750m);
+        var cancelled = AdvanceNotificationText.CancelledByStaff(40m);
+        // Uygulama içi: tutar görünür; son gün Türkiye günü (19.12), ertesi güne kayma yok
         Assert.Contains("1.250,00 TL", approved.Body);
         Assert.Contains("19.12.2026", approved.Body);
-        Assert.Contains("onaylandı", approved.Sms);
-        // Red gerekçesi uygulama içinde görünür; SMS'e gerekçe yazılmaz.
-        var rejected = AdvanceNotificationText.Rejected(500m, "Bakiye yetersiz");
+        Assert.Contains("19.12.2026", approved.Sms);
         Assert.Contains("Bakiye yetersiz", rejected.Body);
-        Assert.DoesNotContain("Bakiye yetersiz", rejected.Sms);
-        Assert.All(new[] { approved.Sms, rejected.Sms, AdvanceNotificationText.Expired(1m).Sms, AdvanceNotificationText.CancelledByStaff(1m).Sms }, s => Assert.True(s.Length <= 300));
+        // SMS: tutar yok, gerekçe yok
+        foreach (var sms in new[] { approved.Sms, rejected.Sms, expired.Sms, cancelled.Sms })
+        {
+            Assert.DoesNotContain("TL", sms);
+            Assert.DoesNotContain(",00", sms);
+            Assert.True(sms.Length <= 300);
+        }
+        Assert.DoesNotContain("Bakiye", rejected.Sms);
+        Assert.DoesNotMatch(@"\d[\d.]*,\d{2}", approved.Sms);
     }
 
     [Fact]
@@ -239,12 +276,31 @@ public class CashRulesTests
     public void Manual_movement_needs_a_description(string? description, bool ok) =>
         Assert.Equal(ok, CashRules.ValidateManualDescription(description) is null);
 
+    [Theory]
+    [InlineData(1000, 1000, true)]
+    [InlineData(1000, 999.99, true)]
+    [InlineData(1000, 1000.01, false)]
+    [InlineData(0, 0.01, false)]
+    public void Manual_outflow_cannot_exceed_the_expected_cash(double expected, double amount, bool ok) =>
+        Assert.Equal(ok, CashRules.CanPayOut((decimal)expected, (decimal)amount));
+
+    [Fact]
+    public void Open_day_is_stale_when_not_the_turkey_today_and_opening_difference_is_against_the_previous_count()
+    {
+        Assert.False(CashRules.IsStale(new DateOnly(2026, 12, 12), new DateOnly(2026, 12, 12)));
+        Assert.True(CashRules.IsStale(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 12)));
+        Assert.Null(CashRules.OpeningDifference(500m, null));
+        Assert.Equal(-20m, CashRules.OpeningDifference(980m, 1000m));
+        Assert.Equal(15.5m, CashRules.OpeningDifference(1015.5m, 1000m));
+    }
+
     [Fact]
     public void Manual_in_is_inflow_and_everything_else_outflow()
     {
         Assert.Equal(CashDirection.In, CashRules.DirectionOf(CashMovementType.ManualIn));
         Assert.Equal(CashDirection.Out, CashRules.DirectionOf(CashMovementType.ManualOut));
         Assert.Equal(CashDirection.Out, CashRules.DirectionOf(CashMovementType.AdvancePayout));
+        // Geri alma girişi sistem tarafından yazılır (elle yoldan gelmez); yönü giriş olarak elle türlerden ayrıdır.
     }
 }
 

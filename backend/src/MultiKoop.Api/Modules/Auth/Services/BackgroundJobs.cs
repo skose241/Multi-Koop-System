@@ -144,7 +144,12 @@ public sealed class AuthJobProcessor(
                 var item = await db.SmsOutbox.FirstOrDefaultAsync(j => j.Id == id, ct);
                 if (item is null) return;
                 item.Attempts++;
-                if (item.Attempts >= w.MaxAttempts) item.FailedAt = now; else item.NextAttemptAt = now.AddSeconds(w.RetryBackoffSeconds * item.Attempts);
+                if (item.Attempts >= w.MaxAttempts)
+                {
+                    item.FailedAt = now;
+                    if (HouseholdNotifier.IsNoticeType(item.Type)) await FallbackToInApp(db, item, ct); // kalıcı başarısız: uygulama içine düş
+                }
+                else item.NextAttemptAt = now.AddSeconds(w.RetryBackoffSeconds * item.Attempts);
             }
             await db.SaveChangesAsync(ct);
         }
@@ -205,6 +210,15 @@ public sealed class AuthJobProcessor(
     }
 
     /// <summary>Uyarı SMS'i: gönderim hatası İSTİSNA olarak yukarı çıkar (iş geri alınır, sınırlı yeniden denenir).</summary>
+    /// <summary>SMS ile gidemeyen iş bildirimini uygulama içine (push dahil) yazar; SaveChanges çağırmaz.</summary>
+    private async Task FallbackToInApp(AppDbContext db, SmsOutboxItem item, CancellationToken ct)
+    {
+        if (item.FallbackTitle is null || item.FallbackBody is null) return;
+        var userId = await db.Users.AsNoTracking().Where(u => u.PersonId == item.PersonId && u.Status != UserStatus.Inactive).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+        if (userId is null) return;
+        db.Notifications.Add(new Notification { Id = Guid.CreateVersion7(), UserId = userId.Value, Type = item.Type, Title = item.FallbackTitle, Body = item.FallbackBody, CreatedAt = time.GetUtcNow() });
+    }
+
     private async Task ProcessOutbox(AppDbContext db, IServiceProvider sp, SmsOutboxItem item, CancellationToken ct)
     {
         var protector = sp.GetRequiredService<INationalIdProtector>();
@@ -217,7 +231,7 @@ public sealed class AuthJobProcessor(
         if (notice)
         {
             var sentNotices = await db.SmsLog.CountAsync(s => s.PersonId == person.Id && s.Kind == SmsKind.Notice && s.SentAt > now.AddHours(-24), ct);
-            if (sentNotices >= options.Value.Otp.MaxNoticeSmsPerPersonPerDay) return;
+            if (sentNotices >= options.Value.Otp.MaxNoticeSmsPerPersonPerDay) { await FallbackToInApp(db, item, ct); return; } // gönderim anında kota doldu: bildirim kaybolmaz
         }
         // Günlük kota yalnızca kritik olmayan uyarılar içindir; kritik uyarılar (PIN geçersiz, çalınma) her zaman gider.
         else if (!SecurityNotifier.IsCritical(item.Type))

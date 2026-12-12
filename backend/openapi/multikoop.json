@@ -11090,7 +11090,7 @@
         "tags": [
           "Avans"
         ],
-        "summary": "Onaylı avansı kasadan öder: kasa çıkışı + cari hesap ödemesi (Nakit, kaynak Avans) aynı işlemde. Açık kasa günü yoksa 409 cash_day_not_open; süresi dolmuşsa 409 advance_expired; çift ödeme 409 advance_invalid_state.",
+        "summary": "Onaylı avansı kasadan öder: kasa çıkışı + cari hesap ödemesi (Nakit, kaynak Avans) aynı işlemde. Açık kasa günü yoksa 409 cash_day_not_open, bugüne ait değilse 409 cash_day_stale; süresi dolmuşsa 409 advance_expired; çift ödeme 409 advance_invalid_state (aynı clientRequestId ile aynı kasiyerin tekrarı mevcut sonucu döner).",
         "operationId": "PayAdvance",
         "parameters": [
           {
@@ -11103,6 +11103,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PayAdvanceRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -11110,6 +11126,103 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PayAdvanceResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Geçersiz istek",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kayıt bulunamadı",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Beklenmeyen bir hata oluştu",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Kimlik doğrulaması gerekli",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bu işlem için yetkiniz yok",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/advance/requests/{id}/reverse-payment": {
+      "post": {
+        "tags": [
+          "Avans"
+        ],
+        "summary": "Ödenmiş avansın ödemesini geri alır: ters cari kayıt + kasaya giriş + durum Reversed (tek işlem; açık ve bugüne ait kasa günü gerekir; gerekçe zorunlu).",
+        "operationId": "ReverseAdvancePayment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseAdvancePaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReverseAdvancePaymentResultDto"
                 }
               }
             }
@@ -11896,7 +12009,8 @@
         "required": [
           "period",
           "balance",
-          "advancesPaidInPeriod"
+          "advancesPaidInPeriod",
+          "previousOpenPeriods"
         ],
         "type": "object",
         "properties": {
@@ -11920,6 +12034,12 @@
               "string"
             ],
             "format": "double"
+          },
+          "previousOpenPeriods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvancePeriodContextDto"
+            }
           }
         }
       },
@@ -11942,6 +12062,21 @@
                 "$ref": "#/components/schemas/AdvanceDecisionContextDto"
               }
             ]
+          }
+        }
+      },
+      "AdvancePeriodContextDto": {
+        "required": [
+          "period",
+          "balance"
+        ],
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodDto"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/BalanceSummaryDto"
           }
         }
       },
@@ -11970,7 +12105,11 @@
           "paidByName",
           "paidAt",
           "canPay",
-          "canCancel"
+          "canCancel",
+          "canReverse",
+          "reversedByName",
+          "reversedAt",
+          "reverseReason"
         ],
         "type": "object",
         "properties": {
@@ -12097,6 +12236,28 @@
           },
           "canCancel": {
             "type": "boolean"
+          },
+          "canReverse": {
+            "type": "boolean"
+          },
+          "reversedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reversedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "reverseReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -12135,7 +12296,8 @@
           "Rejected",
           "Paid",
           "Cancelled",
-          "Expired"
+          "Expired",
+          "Reversed"
         ]
       },
       "AnimalDetailDto": {
@@ -12383,6 +12545,8 @@
           "advance_invalid_state",
           "advance_expired",
           "cash_day_not_open",
+          "cash_day_stale",
+          "cash_insufficient",
           "cash_day_already_open",
           "cash_immutable",
           "internal_error"
@@ -12938,6 +13102,7 @@
           "openedByName",
           "openedAt",
           "advancePayoutsTotal",
+          "advanceReversalsTotal",
           "manualInTotal",
           "manualOutTotal",
           "movementCount",
@@ -12946,7 +13111,9 @@
           "difference",
           "closingNote",
           "closedByName",
-          "closedAt"
+          "closedAt",
+          "previousClosingAmount",
+          "openingDifference"
         ],
         "type": "object",
         "properties": {
@@ -12986,6 +13153,14 @@
             "format": "date-time"
           },
           "advancePayoutsTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "advanceReversalsTotal": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
               "number",
@@ -13061,6 +13236,24 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "previousClosingAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "openingDifference": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -13150,7 +13343,8 @@
         "enum": [
           "AdvancePayout",
           "ManualIn",
-          "ManualOut"
+          "ManualOut",
+          "AdvanceReversal"
         ]
       },
       "ChangeAnimalOwnerRequest": {
@@ -16700,13 +16894,29 @@
           }
         }
       },
+      "PayAdvanceRequest": {
+        "required": [
+          "clientRequestId"
+        ],
+        "type": "object",
+        "properties": {
+          "clientRequestId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "PayAdvanceResultDto": {
         "required": [
           "advance",
           "ledgerEntryId",
           "cashMovementId",
           "cashDayId",
-          "expectedCashAfter"
+          "expectedCashAfter",
+          "alreadyExisted"
         ],
         "type": "object",
         "properties": {
@@ -16732,6 +16942,9 @@
               "string"
             ],
             "format": "double"
+          },
+          "alreadyExisted": {
+            "type": "boolean"
           }
         }
       },
@@ -17831,6 +18044,52 @@
           },
           "phone": {
             "type": "string"
+          }
+        }
+      },
+      "ReverseAdvancePaymentRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ReverseAdvancePaymentResultDto": {
+        "required": [
+          "advance",
+          "reversalEntryId",
+          "cashMovementId",
+          "cashDayId",
+          "expectedCashAfter"
+        ],
+        "type": "object",
+        "properties": {
+          "advance": {
+            "$ref": "#/components/schemas/AdvanceRequestDto"
+          },
+          "reversalEntryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cashMovementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cashDayId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedCashAfter": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

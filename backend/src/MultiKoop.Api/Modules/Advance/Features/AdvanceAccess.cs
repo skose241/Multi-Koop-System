@@ -19,18 +19,22 @@ namespace MultiKoop.Api.Modules.Advance.Features;
 /// <param name="SelfApproved">"Kendi talebini onayladı" işareti; yalnızca personele döner.</param>
 /// <param name="IsExpiredNow">Onaylı ama son ödeme anı geçti (süre dolumu işi durumu henüz Expired yapmamış olabilir); ödenemez.</param>
 /// <param name="CanPay">Çağıran ödeyebilir mi (izin + onaylı + süresi dolmamış; kasa günü ayrıca kontrol edilir).</param>
-/// <param name="CanCancel">Çağıran iptal edebilir mi.</param>
+/// <param name="CanCancel">Çağıran iptal edebilir mi (talebi açan/hane; ya da onay yetkisiyle onaylı avans).</param>
+/// <param name="CanReverse">Çağıran ödenmiş avansın ödemesini geri alabilir mi (ters kayıt izni + ödenmiş).</param>
 public sealed record AdvanceRequestDto(
     Guid Id, Guid HouseholdId, string MemberNo, string HouseholdName, decimal Amount, string? Note, AdvanceStatus Status,
     string? RequestedByName, DateTimeOffset RequestedAt, bool RequestedOnBehalf,
     string? DecidedByName, DateTimeOffset? DecidedAt, string? DecisionNote, bool? SelfApproved, DateTimeOffset? ExpiresAt, bool IsExpiredNow,
     DateTimeOffset? ExpiredAt, string? CancelledByName, DateTimeOffset? CancelledAt, string? CancelReason, string? PaidByName, DateTimeOffset? PaidAt,
-    bool CanPay, bool CanCancel);
+    bool CanPay, bool CanCancel, bool CanReverse, string? ReversedByName, DateTimeOffset? ReversedAt, string? ReverseReason);
 
 /// <summary>Onay kararı için bağlam: hanenin güncel dönemdeki bakiyesi (süt alacağı dahil) ve bu dönemde ödenmiş avanslar.</summary>
 /// <param name="Balance">Güncel dönem kalemleri: ClosingBalance &gt; 0 kooperatif haneye borçlu; &lt; 0 hane kooperatife borçlu. MilkEarnings = dönemin süt alacağı.</param>
 /// <param name="AdvancesPaidInPeriod">Güncel dönemde bu haneye ödenmiş avansların net toplamı (ters kayıtlar düşülmüş).</param>
-public sealed record AdvanceDecisionContextDto(PeriodDto? Period, BalanceSummaryDto Balance, decimal AdvancesPaidInPeriod);
+/// <param name="PreviousOpenPeriods">Süresi geçmiş ama henüz kapanmamış önceki dönemler (eskiden yeniye) ve hanenin o dönemlerdeki özeti; onaylayan eksi/artı bakiyenin nereden geldiğini görür.</param>
+public sealed record AdvanceDecisionContextDto(PeriodDto? Period, BalanceSummaryDto Balance, decimal AdvancesPaidInPeriod, IReadOnlyList<AdvancePeriodContextDto> PreviousOpenPeriods);
+
+public sealed record AdvancePeriodContextDto(PeriodDto Period, BalanceSummaryDto Balance);
 
 /// <param name="Context">Yalnızca onaylama / cari hesabı görme yetkisi olana; diğerlerinde null.</param>
 public sealed record AdvanceDetailDto(AdvanceRequestDto Request, AdvanceDecisionContextDto? Context);
@@ -66,6 +70,7 @@ internal static class AdvanceAccess
         AdvanceStatus.Paid => "ödenmiş",
         AdvanceStatus.Cancelled => "iptal edilmiş",
         AdvanceStatus.Expired => "süresi dolmuş",
+        AdvanceStatus.Reversed => "ödemesi geri alınmış",
         _ => s.ToString(),
     };
 
@@ -86,37 +91,48 @@ internal static class AdvanceAccess
         var uIds = rows.Select(r => r.RequestedByUserId)
             .Concat(rows.Where(r => r.DecidedByUserId != null).Select(r => r.DecidedByUserId!.Value))
             .Concat(rows.Where(r => r.CancelledByUserId != null).Select(r => r.CancelledByUserId!.Value))
-            .Concat(rows.Where(r => r.PaidByUserId != null).Select(r => r.PaidByUserId!.Value)).Distinct().ToList();
+            .Concat(rows.Where(r => r.PaidByUserId != null).Select(r => r.PaidByUserId!.Value))
+            .Concat(rows.Where(r => r.ReversedByUserId != null).Select(r => r.ReversedByUserId!.Value)).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => uIds.Contains(u.Id)).Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
         string? Name(Guid? id) => id is { } g ? names.GetValueOrDefault(g) : null;
         var canPayPerm = user.HasPermission(Perm.Advance.Payout);
+        var canReversePerm = user.HasPermission(Perm.Ledger.EntryReverse);
         var me = user.UserId;
 
         return rows.Select(r =>
         {
             var requestedByOwner = responsibleUsers.TryGetValue(r.HouseholdId, out var owner) && owner == r.RequestedByUserId;
-            var cancelAllowed = me is { } m && AdvanceRules.EvaluateCancel(r.Status, m, r.RequestedByUserId,
-                user.HasPermission(Perm.Advance.RequestOwn) && user.HouseholdId == r.HouseholdId) == AdvanceCancelDecision.Allowed
-                && user.HasAnyPermission(Perm.Advance.RequestOwn, Perm.Advance.Request);
+            var cancelAllowed = me is { } m && user.HasAnyPermission(Perm.Advance.RequestOwn, Perm.Advance.Request, Perm.Advance.Approve)
+                && AdvanceRules.EvaluateCancel(r.Status, m, r.RequestedByUserId, user.HasPermission(Perm.Advance.RequestOwn) && user.HouseholdId == r.HouseholdId,
+                    user.HasPermission(Perm.Advance.Approve)) is AdvanceCancelDecision.Allowed or AdvanceCancelDecision.AllowedAsApprover;
             return new AdvanceRequestDto(r.Id, r.HouseholdId, households.GetValueOrDefault(r.HouseholdId)?.MemberNo ?? "", households.GetValueOrDefault(r.HouseholdId)?.DisplayName ?? "",
                 r.Amount, r.Note, r.Status, staff || r.RequestedByUserId == me ? Name(r.RequestedByUserId) : null, r.RequestedAt, !requestedByOwner,
                 staff ? Name(r.DecidedByUserId) : null, r.DecidedAt, r.DecisionNote, staff ? r.SelfApproved : null, r.ExpiresAt,
                 r.Status == AdvanceStatus.Approved && r.ExpiresAt is { } e && AdvanceRules.IsExpired(e, now),
                 r.ExpiredAt, staff ? Name(r.CancelledByUserId) : null, r.CancelledAt, r.CancelReason, staff ? Name(r.PaidByUserId) : null, r.PaidAt,
-                canPayPerm && AdvanceRules.IsPayable(r.Status, r.ExpiresAt, now), cancelAllowed);
+                canPayPerm && AdvanceRules.IsPayable(r.Status, r.ExpiresAt, now), cancelAllowed,
+                r.Status == AdvanceStatus.Paid && canReversePerm, staff ? Name(r.ReversedByUserId) : null, r.ReversedAt, staff ? r.ReverseReason : null);
         }).ToList();
     }
 
     public static async Task<AdvanceDecisionContextDto> LoadContext(AppDbContext db, IPeriodService periods, Guid householdId, DateTimeOffset now, CancellationToken ct)
     {
         var period = await periods.FindForDate(TurkeyTime.ToLocalDate(now), ct);
-        if (period is null) return new AdvanceDecisionContextDto(null, BalanceSummaryDto.Empty, 0m);
+        if (period is null) return new AdvanceDecisionContextDto(null, BalanceSummaryDto.Empty, 0m, []);
         var summary = SettlementCalculator.CalculateOne(householdId, await LedgerAggregates.ForPeriod(db, period.Id, householdId, ct));
-        // Avans ödemeleri (Payout, kaynak Advance) ve onların ters kayıtları (kaynak Ledger, orijinali Advance): net toplam.
+        // Avans ödemeleri (Payout, kaynak Advance) ve onların ters kayıtları (orijinali Advance): net toplam (geri alınan düşülür).
         var paid = await db.LedgerEntries.AsNoTracking().Where(e => e.HouseholdId == householdId && e.PeriodId == period.Id && e.Category == LedgerCategory.Payout
                 && (e.SourceModule == LedgerSources.Advance
                     || (e.ReversesEntryId != null && db.LedgerEntries.Any(o => o.Id == e.ReversesEntryId && o.SourceModule == LedgerSources.Advance))))
             .SumAsync(e => (decimal?)(e.Direction == LedgerDirection.Debit ? e.Amount : -e.Amount), ct) ?? 0m;
-        return new AdvanceDecisionContextDto(LedgerAccess.ToDto(period), BalanceSummaryDto.From(summary), paid);
+
+        // Henüz kapanmamış önceki dönemler: hesap onlardan devredecek bakiyeyi/süt alacağını taşıyor olabilir.
+        var previous = await db.SettlementPeriods.AsNoTracking().Where(p => p.Status == PeriodStatus.Open && p.EndDate < period.StartDate)
+            .OrderBy(p => p.StartDate).Take(3).ToListAsync(ct);
+        var previousContexts = new List<AdvancePeriodContextDto>();
+        foreach (var p in previous)
+            previousContexts.Add(new AdvancePeriodContextDto(LedgerAccess.ToDto(p),
+                BalanceSummaryDto.From(SettlementCalculator.CalculateOne(householdId, await LedgerAggregates.ForPeriod(db, p.Id, householdId, ct)))));
+        return new AdvanceDecisionContextDto(LedgerAccess.ToDto(period), BalanceSummaryDto.From(summary), paid, previousContexts);
     }
 }

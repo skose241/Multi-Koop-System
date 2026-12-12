@@ -7,9 +7,9 @@ namespace MultiKoop.Api.Modules.Advance.Domain;
 
 /// <summary>
 /// Avans durumu. Requested -> Approved | Rejected | Cancelled; Approved -> Paid | Cancelled | Expired. Paid, Rejected, Cancelled ve Expired son durumlardır
-/// (ödenen avans iptal edilemez). Cari hesaba yalnızca Paid'e geçişte yazılır.
+/// (ödenen avans iptal edilemez; yalnızca ayrı "ödemeyi geri al" işlemiyle Reversed olur). Cari hesaba yalnızca Paid'e geçişte yazılır.
 /// </summary>
-public enum AdvanceStatus { Requested, Approved, Rejected, Paid, Cancelled, Expired }
+public enum AdvanceStatus { Requested, Approved, Rejected, Paid, Cancelled, Expired, Reversed }
 
 /// <summary>
 /// Avans talebi: talep -> onay -> kasiyer ödemesi ayrı durumlardır. Tutara sınır yoktur; onaylayan hanenin güncel bakiyesini ve dönemin süt
@@ -53,6 +53,15 @@ public sealed class AdvanceRequest
     public Guid? PaidByUserId { get; set; }
     public DateTimeOffset? PaidAt { get; set; }
 
+    /// <summary>Ödeme isteğinin istemci UUID'si (aynı kasiyerin aynı isteği tekrarı idempotent sonuç döner).</summary>
+    public Guid? PayClientId { get; set; }
+
+    /// <summary>Ödemenin geri alınması (ters cari kayıt + kasaya giriş); gerekçe zorunlu.</summary>
+    public Guid? ReversedByUserId { get; set; }
+    public DateTimeOffset? ReversedAt { get; set; }
+    public string? ReverseReason { get; set; }
+    public Guid? ReversalEntryId { get; set; }
+
     /// <summary>Ödemenin cari defter kaydı (FK yok; defter yalnızca eklenir).</summary>
     public Guid? LedgerEntryId { get; set; }
 
@@ -76,19 +85,22 @@ internal sealed class AdvanceRequestConfiguration : IEntityTypeConfiguration<Adv
         b.ToTable("advance_requests", t =>
         {
             t.HasCheckConstraint("ck_advance_requests_amount", "amount > 0");
-            t.HasCheckConstraint("ck_advance_requests_approved", "status NOT IN ('Approved', 'Paid') OR (expires_at IS NOT NULL AND decided_by_user_id IS NOT NULL)");
-            t.HasCheckConstraint("ck_advance_requests_paid", "(status = 'Paid') = (paid_at IS NOT NULL)");
+            t.HasCheckConstraint("ck_advance_requests_approved", "status NOT IN ('Approved', 'Paid', 'Reversed') OR (expires_at IS NOT NULL AND decided_by_user_id IS NOT NULL)");
+            t.HasCheckConstraint("ck_advance_requests_paid", "(status IN ('Paid', 'Reversed')) = (paid_at IS NOT NULL AND ledger_entry_id IS NOT NULL)");
+            t.HasCheckConstraint("ck_advance_requests_reversed", "(status = 'Reversed') = (reversed_at IS NOT NULL AND reversal_entry_id IS NOT NULL AND reversed_by_user_id IS NOT NULL AND reverse_reason IS NOT NULL)");
         });
         b.HasKey(x => x.Id);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(12).IsRequired();
         b.Property(x => x.Note).HasMaxLength(300);
         b.Property(x => x.DecisionNote).HasMaxLength(300);
         b.Property(x => x.CancelReason).HasMaxLength(300);
+        b.Property(x => x.ReverseReason).HasMaxLength(300);
         b.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.CancelledByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.PaidByUserId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.ReversedByUserId).OnDelete(DeleteBehavior.Restrict);
         // Bir hanenin aynı anda tek açık (Requested/Approved) talebi olur.
         b.HasIndex(x => x.HouseholdId).IsUnique().HasDatabaseName("ux_advance_requests_open")
             .HasFilter("status IN ('Requested', 'Approved')");

@@ -101,6 +101,8 @@ internal sealed class SmsOutboxConfiguration : IEntityTypeConfiguration<SmsOutbo
         b.HasKey(x => x.Id);
         b.Property(x => x.Type).HasMaxLength(50).IsRequired();
         b.Property(x => x.Text).HasMaxLength(300).IsRequired();
+        b.Property(x => x.FallbackTitle).HasMaxLength(100);
+        b.Property(x => x.FallbackBody).HasMaxLength(500);
         b.HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => x.ProcessedAt);
     }

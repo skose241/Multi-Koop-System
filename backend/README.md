@@ -115,8 +115,8 @@ Modül: `Modules/Milk` (`Domain`, `Services`, `Features`, `MilkRules.cs`). Belge
 
 ## Alışveriş, avans ve kasa (Faz 6)
 
-* Uç noktalar: `/api/shop/credit-sales` (POST, `{id}/cancel`, GET, GET `{id}`), `/api/advance/requests` (POST, GET, GET `{id}`, `{id}/approve|reject|cancel|pay`), `/api/advance/settings` (GET, PUT), `/api/cash/current`, `/api/cash/days` (GET, `open`, `{id}`, `{id}/close`), `/api/cash/movements` (POST). Cari dökümde `source` süzgeci.
-* Hata kodları: `receipt_no_exists`, `shop_backdate_limit`, `advance_open_exists`, `advance_invalid_state`, `advance_expired`, `cash_day_not_open`, `cash_day_already_open`, `cash_immutable`.
+* Uç noktalar: `/api/shop/credit-sales` (POST, `{id}/cancel`, GET, GET `{id}`), `/api/advance/requests` (POST, GET, GET `{id}`, `{id}/approve|reject|cancel|pay|reverse-payment`), `/api/advance/settings` (GET, PUT), `/api/cash/current`, `/api/cash/days` (GET, `open`, `{id}`, `{id}/close`), `/api/cash/movements` (POST). Cari dökümde `source` süzgeci.
+* Hata kodları: `receipt_no_exists`, `shop_backdate_limit`, `advance_open_exists`, `advance_invalid_state`, `advance_expired`, `cash_day_not_open`, `cash_day_already_open`, `cash_day_stale`, `cash_insufficient`, `cash_immutable`.
 * Ayarlar: `Shop:MaxSaleAmount`, `Shop:MaxBackdateDays`, `Advance:DefaultExpiryDays` (7; çalışma anında `/api/advance/settings` ile değişir), `Advance:Expiry:Enabled|PollSeconds`, `Cash:MaxAmount`, `Auth:Otp:MaxNoticeSmsPerPersonPerDay` (5; bildirim SMS kotası OTP kotasından ayrıdır).
 * Migration yeni kasa izinlerini mevcut rollere ekler; izin önbelleği bellekte olduğundan migration sonrası uygulama yeniden başlatılmalıdır.
 

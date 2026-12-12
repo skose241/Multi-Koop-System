@@ -119,6 +119,10 @@ public sealed class SmsOutboxItem
     public Guid PersonId { get; set; }
     public string Type { get; set; } = "";
     public string Text { get; set; } = "";
+
+    /// <summary>İş bildirimlerinde (avans sonucu): SMS gönderilemezse (kota dolu / kalıcı hata) aynı bildirimin uygulama içi karşılığı (başlık/metin).</summary>
+    public string? FallbackTitle { get; set; }
+    public string? FallbackBody { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public int Attempts { get; set; }

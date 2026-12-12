@@ -23,7 +23,8 @@ public sealed class AdvanceExpiryWorkerOptions
     public int PollSeconds { get; set; } = 300;
 }
 
-public enum AdvanceCancelDecision { Allowed, InvalidState, NotAllowed }
+/// <summary>AllowedAsApprover: talebi açan/hane değil, onay yetkisiyle iptal (yalnızca onaylı avans; gerekçe zorunlu).</summary>
+public enum AdvanceCancelDecision { Allowed, AllowedAsApprover, InvalidState, NotAllowed }
 
 /// <summary>Avans kuralları (saf; DB'siz birim testle korunur).</summary>
 public static class AdvanceRules
@@ -41,8 +42,15 @@ public static class AdvanceRules
 
     public static bool IsValidExpiryDays(int days) => days is >= MinExpiryDays and <= MaxExpiryDays;
 
-    /// <summary>Onay anından itibaren geçerlilik süresi; onay anında sabitlenir.</summary>
-    public static DateTimeOffset ExpiresAt(DateTimeOffset approvedAt, int expiryDays) => approvedAt.AddDays(expiryDays);
+    /// <summary>
+    /// Son ödeme anı: onay gününden (Türkiye saati) itibaren N. günün SONU (gün sonu = ertesi günün 00:00'ı, dahil değil); onay anında sabitlenir.
+    /// Örn. 12'sinde onay, N=7: 19'unun 23:59'una kadar ödenir, 20'sinin 00:00'ında süre dolmuştur.
+    /// </summary>
+    public static DateTimeOffset ExpiresAt(DateTimeOffset approvedAt, int expiryDays) =>
+        TurkeyTime.StartOfDay(TurkeyTime.ToLocalDate(approvedAt).AddDays(expiryDays + 1));
+
+    /// <summary>Ödenebilecek son takvim günü (Türkiye): bildirim metnindeki tarih.</summary>
+    public static DateOnly LastPayableDay(DateTimeOffset expiresAt) => TurkeyTime.ToLocalDate(expiresAt.AddTicks(-1));
 
     /// <summary>Son ödeme anına gelindi mi? Tam son anda da ödenmez (süre "içinde" ödenmelidir).</summary>
     public static bool IsExpired(DateTimeOffset expiresAt, DateTimeOffset now) => now >= expiresAt;
@@ -62,16 +70,19 @@ public static class AdvanceRules
     {
         (AdvanceStatus.Requested, AdvanceStatus.Approved or AdvanceStatus.Rejected or AdvanceStatus.Cancelled) => true,
         (AdvanceStatus.Approved, AdvanceStatus.Paid or AdvanceStatus.Cancelled or AdvanceStatus.Expired) => true,
+        (AdvanceStatus.Paid, AdvanceStatus.Reversed) => true,
         _ => false,
     };
 
     /// <summary>
     /// İptal yetkisi: yalnızca Requested/Approved iken; talebi açan kişi ya da (Advance.Request.Own sahibi) hanenin kendisi iptal eder.
-    /// Ödenen avans iptal edilemez.
+    /// Onay yetkisi olan (<paramref name="actorCanApprove"/>) henüz ödenmemiş ONAYLI avansı gerekçeyle iptal edebilir. Ödenen avans iptal edilemez
+    /// (yalnızca ayrı "ödemeyi geri al" işlemi).
     /// </summary>
-    public static AdvanceCancelDecision EvaluateCancel(AdvanceStatus status, Guid actorUserId, Guid requestedByUserId, bool actorIsHouseholdOwnerWithOwnPermission) =>
+    public static AdvanceCancelDecision EvaluateCancel(AdvanceStatus status, Guid actorUserId, Guid requestedByUserId, bool actorIsHouseholdOwnerWithOwnPermission, bool actorCanApprove = false) =>
         !CanTransition(status, AdvanceStatus.Cancelled) ? AdvanceCancelDecision.InvalidState
         : actorUserId == requestedByUserId || actorIsHouseholdOwnerWithOwnPermission ? AdvanceCancelDecision.Allowed
+        : actorCanApprove && status == AdvanceStatus.Approved ? AdvanceCancelDecision.AllowedAsApprover
         : AdvanceCancelDecision.NotAllowed;
 }
 
@@ -82,19 +93,20 @@ public static class AdvanceNotificationText
 
     public static string Money(decimal amount) => amount.ToString("N2", Tr) + " TL";
 
+    /// <summary>Uygulama içi metinler tutarı gösterir; SMS metinleri tutar ve red gerekçesi İÇERMEZ (SMS operatörden geçer).</summary>
     public static (string Title, string Body, string Sms) Approved(decimal amount, DateTimeOffset expiresAt) =>
-        ("Avans onaylandı", $"{Money(amount)} tutarındaki avans talebiniz onaylandı. {TurkeyTime.ToLocalDate(expiresAt):dd.MM.yyyy} tarihine kadar kasadan teslim alabilirsiniz.",
-         $"Multi-Koop: {Money(amount)} avans talebiniz onaylandı. {TurkeyTime.ToLocalDate(expiresAt):dd.MM.yyyy} tarihine kadar kasadan alabilirsiniz.");
+        ("Avans onaylandı", $"{Money(amount)} tutarındaki avans talebiniz onaylandı. {AdvanceRules.LastPayableDay(expiresAt):dd.MM.yyyy} tarihine kadar kasadan teslim alabilirsiniz.",
+         $"Multi-Koop: Avans talebiniz onaylandı. {AdvanceRules.LastPayableDay(expiresAt):dd.MM.yyyy} tarihine kadar kasadan alabilirsiniz.");
 
     public static (string Title, string Body, string Sms) Rejected(decimal amount, string reason) =>
         ("Avans reddedildi", $"{Money(amount)} tutarındaki avans talebiniz reddedildi. Gerekçe: {reason}",
-         $"Multi-Koop: {Money(amount)} avans talebiniz reddedildi. Ayrıntı için kooperatifi arayın.");
+         "Multi-Koop: Avans talebiniz reddedildi. Ayrıntı için kooperatifi arayın.");
 
     public static (string Title, string Body, string Sms) Expired(decimal amount) =>
         ("Avans süresi doldu", $"{Money(amount)} tutarındaki onaylı avansınız süresi içinde alınmadığı için iptal oldu. Gerekirse yeniden talep edebilirsiniz.",
-         $"Multi-Koop: {Money(amount)} avansınız süresinde alınmadığı için iptal oldu. Gerekirse yeniden talep edin.");
+         "Multi-Koop: Onaylı avansınız süresinde alınmadığı için iptal oldu. Gerekirse yeniden talep edin.");
 
     public static (string Title, string Body, string Sms) CancelledByStaff(decimal amount) =>
         ("Avans talebi iptal edildi", $"{Money(amount)} tutarındaki avans talebiniz kooperatif tarafından iptal edildi.",
-         $"Multi-Koop: {Money(amount)} avans talebiniz kooperatif tarafından iptal edildi.");
+         "Multi-Koop: Avans talebiniz kooperatif tarafından iptal edildi.");
 }

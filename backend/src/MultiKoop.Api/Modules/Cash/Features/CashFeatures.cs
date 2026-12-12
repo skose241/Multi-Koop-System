@@ -19,10 +19,12 @@ public sealed record CashMovementDto(
 
 /// <param name="ExpectedAmount">Açık günde canlı hesap (açılış + girişler - çıkışlar); kapalı günde kapanışta sabitlenen değer.</param>
 /// <param name="Difference">Yalnızca kapalı günde: sayılan - beklenen (negatif eksik, pozitif fazla).</param>
+/// <param name="OpeningDifference">Açılış tutarı - önceki kapanışın sayılan tutarı (ilk gün null); engel değildir, gün raporunda görünür.</param>
 public sealed record CashDayDto(
     Guid Id, DateOnly BusinessDate, CashDayStatus Status, decimal OpeningAmount, string? OpeningNote, string? OpenedByName, DateTimeOffset OpenedAt,
-    decimal AdvancePayoutsTotal, decimal ManualInTotal, decimal ManualOutTotal, int MovementCount, decimal ExpectedAmount,
-    decimal? CountedAmount, decimal? Difference, string? ClosingNote, string? ClosedByName, DateTimeOffset? ClosedAt);
+    decimal AdvancePayoutsTotal, decimal AdvanceReversalsTotal, decimal ManualInTotal, decimal ManualOutTotal, int MovementCount, decimal ExpectedAmount,
+    decimal? CountedAmount, decimal? Difference, string? ClosingNote, string? ClosedByName, DateTimeOffset? ClosedAt,
+    decimal? PreviousClosingAmount, decimal? OpeningDifference);
 
 public sealed record CashDayDetailDto(CashDayDto Day, IReadOnlyList<CashMovementDto> Movements);
 
@@ -60,10 +62,11 @@ internal static class CashMapper
         var expected = day.ExpectedAmount ?? CashRules.Expected(day.OpeningAmount, movements.Select(m => (m.Direction, m.Amount)));
         return new CashDayDto(day.Id, day.BusinessDate, day.Status, day.OpeningAmount, day.OpeningNote, names.GetValueOrDefault(day.OpenedByUserId), day.OpenedAt,
             movements.Where(m => m.Type == CashMovementType.AdvancePayout).Sum(m => m.Amount),
+            movements.Where(m => m.Type == CashMovementType.AdvanceReversal).Sum(m => m.Amount),
             movements.Where(m => m.Type == CashMovementType.ManualIn).Sum(m => m.Amount),
             movements.Where(m => m.Type == CashMovementType.ManualOut).Sum(m => m.Amount),
             movements.Count, expected, day.CountedAmount, day.Difference, day.ClosingNote,
-            day.ClosedByUserId is { } c ? names.GetValueOrDefault(c) : null, day.ClosedAt);
+            day.ClosedByUserId is { } c ? names.GetValueOrDefault(c) : null, day.ClosedAt, day.PreviousClosingAmount, day.OpeningDifference);
     }
 
     public static ApiException NotOpen() =>
@@ -96,9 +99,11 @@ internal sealed class OpenCashDayHandler(AppDbContext db, ICurrentUser user, Tim
         if (await db.CashDays.AnyAsync(d => d.Status == CashDayStatus.Open, ct))
             throw new ApiException(ApiErrorCodes.CashDayAlreadyOpen, "Zaten açık bir kasa günü var; yeni gün açmadan önce onu kapatın.", StatusCodes.Status409Conflict);
         var now = time.GetUtcNow();
+        var previousCounted = await db.CashDays.AsNoTracking().Where(d => d.Status == CashDayStatus.Closed).OrderByDescending(d => d.ClosedAt).Select(d => d.CountedAmount).FirstOrDefaultAsync(ct);
         var day = new CashDay
         {
             Id = Guid.CreateVersion7(), BusinessDate = TurkeyTime.ToLocalDate(now), Status = CashDayStatus.Open, OpeningAmount = c.OpeningAmount,
+            PreviousClosingAmount = previousCounted, OpeningDifference = CashRules.OpeningDifference(c.OpeningAmount, previousCounted),
             OpeningNote = string.IsNullOrWhiteSpace(c.Note) ? null : c.Note.Trim(), OpenedByUserId = user.UserId!.Value, OpenedAt = now,
         };
         db.CashDays.Add(day);
@@ -147,6 +152,15 @@ internal sealed class RecordCashMovementHandler(AppDbContext db, ICurrentUser us
         }
 
         var day = await db.CashDays.AsNoTracking().FirstOrDefaultAsync(d => d.Status == CashDayStatus.Open, ct) ?? throw CashMapper.NotOpen();
+        if (CashRules.IsStale(day.BusinessDate, TurkeyTime.ToLocalDate(time.GetUtcNow())))
+            throw new ApiException(ApiErrorCodes.CashDayStale, "Açık kasa günü bugüne ait değil; önce önceki kasa gününü kapatıp bugünü açın.", StatusCodes.Status409Conflict);
+        if (c.Type == CashMovementType.ManualOut)
+        {
+            var current = await db.CashMovements.AsNoTracking().Where(m => m.CashDayId == day.Id).Select(m => new { m.Direction, m.Amount }).ToListAsync(ct);
+            var expectedNow = CashRules.Expected(day.OpeningAmount, current.Select(m => (m.Direction, m.Amount)));
+            if (!CashRules.CanPayOut(expectedNow, c.Amount))
+                throw new ApiException(ApiErrorCodes.CashInsufficient, $"Kasadaki beklenen nakit ({expectedNow:N2} TL) çıkış tutarından az; çıkış kaydedilemez.", StatusCodes.Status409Conflict);
+        }
         var movement = new CashMovement
         {
             Id = Guid.CreateVersion7(), ClientId = c.ClientId, CashDayId = day.Id, Type = c.Type, Direction = CashRules.DirectionOf(c.Type), Amount = c.Amount,

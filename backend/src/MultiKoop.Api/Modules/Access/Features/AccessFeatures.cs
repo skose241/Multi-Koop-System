@@ -457,6 +457,7 @@ public static class AuditOperationLabels
         [nameof(MultiKoop.Api.Modules.Advance.Features.RejectAdvanceCommand)] = "Avans reddi",
         [nameof(MultiKoop.Api.Modules.Advance.Features.CancelAdvanceCommand)] = "Avans talebi iptali",
         [nameof(MultiKoop.Api.Modules.Advance.Features.PayAdvanceCommand)] = "Avans ödemesi (kasadan)",
+        [nameof(MultiKoop.Api.Modules.Advance.Features.ReverseAdvancePaymentCommand)] = "Avans ödemesini geri alma",
         [nameof(MultiKoop.Api.Modules.Advance.Features.SetAdvanceExpiryDaysCommand)] = "Avans geçerlilik süresi ayarı",
         [nameof(MultiKoop.Api.Modules.Cash.Features.OpenCashDayCommand)] = "Kasa günü açılışı",
         [nameof(MultiKoop.Api.Modules.Cash.Features.RecordCashMovementCommand)] = "Kasaya elle giriş/çıkış",

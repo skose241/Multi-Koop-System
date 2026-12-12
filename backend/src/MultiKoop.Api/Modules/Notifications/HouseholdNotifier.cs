@@ -46,6 +46,7 @@ public sealed class HouseholdNotifier(AppDbContext db, TimeProvider time, IOptio
                 db.SmsOutbox.Add(new SmsOutboxItem
                 {
                     Id = Guid.CreateVersion7(), PersonId = recipient.PersonId, Type = type, Text = smsText.Length <= 300 ? smsText : smsText[..300], CreatedAt = now,
+                    FallbackTitle = title.Length <= 100 ? title : title[..100], FallbackBody = body.Length <= 500 ? body : body[..500],
                 });
                 return HouseholdNotifyOutcome.Sms;
             }

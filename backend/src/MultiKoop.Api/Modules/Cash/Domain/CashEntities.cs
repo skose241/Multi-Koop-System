@@ -7,8 +7,8 @@ namespace MultiKoop.Api.Modules.Cash.Domain;
 
 public enum CashDayStatus { Open, Closed }
 
-/// <summary>Hareket türü: avans ödemesi sistem tarafından (çıkış), elle giriş/çıkış kasiyer tarafından (açıklama zorunlu).</summary>
-public enum CashMovementType { AdvancePayout, ManualIn, ManualOut }
+/// <summary>Hareket türü: avans ödemesi ve ödemenin geri alınması (giriş) sistem tarafından, elle giriş/çıkış kasiyer tarafından (açıklama zorunlu).</summary>
+public enum CashMovementType { AdvancePayout, ManualIn, ManualOut, AdvanceReversal }
 
 public enum CashDirection { In, Out }
 
@@ -28,6 +28,10 @@ public sealed class CashDay
     public string? OpeningNote { get; set; }
     public Guid OpenedByUserId { get; set; }
     public DateTimeOffset OpenedAt { get; set; }
+
+    /// <summary>Açılışta önceki kapanışın sayılan tutarı (ilk gün null) ve açılış tutarının ondan farkı (açılış - önceki sayım); engel değil, raporda görünür.</summary>
+    public decimal? PreviousClosingAmount { get; set; }
+    public decimal? OpeningDifference { get; set; }
 
     public decimal? ExpectedAmount { get; set; }
     public decimal? CountedAmount { get; set; }
@@ -93,7 +97,8 @@ internal sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashM
             t.HasCheckConstraint("ck_cash_movements_amount", "amount > 0");
             t.HasCheckConstraint("ck_cash_movements_type", "(type = 'ManualIn' AND direction = 'In' AND advance_request_id IS NULL AND description IS NOT NULL)"
                 + " OR (type = 'ManualOut' AND direction = 'Out' AND advance_request_id IS NULL AND description IS NOT NULL)"
-                + " OR (type = 'AdvancePayout' AND direction = 'Out' AND advance_request_id IS NOT NULL)");
+                + " OR (type = 'AdvancePayout' AND direction = 'Out' AND advance_request_id IS NOT NULL)"
+                + " OR (type = 'AdvanceReversal' AND direction = 'In' AND advance_request_id IS NOT NULL)");
         });
         b.HasKey(x => x.Id);
         b.Ignore(x => x.SignedAmount);
@@ -104,7 +109,7 @@ internal sealed class CashMovementConfiguration : IEntityTypeConfiguration<CashM
         b.HasOne<AdvanceRequest>().WithMany().HasForeignKey(x => x.AdvanceRequestId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         // Bir avans için en çok bir ödeme hareketi (çift ödemenin son savunması); elle hareketlerde istemci UUID'si tekil.
-        b.HasIndex(x => x.AdvanceRequestId).IsUnique().HasDatabaseName("ux_cash_movements_advance").HasFilter("advance_request_id IS NOT NULL");
+        b.HasIndex(x => new { x.AdvanceRequestId, x.Type }).IsUnique().HasDatabaseName("ux_cash_movements_advance").HasFilter("advance_request_id IS NOT NULL");
         b.HasIndex(x => x.ClientId).IsUnique().HasDatabaseName("ux_cash_movements_client").HasFilter("client_id IS NOT NULL");
         b.HasIndex(x => new { x.CashDayId, x.CreatedAt });
     }

@@ -60,6 +60,10 @@ public static class ApiErrorCodes
     public const string AdvanceExpired = "advance_expired";
     /// <summary>Kasa: açık kasa günü yok (avans ödemesi / hareket / kapanış için gün açılmalı).</summary>
     public const string CashDayNotOpen = "cash_day_not_open";
+    /// <summary>Açık kasa günü bugüne ait değil: önce önceki gün kapatılmalı.</summary>
+    public const string CashDayStale = "cash_day_stale";
+    /// <summary>Elle çıkış beklenen nakitten büyük.</summary>
+    public const string CashInsufficient = "cash_insufficient";
     /// <summary>Kasa: zaten açık bir kasa günü var (tek fiziksel kasa).</summary>
     public const string CashDayAlreadyOpen = "cash_day_already_open";
     /// <summary>Kasa: hareketler yalnızca eklenir; kapanan kasa günü değiştirilemez (MKP15-MKP16).</summary>

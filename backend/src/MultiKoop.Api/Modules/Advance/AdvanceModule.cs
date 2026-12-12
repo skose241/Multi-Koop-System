@@ -10,6 +10,8 @@ public sealed record RequestAdvanceRequest(Guid? ClientId, Guid? HouseholdId, de
 public sealed record ApproveAdvanceRequest(string? Note);
 public sealed record RejectAdvanceRequest(string Reason);
 public sealed record CancelAdvanceRequest(string? Reason);
+public sealed record PayAdvanceRequest(Guid? ClientRequestId);
+public sealed record ReverseAdvancePaymentRequest(string Reason);
 public sealed record SetAdvanceExpiryDaysRequest(int ExpiryDays);
 
 /// <summary>
@@ -59,10 +61,15 @@ public static class AdvanceModule
             .WithSummary("Talebi iptal eder (talebi açan kişi ya da hanenin kendisi; yalnızca beklemede/onaylı iken). Personel iptal ettiyse çiftçiye bildirim gider.")
             .Produces<AdvanceRequestDto>();
 
-        g.MapPost("requests/{id:guid}/pay", (IDispatcher d, Guid id, CancellationToken ct) => d.Send(new PayAdvanceCommand(id), ct))
+        g.MapPost("requests/{id:guid}/pay", (IDispatcher d, Guid id, PayAdvanceRequest? r, CancellationToken ct) => d.Send(new PayAdvanceCommand(id, r?.ClientRequestId), ct))
             .WithName("PayAdvance")
-            .WithSummary("Onaylı avansı kasadan öder: kasa çıkışı + cari hesap ödemesi (Nakit, kaynak Avans) aynı işlemde. Açık kasa günü yoksa 409 cash_day_not_open; süresi dolmuşsa 409 advance_expired; çift ödeme 409 advance_invalid_state.")
+            .WithSummary("Onaylı avansı kasadan öder: kasa çıkışı + cari hesap ödemesi (Nakit, kaynak Avans) aynı işlemde. Açık kasa günü yoksa 409 cash_day_not_open, bugüne ait değilse 409 cash_day_stale; süresi dolmuşsa 409 advance_expired; çift ödeme 409 advance_invalid_state (aynı clientRequestId ile aynı kasiyerin tekrarı mevcut sonucu döner).")
             .Produces<PayAdvanceResultDto>();
+
+        g.MapPost("requests/{id:guid}/reverse-payment", (IDispatcher d, Guid id, ReverseAdvancePaymentRequest r, CancellationToken ct) => d.Send(new ReverseAdvancePaymentCommand(id, r.Reason), ct))
+            .WithName("ReverseAdvancePayment")
+            .WithSummary("Ödenmiş avansın ödemesini geri alır: ters cari kayıt + kasaya giriş + durum Reversed (tek işlem; açık ve bugüne ait kasa günü gerekir; gerekçe zorunlu).")
+            .Produces<ReverseAdvancePaymentResultDto>();
 
         g.MapGet("settings", (IDispatcher d, CancellationToken ct) => d.Query(new GetAdvanceSettingsQuery(), ct))
             .WithName("GetAdvanceSettings").WithSummary("Onaylı avansın ödeme için geçerlilik süresi ayarı (gün).").Produces<AdvanceSettingsDto>();

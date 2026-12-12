@@ -277,8 +277,8 @@ public sealed class AdvanceFlowTests : Faz6TestBase
     {
         var farmer = await Farmer();
         var id = await ApprovedAdvance(farmer, 300m);
+        F.Clock.Advance((await Adv(id)).ExpiresAt!.Value - F.Clock.GetUtcNow() + TimeSpan.FromMinutes(1));
         await OpenDay();
-        F.Clock.Advance(TimeSpan.FromDays(7).Add(TimeSpan.FromMinutes(1)));
         Assert.Equal("advance_expired", await ErrorCode(await Act(Cashier, id, "pay")));
 
         using (var scope = F.Services.CreateScope())
@@ -317,7 +317,7 @@ public sealed class AdvanceFlowTests : Faz6TestBase
         var farmer = await Farmer();
         var id = await ApprovedAdvance(farmer);
         var a = await Adv(id);
-        Assert.Equal(a.DecidedAt!.Value.AddDays(2), a.ExpiresAt);
+        Assert.Equal(MultiKoop.Api.Modules.Advance.AdvanceRules.ExpiresAt(a.DecidedAt!.Value, 2), a.ExpiresAt);
     }
 
     [DbFact]
@@ -409,5 +409,304 @@ public sealed class CashTests : Faz6TestBase
         Assert.Equal(before, await Audits(farmer.UserId));
         Assert.Equal(HttpStatusCode.BadRequest, (await As(Cash).PostAsJsonAsync("/api/cash/days/open", new { openingAmount = -1m })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await As(Muh).PostAsJsonAsync("/api/cash/movements", new { clientId = Guid.NewGuid(), type = "ManualIn", amount = 1m, description = "x" })).StatusCode);
+    }
+}
+
+/// <summary>Faz 6 düzeltme turu: onaylayanın iptali, ödemeyi geri alma, gün sonu süre sınırı, SMS düşüşü, idempotency, kasa kuralları, yarışlar.</summary>
+public sealed class Faz6ReviewTests : Faz6TestBase
+{
+    private Task<HttpResponseMessage> Pay(ApiFactory.TestUser who, Guid id, Guid? rid = null) =>
+        As(who).PostAsJsonAsync($"/api/advance/requests/{id}/pay", new { clientRequestId = rid });
+
+    [DbFact]
+    public async Task Approver_cancels_an_unpaid_approved_advance_with_a_reason_notifies_and_flags_self_approval()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 200m);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Act(Muh, id, "cancel", new { reason = "" })).StatusCode); // gerekçe zorunlu
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Cashier, id, "cancel", new { reason = "kasiyer iptal edemez" })).StatusCode);
+        var cancelled = await Ok(await Act(Muh, id, "cancel", new { reason = "Hane borcu yüksek" }));
+        Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString());
+        Assert.True(await F.WithDb((db, _) => db.Notifications.AnyAsync(n => n.UserId == farmer.UserId && n.Type == "advance.cancelled")));
+        Assert.True(await F.WithDb((db, _) => db.AuditLogs.AnyAsync(a => a.ActorUserId == Muh.UserId && a.Operation == "CancelAdvanceCommand" && a.Note == "Hane borcu yüksek")));
+
+        // beklemedeki talebi onaylayan iptal edemez (reddeder); ödenen iptal edilemez; kendi hanesindeki avansı iptal eden işaretlenir
+        var requested = await Requested(await Farmer());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Muh, requested, "cancel", new { reason = "beklemede" })).StatusCode);
+        var self = await F.CreateUser(["accounting"], withHousehold: true);
+        var mine = (await Ok(await RequestAdv(Cashier, self.HouseholdId, 50m))).GetProperty("request").GetProperty("id").GetGuid();
+        await Ok(await Act(Muh, mine, "approve"));
+        await Ok(await Act(self, mine, "cancel", new { reason = "kendi hanem" }));
+        Assert.True(await F.WithDb((db, _) => db.AuditLogs.AnyAsync(a => a.ActorUserId == self.UserId && a.Operation == "CancelAdvanceCommand" && a.IsSelfApproval)));
+        var paid = await ApprovedAdvance(await Farmer(), 10m);
+        await OpenDay();
+        await Ok(await Pay(Cashier, paid));
+        Assert.Equal("advance_invalid_state", await ErrorCode(await Act(Muh, paid, "cancel", new { reason = "ödenmiş" })));
+    }
+
+    [DbFact]
+    public async Task Reversing_a_payment_writes_a_reversal_entry_a_cash_inflow_and_locks_against_double_reversal()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        await Milk(hh, 100m, 20m); // +2000
+        var id = await ApprovedAdvance(farmer, 500m);
+        var dayId = (await OpenDay(1000m)).GetProperty("day").GetProperty("id").GetGuid();
+        await Ok(await Pay(Cashier, id));
+        Assert.Equal(1500m, await Balance(hh));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Cashier, id, "reverse-payment", new { reason = "yanlış" })).StatusCode); // kasiyer geri alamaz
+        Assert.Equal(HttpStatusCode.BadRequest, (await Act(Muh, id, "reverse-payment", new { reason = "" })).StatusCode);
+        // genel ters kayıt avans kayıtlarına uygulanmaz
+        var entryId = (await Adv(id)).LedgerEntryId!.Value;
+        Assert.Equal(HttpStatusCode.Conflict, (await As(Muh).PostAsJsonAsync("/api/ledger/entries/" + entryId + "/reverse", new { reason = "genel" })).StatusCode);
+
+        var done = await Ok(await Act(Muh, id, "reverse-payment", new { reason = "Para teslim edilmedi" }));
+        Assert.Equal("Reversed", done.GetProperty("advance").GetProperty("status").GetString());
+        Assert.Equal(1000m, done.GetProperty("expectedCashAfter").GetDecimal()); // 1000 - 500 + 500
+        Assert.Equal(2000m, await Balance(hh));
+        var reversal = await F.WithDb((db, _) => db.LedgerEntries.AsNoTracking().SingleAsync(e => e.ReversesEntryId == entryId));
+        Assert.Equal((LedgerDirection.Credit, 500m), (reversal.Direction, reversal.Amount));
+        var movements = await F.WithDb((db, _) => db.CashMovements.AsNoTracking().Where(m => m.AdvanceRequestId == id).OrderBy(m => m.CreatedAt).ToListAsync());
+        Assert.Equal([CashMovementType.AdvancePayout, CashMovementType.AdvanceReversal], movements.Select(m => m.Type).ToArray());
+        Assert.Equal(CashDirection.In, movements[1].Direction);
+        Assert.Equal("advance_invalid_state", await ErrorCode(await Act(Muh, id, "reverse-payment", new { reason = "tekrar" })));
+        Assert.Equal(1, await F.WithDb((db, _) => db.LedgerEntries.CountAsync(e => e.ReversesEntryId == entryId)));
+
+        // dönemde ödenen net avans: geri alınan düşülür
+        var ctx = (await Ok(await As(Muh).GetAsync($"/api/advance/requests/{id}"))).GetProperty("context");
+        Assert.Equal(0m, ctx.GetProperty("advancesPaidInPeriod").GetDecimal());
+        var close = await Ok(await As(Cashier).PostAsJsonAsync($"/api/cash/days/{dayId}/close", new { countedAmount = 1000m }));
+        Assert.Equal(0m, close.GetProperty("day").GetProperty("difference").GetDecimal());
+    }
+
+    [DbFact]
+    public async Task Reversal_needs_an_open_cash_day_and_a_new_advance_can_follow()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 100m);
+        var dayId = (await OpenDay()).GetProperty("day").GetProperty("id").GetGuid();
+        await Ok(await Pay(Cashier, id));
+        await Ok(await As(Cashier).PostAsJsonAsync($"/api/cash/days/{dayId}/close", new { countedAmount = 4900m }));
+        Assert.Equal("cash_day_not_open", await ErrorCode(await Act(Muh, id, "reverse-payment", new { reason = "gün kapalı" })));
+        Assert.Equal(AdvanceStatus.Paid, (await Adv(id)).Status);
+        Assert.Equal(0, await F.WithDb((db, _) => db.LedgerEntries.CountAsync(e => e.ReversesEntryId == (db.AdvanceRequests.Where(a => a.Id == id).Select(a => a.LedgerEntryId).First()))));
+    }
+
+    [DbFact]
+    public async Task Shop_reversal_through_the_generic_ledger_path_follows_the_same_period_rule_as_cancel()
+    {
+        var hh = (await Farmer()).HouseholdId!.Value;
+        var viaCancel = (await Ok(await Sale(Cashier, hh, 10m, "P-1"))).GetProperty("sale");
+        var viaLedger = (await Ok(await Sale(Cashier, hh, 20m, "P-2"))).GetProperty("sale");
+        var period = (await Periods()).Single();
+        AdvancePast(period); // dönem bitti ama kapanmadı (Open): ters kayıt orijinalin dönemine gider
+        await Ok(await As(Muh).PostAsJsonAsync($"/api/shop/credit-sales/{viaCancel.GetProperty("id").GetGuid()}/cancel", new { reason = "iptal yolu" }));
+        await Ok(await As(Muh).PostAsJsonAsync($"/api/ledger/entries/{viaLedger.GetProperty("ledgerEntryId").GetGuid()}/reverse", new { reason = "genel yol" }));
+        foreach (var sale in new[] { viaCancel, viaLedger })
+        {
+            var entryId = sale.GetProperty("ledgerEntryId").GetGuid();
+            var (orig, rev) = await F.WithDb(async (db, _) => (await db.LedgerEntries.AsNoTracking().SingleAsync(e => e.Id == entryId), await db.LedgerEntries.AsNoTracking().SingleAsync(e => e.ReversesEntryId == entryId)));
+            Assert.Equal(orig.PeriodId, rev.PeriodId);
+        }
+        Assert.Equal(2, await F.WithDb((db, _) => db.CreditSales.CountAsync(s => s.HouseholdId == hh && s.CancelledAt != null)));
+    }
+
+    [DbFact]
+    public async Task Expiry_is_the_end_of_the_nth_turkey_day_payable_at_2359_and_expired_at_midnight()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 100m);
+        var expires = (await Adv(id)).ExpiresAt!.Value;
+        Assert.Equal(TurkeyTime.StartOfDay(TurkeyTime.ToLocalDate((await Adv(id)).DecidedAt!.Value).AddDays(8)), expires);
+        F.Clock.Advance(expires.AddMinutes(-2) - F.Clock.GetUtcNow()); // son günün 23:58'i
+        await OpenDay();
+        var paid = await Ok(await Pay(Cashier, id));
+        Assert.Equal("Paid", paid.GetProperty("advance").GetProperty("status").GetString());
+
+        var lateId = await ApprovedAdvance(await Farmer(), 100m);
+        var lateExpires = (await Adv(lateId)).ExpiresAt!.Value;
+        F.Clock.Advance(lateExpires.AddMinutes(1) - F.Clock.GetUtcNow()); // gece yarısını geçti (yeni Türkiye günü)
+        await Ok(await As(Cashier).PostAsJsonAsync($"/api/cash/days/{(await F.WithDb((db, _) => db.CashDays.Where(d => d.Status == CashDayStatus.Open).Select(d => d.Id).SingleAsync()))}/close", new { countedAmount = 4900m }));
+        await OpenDay();
+        Assert.Equal("advance_expired", await ErrorCode(await Pay(Cashier, lateId)));
+    }
+
+    private async Task<DateTimeOffset> ApprovedAdvanceAt(ApiFactory.TestUser farmer, decimal amount)
+    {
+        var id = await ApprovedAdvance(farmer, amount);
+        return (await Adv(id)).ExpiresAt!.Value;
+    }
+
+    [DbFact]
+    public async Task Sms_notice_falls_back_to_in_app_when_the_quota_fills_before_sending_and_when_sending_fails_permanently()
+    {
+        // (a) gönderim anında kota dolu
+        var a = await Farmer();
+        await F.WithDb((db, _) => db.Households.Where(h => h.Id == a.HouseholdId).ExecuteUpdateAsync(s => s.SetProperty(h => h.NotificationChannel, NotificationChannel.Sms)));
+        F.Sms.Clear();
+        var id = await Requested(a, 100m);
+        await Ok(await Act(Muh, id, "approve"));
+        await F.WithDb(async (db, p) =>
+        {
+            var personId = a.PersonId;
+            for (var i = 0; i < 5; i++)
+                db.SmsLog.Add(new MultiKoop.Api.Modules.Auth.Domain.SmsLogEntry { Id = Guid.NewGuid(), PersonId = personId, PhoneHash = "x", Kind = MultiKoop.Api.Modules.Auth.Domain.SmsKind.Notice, SentAt = F.Clock.GetUtcNow() });
+            await db.SaveChangesAsync();
+        });
+        await F.RunJobs();
+        Assert.DoesNotContain(F.Sms.Messages, m => m.PhoneE164.EndsWith(a.Phone[^10..]));
+        Assert.True(await F.WithDb((db, _) => db.Notifications.AnyAsync(n => n.UserId == a.UserId && n.Type == "advance.approved")));
+
+        // (b) kalıcı gönderim hatası (MaxAttempts dolunca)
+        var b = await Farmer();
+        await F.WithDb((db, _) => db.Households.Where(h => h.Id == b.HouseholdId).ExecuteUpdateAsync(s => s.SetProperty(h => h.NotificationChannel, NotificationChannel.Sms)));
+        var bid = await Requested(b, 100m);
+        F.Sms.Throw = true;
+        await Ok(await Act(Muh, bid, "reject", new { reason = "olmadı" }));
+        for (var i = 0; i < 12; i++) { await F.RunJobs(); F.Clock.Advance(TimeSpan.FromHours(2)); }
+        F.Sms.Throw = false;
+        Assert.True(await F.WithDb((db, _) => db.SmsOutbox.AnyAsync(x => x.PersonId == b.PersonId && x.FailedAt != null)));
+        var n = Assert.Single(await F.WithDb((db, _) => db.Notifications.AsNoTracking().Where(x => x.UserId == b.UserId && x.Type == "advance.rejected").ToListAsync()));
+        Assert.Contains("olmadı", n.Body);
+        Assert.DoesNotContain(F.Sms.Messages, m => m.PhoneE164.EndsWith(b.Phone[^10..]));
+    }
+
+    [DbFact]
+    public async Task Approval_context_includes_the_summary_of_unclosed_previous_periods()
+    {
+        var farmer = await Farmer();
+        var hh = farmer.HouseholdId!.Value;
+        await Milk(hh, 100m, 20m); // +2000 (ilk dönem)
+        var p1 = (await Periods()).Single();
+        AdvancePast(p1); // ilk dönem bitti ama kapanmadı
+        await Milk(hh, 10m, 20m); // yeni dönemi oluşturur (+200)
+        var id = await Requested(farmer, 100m);
+        var ctx = (await Ok(await As(Muh).GetAsync($"/api/advance/requests/{id}"))).GetProperty("context");
+        Assert.Equal(200m, ctx.GetProperty("balance").GetProperty("milkEarnings").GetDecimal());
+        var prev = Assert.Single(ctx.GetProperty("previousOpenPeriods").EnumerateArray());
+        Assert.Equal(p1.Id, prev.GetProperty("period").GetProperty("id").GetGuid());
+        Assert.Equal(2000m, prev.GetProperty("balance").GetProperty("milkEarnings").GetDecimal());
+    }
+
+    [DbFact]
+    public async Task Sms_texts_sent_to_the_phone_carry_no_amount()
+    {
+        var f = await Farmer();
+        await F.WithDb((db, _) => db.Households.Where(h => h.Id == f.HouseholdId).ExecuteUpdateAsync(s => s.SetProperty(h => h.NotificationChannel, NotificationChannel.Sms)));
+        F.Sms.Clear();
+        var id = await Requested(f, 1234.56m);
+        await Ok(await Act(Muh, id, "approve"));
+        await F.RunJobs();
+        var sms = Assert.Single(F.Sms.Messages, m => m.PhoneE164.EndsWith(f.Phone[^10..]));
+        Assert.DoesNotContain("1.234", sms.Text);
+        Assert.DoesNotContain("TL", sms.Text);
+    }
+
+    [DbFact]
+    public async Task Pay_retry_with_the_same_client_request_id_returns_the_existing_result_otherwise_conflict()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 120m);
+        await OpenDay();
+        var rid = Guid.NewGuid();
+        var first = await Ok(await Pay(Cashier, id, rid));
+        Assert.False(first.GetProperty("alreadyExisted").GetBoolean());
+        var again = await Ok(await Pay(Cashier, id, rid));
+        Assert.True(again.GetProperty("alreadyExisted").GetBoolean());
+        Assert.Equal(first.GetProperty("cashMovementId").GetGuid(), again.GetProperty("cashMovementId").GetGuid());
+        Assert.Equal("advance_invalid_state", await ErrorCode(await Pay(Cashier, id, Guid.NewGuid())));
+        Assert.Equal("advance_invalid_state", await ErrorCode(await Pay(Cashier, id)));
+        var other = await F.CreateUser(["cashier"]);
+        Assert.Equal("advance_invalid_state", await ErrorCode(await Pay(other, id, rid)));
+        Assert.Equal(1, await F.WithDb((db, _) => db.CashMovements.CountAsync(m => m.AdvanceRequestId == id)));
+    }
+
+    [DbFact]
+    public async Task Concurrent_requests_with_the_same_client_id_all_succeed_and_create_one_request()
+    {
+        var farmer = await Farmer();
+        var cid = Guid.NewGuid();
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => RequestAdv(farmer, null, 300m, cid)));
+        Assert.All(results, r => Assert.True(r.IsSuccessStatusCode, r.StatusCode.ToString()));
+        Assert.Equal(1, await F.WithDb((db, _) => db.AdvanceRequests.CountAsync(a => a.ClientId == cid)));
+        Assert.Equal(5, (await Task.WhenAll(results.Select(async r => (await Body(r)).GetProperty("alreadyExisted").GetBoolean()))).Count(x => x));
+    }
+
+    [DbFact]
+    public async Task Cash_opening_difference_manual_out_limit_and_stale_day_rules()
+    {
+        var first = (await OpenDay(1000m)).GetProperty("day");
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("openingDifference").ValueKind);
+        var d1 = first.GetProperty("id").GetGuid();
+        // elle çıkış beklenen nakitten büyükse reddedilir
+        object Out(decimal a) => new { clientId = Guid.NewGuid(), type = "ManualOut", amount = a, description = "çıkış" };
+        Assert.Equal("cash_insufficient", await ErrorCode(await As(Cash).PostAsJsonAsync("/api/cash/movements", Out(1000.01m))));
+        await Ok(await As(Cash).PostAsJsonAsync("/api/cash/movements", Out(1000m)));
+        await Ok(await As(Cash).PostAsJsonAsync($"/api/cash/days/{d1}/close", new { countedAmount = 980m }));
+
+        // sonraki açılışta önceki sayımdan fark kaydedilir (engel yok)
+        var second = (await OpenDay(1005m)).GetProperty("day");
+        Assert.Equal(980m, second.GetProperty("previousClosingAmount").GetDecimal());
+        Assert.Equal(25m, second.GetProperty("openingDifference").GetDecimal());
+
+        // gün bugüne ait değilse hareket ve avans ödemesi reddedilir; kapatmak mümkündür
+        var id = await ApprovedAdvance(await Farmer(), 50m);
+        F.Clock.Advance(TimeSpan.FromHours(30));
+        Assert.Equal("cash_day_stale", await ErrorCode(await As(Cash).PostAsJsonAsync("/api/cash/movements", new { clientId = Guid.NewGuid(), type = "ManualIn", amount = 5m, description = "eski gün" })));
+        Assert.Equal("cash_day_stale", await ErrorCode(await Pay(Cashier, id)));
+        await Ok(await As(Cash).PostAsJsonAsync($"/api/cash/days/{second.GetProperty("id").GetGuid()}/close", new { countedAmount = 1005m }));
+        await OpenDay(1005m);
+    }
+
+    [DbFact]
+    public async Task Pay_and_expiry_race_leaves_exactly_one_consistent_outcome()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 90m);
+        F.Clock.Advance((await Adv(id)).ExpiresAt!.Value - F.Clock.GetUtcNow() + TimeSpan.FromMinutes(1));
+        await OpenDay();
+        var pay = Pay(Cashier, id);
+        var job = Task.Run(async () =>
+        {
+            using var scope = F.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<IAdvanceExpiryProcessor>().ProcessDue(default);
+        });
+        await Task.WhenAll(pay, job);
+        Assert.False((await pay).IsSuccessStatusCode); // süre dolmuş: ödeme asla başarılı olmaz
+        var a = await Adv(id);
+        Assert.Equal(AdvanceStatus.Expired, a.Status);
+        Assert.Equal(0, await F.WithDb((db, _) => db.LedgerEntries.CountAsync(e => e.SourceModule == LedgerSources.Advance && e.SourceRecordId == id)));
+        Assert.Equal(0, await F.WithDb((db, _) => db.CashMovements.CountAsync(m => m.AdvanceRequestId == id)));
+    }
+
+    [DbFact]
+    public async Task Cash_close_and_payment_race_never_leaves_a_payment_outside_the_counted_day()
+    {
+        var farmer = await Farmer();
+        var id = await ApprovedAdvance(farmer, 200m);
+        var dayId = (await OpenDay(1000m)).GetProperty("day").GetProperty("id").GetGuid();
+        var pay = Pay(Cashier, id);
+        var close = As(Cashier).PostAsJsonAsync($"/api/cash/days/{dayId}/close", new { countedAmount = 800m });
+        await Task.WhenAll(pay, close);
+        Assert.True((await close).IsSuccessStatusCode);
+        var day = await F.WithDb((db, _) => db.CashDays.AsNoTracking().SingleAsync(d => d.Id == dayId));
+        var movements = await F.WithDb((db, _) => db.CashMovements.AsNoTracking().Where(m => m.CashDayId == dayId).ToListAsync());
+        if ((await pay).IsSuccessStatusCode)
+        {
+            // ödeme önce girdi: kapanışın beklenen tutarına dahildir
+            Assert.Single(movements);
+            Assert.Equal(800m, day.ExpectedAmount);
+            Assert.Equal(AdvanceStatus.Paid, (await Adv(id)).Status);
+        }
+        else
+        {
+            // kapanış önce girdi: ödeme reddedildi ve hiçbir şey yazılmadı
+            Assert.Equal("cash_day_not_open", await ErrorCode(await pay));
+            Assert.Empty(movements);
+            Assert.Equal(1000m, day.ExpectedAmount);
+            Assert.Equal(AdvanceStatus.Approved, (await Adv(id)).Status);
+            Assert.Equal(0, await F.WithDb((db, _) => db.LedgerEntries.CountAsync(e => e.SourceRecordId == id)));
+        }
     }
 }

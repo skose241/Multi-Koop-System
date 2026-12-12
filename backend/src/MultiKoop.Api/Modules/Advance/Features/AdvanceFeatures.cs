@@ -61,6 +61,9 @@ internal sealed class RequestAdvanceHandler(AppDbContext db, ICurrentUser user, 
 
         if (c.ClientId is { } clientId)
         {
+            // Aynı istemci UUID'siyle eşzamanlı tekrar: kilit sırası (AdvisoryLocks) gereği avans kilidi kullanılır (UUID uzayı avans kimlikleriyle çakışmaz);
+            // ikinci istek kilidi bekler, ilkinin kaydını görür ve idempotent başarı döner (unique ihlali transaction'ı bozmaz).
+            await AdvisoryLocks.Acquire(db, AdvisoryLocks.Advance(clientId), ct);
             var byClient = await db.AdvanceRequests.AsNoTracking().FirstOrDefaultAsync(r => r.ClientId == clientId, ct);
             if (byClient is not null)
             {
@@ -185,10 +188,11 @@ internal sealed class RejectAdvanceHandler(AppDbContext db, ICurrentUser user, I
 
 // ---- İptal ----
 /// <summary>
-/// Talebi iptal eder: yalnızca talebi açan kişi ya da hanenin kendisi (<c>Advance.Request.Own</c>), yalnızca beklemede/onaylı iken. Ödenen avans iptal edilmez.
-/// İptal çiftçinin kendisi dışında biri (personel) tarafından yapıldıysa çiftçiye bildirim gider.
+/// Talebi iptal eder. Talebi açan kişi ya da hanenin kendisi (<c>Advance.Request.Own</c>) beklemede/onaylı avansı iptal edebilir; onay yetkisi
+/// olan (<c>Advance.Approve</c>) henüz ÖDENMEMİŞ onaylı avansı gerekçeyle (zorunlu) iptal edebilir ("kendi talebini onayladı" mantığıyla audit'e işaretlenir).
+/// Ödenen avans iptal edilemez (yalnızca "ödemeyi geri al"). İptal çiftçinin kendisi dışında biri tarafından yapıldıysa çiftçiye bildirim gider.
 /// </summary>
-[RequirePermission(Perm.Advance.RequestOwn, Perm.Advance.Request)]
+[RequirePermission(Perm.Advance.RequestOwn, Perm.Advance.Request, Perm.Advance.Approve)]
 public sealed record CancelAdvanceCommand(Guid AdvanceId, string? Reason) : ICommand<AdvanceRequestDto>;
 
 internal sealed class CancelAdvanceValidator : AbstractValidator<CancelAdvanceCommand>
@@ -213,12 +217,21 @@ internal sealed class CancelAdvanceHandler(AppDbContext db, ICurrentUser user, I
         var request = await db.AdvanceRequests.FirstAsync(r => r.Id == c.AdvanceId, ct);
 
         var ownHousehold = user.HasPermission(Perm.Advance.RequestOwn) && user.HouseholdId == request.HouseholdId;
-        switch (AdvanceRules.EvaluateCancel(request.Status, me, request.RequestedByUserId, ownHousehold))
+        var decision = AdvanceRules.EvaluateCancel(request.Status, me, request.RequestedByUserId, ownHousehold, user.HasPermission(Perm.Advance.Approve));
+        switch (decision)
         {
             case AdvanceCancelDecision.InvalidState: throw AdvanceAccess.InvalidState("İptal", request.Status);
             case AdvanceCancelDecision.NotAllowed:
-                throw new ApiException(ApiErrorCodes.Forbidden, "Bu talebi yalnızca talebi açan kişi ya da hanenin kendisi iptal edebilir.", StatusCodes.Status403Forbidden);
+                throw new ApiException(ApiErrorCodes.Forbidden, "Bu talebi yalnızca talebi açan kişi, hanenin kendisi ya da onay yetkisi olan (onaylı avansı) iptal edebilir.", StatusCodes.Status403Forbidden);
+            case AdvanceCancelDecision.AllowedAsApprover:
+                if (string.IsNullOrWhiteSpace(c.Reason) || c.Reason.Trim().Length < 3)
+                    throw new ApiException(ApiErrorCodes.BadRequest, "Onaylanmış avansı iptal etmek için gerekçe (en az 3 karakter) zorunludur.", StatusCodes.Status400BadRequest);
+                audit.Note = c.Reason.Trim();
+                break;
         }
+        // Onay yetkisi olan, kendi açtığı ya da kendi hanesine ait avansı iptal ediyorsa "kendi talebi üzerinde işlem" olarak işaretlenir (onayla aynı mantık).
+        if (user.HasPermission(Perm.Advance.Approve))
+            audit.IsSelfApproval = AdvanceRules.IsSelfApproval(me, request.RequestedByUserId, user.HouseholdId, request.HouseholdId);
 
         var now = time.GetUtcNow();
         request.Status = AdvanceStatus.Cancelled;
@@ -236,15 +249,16 @@ internal sealed class CancelAdvanceHandler(AppDbContext db, ICurrentUser user, I
 // ---- Ödeme (kasiyer) ----
 /// <param name="CashDayId">Çıkışın yazıldığı kasa günü.</param>
 /// <param name="ExpectedCashAfter">Ödemeden sonra kasa gününün beklenen nakdi.</param>
-public sealed record PayAdvanceResultDto(AdvanceRequestDto Advance, Guid LedgerEntryId, Guid CashMovementId, Guid CashDayId, decimal ExpectedCashAfter);
+public sealed record PayAdvanceResultDto(AdvanceRequestDto Advance, Guid LedgerEntryId, Guid CashMovementId, Guid CashDayId, decimal ExpectedCashAfter, bool AlreadyExisted);
 
 /// <summary>
-/// Onaylanmış avansı kasadan öder (<c>Advance.Payout</c>). Yalnızca onaylı ve süresi dolmamış avans ödenir; açık kasa günü yoksa reddedilir
-/// (409 <c>cash_day_not_open</c>). Aynı transaction'da: kasa çıkış hareketi + cari hesap kaydı (kategori Payout, ödeme şekli Nakit, kaynak Advance; hanenin
-/// bakiyesini düşürür) + durum Paid. Çift ödeme ve ödeme/süre dolumu yarışı avans kilidiyle engellenir (ikinci istek 409 <c>advance_invalid_state</c>).
+/// Onaylanmış avansı kasadan öder (<c>Advance.Payout</c>). Yalnızca onaylı ve süresi dolmamış avans ödenir; açık kasa günü yoksa 409 <c>cash_day_not_open</c>,
+/// açık gün bugüne ait değilse 409 <c>cash_day_stale</c> ("önce önceki kasa gününü kapatın"). Aynı transaction'da: kasa çıkış hareketi + cari hesap kaydı
+/// (kategori Payout, ödeme şekli Nakit, kaynak Advance) + durum Paid. Çift ödeme ve ödeme/süre dolumu yarışı avans kilidiyle engellenir (ikinci istek 409
+/// <c>advance_invalid_state</c>); aynı kasiyerin aynı <c>clientRequestId</c> ile tekrarı (yanıt kaybolduysa) mevcut sonucu döner.
 /// </summary>
 [RequirePermission(Perm.Advance.Payout)]
-public sealed record PayAdvanceCommand(Guid AdvanceId) : ICommand<PayAdvanceResultDto>;
+public sealed record PayAdvanceCommand(Guid AdvanceId, Guid? ClientRequestId) : ICommand<PayAdvanceResultDto>;
 
 internal sealed class PayAdvanceValidator : AbstractValidator<PayAdvanceCommand>
 {
@@ -267,6 +281,17 @@ internal sealed class PayAdvanceHandler(AppDbContext db, ILedger ledger, IPeriod
         await AdvisoryLocks.Acquire(db, AdvisoryLocks.CashDesk, ct);
 
         var request = await db.AdvanceRequests.FirstAsync(r => r.Id == c.AdvanceId, ct); // kilitlerden SONRA taze okuma
+
+        // Yanıtı kaybolan isteğin aynı kasiyer + aynı istemci UUID'siyle tekrarı: mevcut sonucu döndür (ikinci ödeme yazılmaz).
+        if (request.Status == AdvanceStatus.Paid && c.ClientRequestId is { } rid && request.PayClientId == rid && request.PaidByUserId == me)
+        {
+            var existing = await db.CashMovements.AsNoTracking().FirstAsync(m => m.AdvanceRequestId == request.Id && m.Type == CashMovementType.AdvancePayout, ct);
+            var existingDay = await db.CashDays.AsNoTracking().FirstAsync(d => d.Id == existing.CashDayId, ct);
+            var all = await db.CashMovements.AsNoTracking().Where(m => m.CashDayId == existingDay.Id).Select(m => new { m.Direction, m.Amount }).ToListAsync(ct);
+            return new PayAdvanceResultDto((await AdvanceAccess.ToDtos(db, user, [request], now, ct))[0], request.LedgerEntryId!.Value, existing.Id, existingDay.Id,
+                existingDay.ExpectedAmount ?? Modules.Cash.CashRules.Expected(existingDay.OpeningAmount, all.Select(m => (m.Direction, m.Amount))), true);
+        }
+
         if (request.Status != AdvanceStatus.Approved) throw AdvanceAccess.InvalidState("Ödeme", request.Status);
         if (AdvanceRules.IsExpired(request.ExpiresAt!.Value, now))
             throw new ApiException(ApiErrorCodes.AdvanceExpired, "Bu avansın ödeme süresi doldu; yeniden talep edilmelidir.", StatusCodes.Status409Conflict);
@@ -274,6 +299,8 @@ internal sealed class PayAdvanceHandler(AppDbContext db, ILedger ledger, IPeriod
             throw new ApiException(ApiErrorCodes.Conflict, "Hane pasif; avans ödenemez.", StatusCodes.Status409Conflict);
         var day = await db.CashDays.FirstOrDefaultAsync(d => d.Status == CashDayStatus.Open, ct)
             ?? throw new ApiException(ApiErrorCodes.CashDayNotOpen, "Açık kasa günü yok; avans ödemesi için önce kasa gününü açın.", StatusCodes.Status409Conflict);
+        if (Modules.Cash.CashRules.IsStale(day.BusinessDate, TurkeyTime.ToLocalDate(now)))
+            throw new ApiException(ApiErrorCodes.CashDayStale, "Açık kasa günü bugüne ait değil; önce önceki kasa gününü kapatıp bugünü açın.", StatusCodes.Status409Conflict);
 
         var entry = await ledger.Append(new LedgerAppendRequest(request.HouseholdId, LedgerDirection.Debit, LedgerCategory.Payout, request.Amount,
             LedgerSources.Advance, request.Id, 0, null, null, null, "Avans ödemesi", now, LedgerPaymentMethod.Cash), ct);
@@ -287,13 +314,78 @@ internal sealed class PayAdvanceHandler(AppDbContext db, ILedger ledger, IPeriod
         request.Status = AdvanceStatus.Paid;
         request.PaidByUserId = me;
         request.PaidAt = now;
+        request.PayClientId = c.ClientRequestId;
         request.LedgerEntryId = entry.EntryId;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
 
         var movements = await db.CashMovements.AsNoTracking().Where(m => m.CashDayId == day.Id).Select(m => new { m.Direction, m.Amount }).ToListAsync(ct);
         var expected = Modules.Cash.CashRules.Expected(day.OpeningAmount, movements.Select(m => (m.Direction, m.Amount)));
-        return new PayAdvanceResultDto((await AdvanceAccess.ToDtos(db, user, [request], now, ct))[0], entry.EntryId, movement.Id, day.Id, expected);
+        return new PayAdvanceResultDto((await AdvanceAccess.ToDtos(db, user, [request], now, ct))[0], entry.EntryId, movement.Id, day.Id, expected, false);
+    }
+}
+
+// ---- Ödemeyi geri alma ----
+public sealed record ReverseAdvancePaymentResultDto(AdvanceRequestDto Advance, Guid ReversalEntryId, Guid CashMovementId, Guid CashDayId, decimal ExpectedCashAfter);
+
+/// <summary>
+/// Ödenmiş avansın ödemesini geri alır (<c>Ledger.Entry.Reverse</c>: muhasebe; cari düzeltme izni, yeni izin açılmadı). Aynı transaction'da: ters cari kayıt
+/// (veresiye iptaliyle aynı dönem kuralı) + kasaya GİRİŞ hareketi (açık ve bugüne ait kasa günü gerekir) + avans durumu Reversed. Gerekçe zorunludur ve
+/// yalnızca personele görünür. Çift geri alma avans kilidiyle engellenir. Genel ters kayıt avans kayıtlarına uygulanmaz (409).
+/// </summary>
+[RequirePermission(Perm.Ledger.EntryReverse)]
+public sealed record ReverseAdvancePaymentCommand(Guid AdvanceId, string Reason) : ICommand<ReverseAdvancePaymentResultDto>;
+
+internal sealed class ReverseAdvancePaymentValidator : AbstractValidator<ReverseAdvancePaymentCommand>
+{
+    public ReverseAdvancePaymentValidator()
+    {
+        RuleFor(x => x.AdvanceId).NotEmpty();
+        RuleFor(x => x.Reason).NotEmpty().MinimumLength(3).MaximumLength(300).WithName("Gerekçe");
+    }
+}
+
+internal sealed class ReverseAdvancePaymentHandler(AppDbContext db, ILedger ledger, IPeriodService periods, ICurrentUser user, IAuditContext audit, TimeProvider time)
+    : ICommandHandler<ReverseAdvancePaymentCommand, ReverseAdvancePaymentResultDto>
+{
+    public async Task<ReverseAdvancePaymentResultDto> Handle(ReverseAdvancePaymentCommand c, CancellationToken ct)
+    {
+        var me = user.UserId!.Value;
+        var head = await db.AdvanceRequests.AsNoTracking().Where(r => r.Id == c.AdvanceId).Select(r => (Guid?)r.HouseholdId).FirstOrDefaultAsync(ct) ?? throw AdvanceAccess.NotFound();
+        audit.OnBehalfOfHouseholdId = head;
+        audit.Note = c.Reason.Trim();
+
+        var now = time.GetUtcNow();
+        await AdvisoryLocks.Acquire(db, AdvisoryLocks.Advance(c.AdvanceId), ct);
+        await periods.EnsureForDate(TurkeyTime.ToLocalDate(now), ct);
+        await AdvisoryLocks.Acquire(db, AdvisoryLocks.CashDesk, ct);
+
+        var request = await db.AdvanceRequests.FirstAsync(r => r.Id == c.AdvanceId, ct); // kilitlerden SONRA taze okuma
+        if (!AdvanceRules.CanTransition(request.Status, AdvanceStatus.Reversed)) throw AdvanceAccess.InvalidState("Ödemeyi geri alma", request.Status);
+        var day = await db.CashDays.FirstOrDefaultAsync(d => d.Status == CashDayStatus.Open, ct)
+            ?? throw new ApiException(ApiErrorCodes.CashDayNotOpen, "Açık kasa günü yok; ödemeyi geri almak için önce kasa gününü açın.", StatusCodes.Status409Conflict);
+        if (Modules.Cash.CashRules.IsStale(day.BusinessDate, TurkeyTime.ToLocalDate(now)))
+            throw new ApiException(ApiErrorCodes.CashDayStale, "Açık kasa günü bugüne ait değil; önce önceki kasa gününü kapatıp bugünü açın.", StatusCodes.Status409Conflict);
+
+        var reason = c.Reason.Trim();
+        var reversal = await LedgerReversal.ReverseFollowingPeriodRule(db, ledger, request.LedgerEntryId!.Value, $"Avans ödemesi geri alma: {reason}", ct);
+        var movement = new CashMovement
+        {
+            Id = Guid.CreateVersion7(), CashDayId = day.Id, Type = CashMovementType.AdvanceReversal, Direction = CashDirection.In, Amount = request.Amount,
+            Description = "Avans ödemesi geri alındı", AdvanceRequestId = request.Id, CreatedByUserId = me, CreatedAt = now,
+        };
+        db.CashMovements.Add(movement);
+        request.Status = AdvanceStatus.Reversed;
+        request.ReversedByUserId = me;
+        request.ReversedAt = now;
+        request.ReverseReason = reason;
+        request.ReversalEntryId = reversal.EntryId;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
+
+        var movements = await db.CashMovements.AsNoTracking().Where(m => m.CashDayId == day.Id).Select(m => new { m.Direction, m.Amount }).ToListAsync(ct);
+        var expected = Modules.Cash.CashRules.Expected(day.OpeningAmount, movements.Select(m => (m.Direction, m.Amount)));
+        return new ReverseAdvancePaymentResultDto((await AdvanceAccess.ToDtos(db, user, [request], now, ct))[0], reversal.EntryId, movement.Id, day.Id, expected);
     }
 }
 

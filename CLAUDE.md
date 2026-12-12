@@ -277,7 +277,8 @@ Projede 2 farklı bildirim türü olacaktır:
 * Avans: talep → onay → kasiyer ödemesi ayrı durumlardır; kasa hareketleri günlük kasa sayımıyla tutarlı olmalıdır.
 * *(2026-12-12, kullanıcı kararları)* **Veresiye** fiş toplamı olarak girilir (hane + tutar + fiş no/açıklama); ürün/barkod detayı mevcut alışveriş uygulamasında kalır.
 * **Avans tutarına sınır yoktur;** onaylayan kişi hanenin güncel bakiyesini ve dönemin süt alacağını görerek karar verir. Avans cari hesaba **kasiyer ödediğinde** yazılır.
-* Onaylanıp **7 gün içinde ödenmeyen avans** otomatik iptal olur (süre ayarlanabilir), çiftçiye bildirim gider.
+* Onaylanıp **7 gün içinde ödenmeyen avans** otomatik iptal olur (süre ayarlanabilir; süre N. günün sonunda, Türkiye saatiyle 23:59'da dolar), çiftçiye bildirim gider. Avans SMS'lerinde tutar yazmaz.
+* Onaylayan (avans onay yetkisi olan), henüz ödenmemiş onaylı avansı gerekçeyle iptal edebilir. Ödenmiş avans yalnızca ayrı **"avans ödemesini geri al"** işlemiyle geri alınır (ters cari kayıt + kasaya giriş + avans durumu birlikte, gerekçe zorunlu); genel ters kayıt avans kayıtlarına uygulanmaz.
 * **Kasa** yalnızca bu sistemin nakdini kapsar: gün açılış tutarı + avans ödemeleri + elle girilen giriş/çıkışlar; gün sonu sayımı farkı kaydeder. Alışveriş merkezinin peşin satışları mevcut uygulamada kalır.
 
 ### Kimlik Doğrulama Ekleri

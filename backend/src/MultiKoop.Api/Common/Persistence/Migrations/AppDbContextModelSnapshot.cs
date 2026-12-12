@@ -342,6 +342,10 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("paid_by_user_id");
 
+                    b.Property<Guid?>("PayClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pay_client_id");
+
                     b.Property<DateTimeOffset>("RequestedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("requested_at");
@@ -349,6 +353,23 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.Property<Guid>("RequestedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by_user_id");
+
+                    b.Property<Guid?>("ReversalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_entry_id");
+
+                    b.Property<string>("ReverseReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reverse_reason");
+
+                    b.Property<DateTimeOffset?>("ReversedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reversed_at");
+
+                    b.Property<Guid?>("ReversedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversed_by_user_id");
 
                     b.Property<bool>("SelfApproved")
                         .HasColumnType("boolean")
@@ -388,6 +409,9 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.HasIndex("RequestedByUserId")
                         .HasDatabaseName("ix_advance_requests_requested_by_user_id");
 
+                    b.HasIndex("ReversedByUserId")
+                        .HasDatabaseName("ix_advance_requests_reversed_by_user_id");
+
                     b.HasIndex("HouseholdId", "RequestedAt")
                         .HasDatabaseName("ix_advance_requests_household_id_requested_at");
 
@@ -398,9 +422,11 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_advance_requests_amount", "amount > 0");
 
-                            t.HasCheckConstraint("ck_advance_requests_approved", "status NOT IN ('Approved', 'Paid') OR (expires_at IS NOT NULL AND decided_by_user_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_advance_requests_approved", "status NOT IN ('Approved', 'Paid', 'Reversed') OR (expires_at IS NOT NULL AND decided_by_user_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_advance_requests_paid", "(status = 'Paid') = (paid_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_advance_requests_paid", "(status IN ('Paid', 'Reversed')) = (paid_at IS NOT NULL AND ledger_entry_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_advance_requests_reversed", "(status = 'Reversed') = (reversed_at IS NOT NULL AND reversal_entry_id IS NOT NULL AND reversed_by_user_id IS NOT NULL AND reverse_reason IS NOT NULL)");
                         });
                 });
 
@@ -806,6 +832,16 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("failed_at");
 
+                    b.Property<string>("FallbackBody")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("fallback_body");
+
+                    b.Property<string>("FallbackTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("fallback_title");
+
                     b.Property<DateTimeOffset?>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_attempt_at");
@@ -945,10 +981,20 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("opening_amount");
 
+                    b.Property<decimal?>("OpeningDifference")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("opening_difference");
+
                     b.Property<string>("OpeningNote")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("opening_note");
+
+                    b.Property<decimal?>("PreviousClosingAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("previous_closing_amount");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1035,11 +1081,6 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_cash_movements");
 
-                    b.HasIndex("AdvanceRequestId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_cash_movements_advance")
-                        .HasFilter("advance_request_id IS NOT NULL");
-
                     b.HasIndex("ClientId")
                         .IsUnique()
                         .HasDatabaseName("ux_cash_movements_client")
@@ -1048,6 +1089,11 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_cash_movements_created_by_user_id");
 
+                    b.HasIndex("AdvanceRequestId", "Type")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cash_movements_advance")
+                        .HasFilter("advance_request_id IS NOT NULL");
+
                     b.HasIndex("CashDayId", "CreatedAt")
                         .HasDatabaseName("ix_cash_movements_cash_day_id_created_at");
 
@@ -1055,7 +1101,7 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_cash_movements_amount", "amount > 0");
 
-                            t.HasCheckConstraint("ck_cash_movements_type", "(type = 'ManualIn' AND direction = 'In' AND advance_request_id IS NULL AND description IS NOT NULL) OR (type = 'ManualOut' AND direction = 'Out' AND advance_request_id IS NULL AND description IS NOT NULL) OR (type = 'AdvancePayout' AND direction = 'Out' AND advance_request_id IS NOT NULL)");
+                            t.HasCheckConstraint("ck_cash_movements_type", "(type = 'ManualIn' AND direction = 'In' AND advance_request_id IS NULL AND description IS NOT NULL) OR (type = 'ManualOut' AND direction = 'Out' AND advance_request_id IS NULL AND description IS NOT NULL) OR (type = 'AdvancePayout' AND direction = 'Out' AND advance_request_id IS NOT NULL) OR (type = 'AdvanceReversal' AND direction = 'In' AND advance_request_id IS NOT NULL)");
                         });
                 });
 
@@ -2918,6 +2964,12 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_advance_requests_users_requested_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReversedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_advance_requests_users_reversed_by_user_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Advance.Domain.AdvanceSettings", b =>
