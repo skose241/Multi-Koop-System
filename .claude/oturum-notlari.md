@@ -9,14 +9,46 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-11):** Faz 0–5 tamam ve main'de (PR #1–#10); yarım iş yok. Yeni işe main'den yeni dal açarak başla. Testler: backend birim 424, entegrasyon 296, mobil 332.
-2. **Sıradaki: Faz 6 — Alışveriş Merkezi ve Avans** (`docs/yol-haritasi.md`). Kullanıcı henüz başlama onayı vermedi: önce planı ve gereken kararları çıkar, onaydan sonra kod yaz. Bu fazdan itibaren her modül web + mobil birlikte geliştirilir.
+1. **Durum (2026-12-13):** Faz 6'nın 1. parçası (veresiye, avans, kasa: backend + web) `faz-6-alisveris-avans` dalında hazır, gönderildi; CI yeşil (son commit a4e899a). **PR henüz açılmadı.** Kullanıcıdan web ekranlarını tarayıcıda denemesi istendi (deneme sırası aşağıdaki 2026-12-12/13 oturumunda). Kullanıcı "tamam" deyince PR'ı aç ve birleştir.
+2. **Sonra: Faz 6 2. parça — mobil** (mobile-agent): çiftçi avans talebi + durum + kendi bekleyen talebini iptal; cari ekranında alışveriş borçları; kasiyer mobilde veresiye + avans ödemesi. Ardından doğrulama → reviewer → telefonda deneme → PR.
+3. Testler (son tam koşu): backend birim 493, entegrasyon 330 (+ CarryOver düzeltmesi sonrası CI yeşil), web vitest 401, mobil 332.
 
 **Telefonda çalıştırma:** artık Expo Go değil, telefonda kurulu kendi uygulamamız (EAS `development` derlemesi; proje `@skose241/multikoop-mobile`). Terminaller: API `dotnet run --project src/MultiKoop.Api --launch-profile http` (backend), `npm run telefon` (mobile), `npm run dev` (web). Yeni native paket eklenince yeniden derlemek gerekir: `npx eas-cli build --profile development --platform android`. `google-services.json` yalnızca bilgisayarda (`mobile/`) ve EAS değişkeninde; depo herkese açık olduğu için repoya konmaz. Firebase gizli anahtarı yalnızca Expo hesabında.
 
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
 
 **Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`; program yolu `C:\Users\koses\AppData\Local\Programs\DockerDesktop\`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Test telefonu: Samsung SM-A325F, Android 13, Multi-Koop deneme uygulaması kurulu. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); çiftçiler `NationalId.Complete("3000000"+i:00)` / `555000010i`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+
+---
+
+## 2026-12-12/13 — Oturum: Oturum üst sınırı, Expo token, Faz 6 (1. parça: backend + web)
+
+### Yapılanlar
+* Kullanıcı .NET güncellemesini ve eski Firebase dosyasının silinmesini tamamladı.
+* **Refresh "yanıt kayboldu" üst sınırı:** `Auth:Refresh:LostResponseMaxDays = 7`; daha eski token sessizce reddedilir (çalınma sayılmaz, cihaz tanınır kalır). Testler eklendi, README ve CLAUDE.md güncellendi. PR #11 birleşti.
+* **Expo push erişim anahtarı:** kullanıcı ortam değişkeni olarak tanımladı (`Push__ExpoAccessToken`); değer sohbete/repoya yazılmadı. Kullanıcı Enhanced Security ile push'un çalıştığını doğruladı.
+* **Faz 6 planı ve kararları** üç soru turunda alındı, CLAUDE.md "Diğer Modüller"e işlendi.
+* **Faz 6 backend** (backend-agent): `Modules/Shop` (veresiye), `Modules/Advance` (talep/onay/red/iptal/ödeme/ödemeyi geri alma, süre dolumu işçisi, ayarlar), `Modules/Cash` (gün aç/kapa, giriş/çıkış hareketi, raporlar); `SmsKind.Notice` (günlük kişi başı 5, kota dolarsa uygulama içi bildirime düşer); yeni izinler Cash.Day.Manage, Cash.Movement.Create, Cash.Report.View, Credit.Sale.CreateAnyDate; cari dökümde `source` filtresi ve `canReverse`; 3 migration (`Faz6_AlisverisAvansKasa`, `Faz6_AvansDuzeltmeleri`, `Faz6_VeresiyeTarihIzni`). `docs/roller-ve-izinler.md` güncellendi.
+* **Faz 6 web** (web-agent): veresiye formu/listesi, avans detay ve talep ekranı, kasa ekranları (aç/kapa, hareket, avans ödeme; kuruş hesabı BigInt), Dönemler sayfasında avans süre ayarı, cari dökümde kaynak filtresi ve ters kayıt düğmesi. Mobil API tipleri yeniden üretildi.
+* Üç reviewer turu; bulunan hatalar düzeltildi (son tur: dönem devri satırında yanlışlıkla çıkan "Ters çevir" düğmesi → `LedgerReversibility` saf sınıfı + 9 birim test).
+* Commit'ler: 3d9de05, 671b806, 9745d22, fd1d29f, a4e899a. Dal gönderildi, CI yeşil. PR açılmadı (kullanıcının tarayıcı denemesi bekleniyor).
+
+### Alınan kararlar (kullanıcı)
+* Oturum üst sınırı 7 gün, sonrası sessiz red.
+* Veresiye fiş toplamı; avansa tutar sınırı yok, onaylayan bakiye + süt alacağını görür; avans deftere ödenince yazılır.
+* Onaylı ödenmemiş avans 7. günün sonunda (TR 23:59) düşer, süre ayarlanabilir; avans SMS'lerinde tutar yok.
+* Onaylayan ödenmemiş onaylı avansı gerekçeyle iptal eder; ödenmiş avans yalnızca ayrı "avans ödemesini geri al" ile; genel ters kayıt avansa uygulanmaz.
+* Kasada beklenen nakitten büyük avans ödemesi engellenir; kasa yalnızca bu sistemin nakdi.
+* Kasiyer veresiyeyi en çok 2 gün geri girer, daha eskisini muhasebe açık dönemde girer.
+* İptal gerekçesi yalnızca personel iptalinde zorunlu.
+
+### Claude'un seçtikleri (kullanıcıya söylendi)
+* Avans süre ayarı YK'nın dönem ayarı izniyle (Settlement.PeriodSettings.Manage); ödeme geri alma Ledger.Entry.Reverse izniyle; kasa raporunu muhasebe + YK görür.
+
+### Açık konular / Sıradaki adımlar
+* **Kullanıcının tarayıcı denemesi:** API'yi yeniden başlat (yeni migration + izin önbelleği). Demo personel: kasiyer `40000000082`/`5550000200`, muhasebe `40000000150`/`5550000201`, YK `40000000228`/`5550000202` (TC'ler hesapla üretildi, girişle doğrulanmadı). Demo veresiye/avans verisi yok, elle girilir. Deneme sırası: kasiyer gün aç → veresiye (aynı fiş no tekrarı) → muhasebe avans talebi + onay → kasiyer öde (kasa yetersizse engel, elle giriş sonra öde) → gün sonu kapanış → muhasebe eski tarihli veresiye + avans ödemesini geri al (kasa günü açık olmalı) → cari döküm kaynak filtresi → YK avans süre ayarı ve kasa raporları.
+* Bilerek bırakılan küçük eksikler: orijinal kayıt dökümün başka sayfasındaysa ters kayıt satırında kaynak etiketi çıkmıyor; hiç dönem yokken çok eski tarihli veresiye (pratikte olası değil); yalnızca Credit.Sale.CreateAnyDate izni olan kullanıcı satış listesini göremiyor.
+* Önceden kalanlar: telefondaki veri şifrelemesi (gerçek demo öncesi); `GetMyAnimal` tutar izni; süt düzeltme ucuna tekrar koruması; pasif hane için ayrı hata kodu; push test boşlukları.
 
 ---
 

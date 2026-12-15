@@ -25,6 +25,7 @@ public sealed record BalanceSummaryDto(decimal CarryIn, decimal MilkEarnings, de
 
 /// <param name="SignedAmount">Alacak +, borç -.</param>
 /// <param name="IsReversed">Bu kayıt için bir ters kayıt yazılmış.</param>
+/// <param name="CanReverse">Çağıran bu kaydı genel ters kayıt yoluyla geri alabilir mi: ters kayıt izni var; kayıt ters kayıt değil, henüz ters çevrilmemiş, dönem devri değil, avans ödemesi değil (avans: "ödemeyi geri al") ve süt kaydından doğmamış (süt düzeltmesi). Ters kayıt satırlarının <c>sourceModule</c> değeri "Ledger"dır.</param>
 /// <param name="ReversesEntryId">Bu bir ters kayıtsa, düzelttiği kaydın kimliği.</param>
 /// <param name="ReversesEntryOccurredAt">Bu bir ters kayıtsa, düzelttiği kaydın işlem zamanı (başvuru için).</param>
 /// <param name="Description">Kendi kapsamındaki (çiftçi) dökümde ters kayıtlar için genel "Düzeltme kaydı"; muhasebe gerekçesi yalnızca mali izinli personele döner.</param>
@@ -32,7 +33,7 @@ public sealed record BalanceSummaryDto(decimal CarryIn, decimal MilkEarnings, de
 public sealed record LedgerEntryDto(
     Guid Id, DateTimeOffset OccurredAt, LedgerCategory Category, string CategoryLabel, LedgerDirection Direction, decimal Amount, decimal SignedAmount,
     LedgerUnit? Unit, decimal? Quantity, decimal? UnitPrice, LedgerPaymentMethod? PaymentMethod, string SourceModule, string? Description,
-    Guid? ActorUserId, string? ActorName, Guid? ReversesEntryId, DateTimeOffset? ReversesEntryOccurredAt, bool IsReversed, DateTimeOffset CreatedAt);
+    Guid? ActorUserId, string? ActorName, Guid? ReversesEntryId, DateTimeOffset? ReversesEntryOccurredAt, bool IsReversed, DateTimeOffset CreatedAt, bool CanReverse);
 
 public sealed record StatementDto(LedgerHouseholdDto Household, PeriodDto? Period, BalanceSummaryDto Summary, PagedResult<LedgerEntryDto> Entries);
 
@@ -74,9 +75,12 @@ internal static class LedgerAccess
 }
 
 // ---- Hane cari hesap dökümü ----
-/// <summary>Dönem boşsa şimdiki dönem. Kayıtlar eskiden yeniye sıralıdır (<c>NewestFirst</c> ile yeniden eskiye). Çiftçi yalnızca kendi hanesini görür (başkası 404).</summary>
+/// <summary>
+/// Dönem boşsa şimdiki dönem. Kayıtlar eskiden yeniye sıralıdır (<c>NewestFirst</c> ile yeniden eskiye). Çiftçi yalnızca kendi hanesini görür (başkası 404).
+/// <c>Source</c> verilirse yalnızca o kaynak modülün kayıtları (ve onların ters kayıtları) listelenir (örn. "Shop" = veresiye alışveriş; "Advance" = avans ödemesi); dönem özeti süzülmez.
+/// </summary>
 [RequirePermission(Perm.Ledger.View, Perm.Ledger.ViewOwn)]
-public sealed record GetHouseholdStatementQuery(Guid HouseholdId, Guid? PeriodId, int Page = 1, int PageSize = 50, bool NewestFirst = false) : IQuery<StatementDto>;
+public sealed record GetHouseholdStatementQuery(Guid HouseholdId, Guid? PeriodId, int Page = 1, int PageSize = 50, bool NewestFirst = false, string? Source = null) : IQuery<StatementDto>;
 
 internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser user, IPeriodService periods, TimeProvider time)
     : IQueryHandler<GetHouseholdStatementQuery, StatementDto>
@@ -93,6 +97,12 @@ internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser
 
         var summary = SettlementCalculator.CalculateOne(q.HouseholdId, await LedgerAggregates.ForPeriod(db, period.Id, q.HouseholdId, ct));
         var query = db.LedgerEntries.AsNoTracking().Where(e => e.HouseholdId == q.HouseholdId && e.PeriodId == period.Id);
+        if (!string.IsNullOrWhiteSpace(q.Source))
+        {
+            var source = q.Source.Trim();
+            if (!LedgerSources.All.Contains(source)) throw new ApiException(ApiErrorCodes.BadRequest, "Geçersiz kaynak modül.");
+            query = query.Where(e => e.SourceModule == source || (e.ReversesEntryId != null && db.LedgerEntries.Any(o => o.Id == e.ReversesEntryId && o.SourceModule == source)));
+        }
         var total = await query.CountAsync(ct);
         var ordered = q.NewestFirst
             ? query.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
@@ -108,17 +118,22 @@ internal sealed class GetHouseholdStatementHandler(AppDbContext db, ICurrentUser
             .Select(e => e.ReversesEntryId!.Value).ToListAsync(ct)).ToHashSet();
 
         var reversesIds = rows.Where(r => r.ReversesEntryId != null).Select(r => r.ReversesEntryId!.Value).Distinct().ToList();
-        var originalDates = await db.LedgerEntries.AsNoTracking().Where(e => reversesIds.Contains(e.Id)).Select(e => new { e.Id, e.OccurredAt })
-            .ToDictionaryAsync(x => x.Id, x => x.OccurredAt, ct);
+        var originals = await db.LedgerEntries.AsNoTracking().Where(e => reversesIds.Contains(e.Id)).Select(e => new { e.Id, e.OccurredAt, e.SourceModule })
+            .ToDictionaryAsync(x => x.Id, ct);
 
         // Kapsam: yalnızca mali izinli personel (Ledger.View) muhasebe gerekçesini ve işlemi yapanın kimliğini (GUID) görür;
         // çiftçi kendi dökümünde ters kayıtlar için genel metin ve düzelttiği kaydın başvurusunu görür (işlemi yapanın adı yine görünür).
         var full = user.ScopeFor(Perm.Ledger.View, Perm.Ledger.ViewOwn) == AccessScope.All;
-        var items = rows.Select(e => new LedgerEntryDto(e.Id, e.OccurredAt, e.Category, LedgerAggregates.CategoryLabel(e.Category), e.Direction, e.Amount, e.SignedAmount,
+        var mayReverse = user.HasPermission(Perm.Ledger.EntryReverse);
+        var milkIds = rows.Where(r => r.SourceModule == LedgerSources.Milk).Select(r => r.SourceRecordId).Distinct().ToList();
+        var milkBound = milkIds.Count == 0 ? new HashSet<Guid>() : (await db.MilkRecords.AsNoTracking().Where(m => milkIds.Contains(m.Id)).Select(m => m.Id).ToListAsync(ct)).ToHashSet();
+        var items = rows.Select(e => new LedgerEntryDto(e.Id, e.OccurredAt, e.Category, LedgerLabels.EntryLabel(e.Category, e.ReversesEntryId is { } orig && originals.TryGetValue(orig, out var o) ? o.SourceModule : e.SourceModule), e.Direction, e.Amount, e.SignedAmount,
             e.Unit, e.Quantity, e.UnitPrice, e.PaymentMethod, e.SourceModule,
             full || e.ReversesEntryId is null ? e.Description : "Düzeltme kaydı",
             full ? e.ActorUserId : null, e.ActorUserId is { } a ? names.GetValueOrDefault(a) : null,
-            e.ReversesEntryId, e.ReversesEntryId is { } rid ? originalDates.GetValueOrDefault(rid) : null, reversed.Contains(e.Id), e.CreatedAt)).ToList();
+            e.ReversesEntryId, e.ReversesEntryId is { } rid && originals.TryGetValue(rid, out var od) ? od.OccurredAt : null, reversed.Contains(e.Id), e.CreatedAt,
+            mayReverse && LedgerReversibility.CanReverseGenerally(e.Category, e.SourceModule, e.ReversesEntryId is not null, reversed.Contains(e.Id),
+                milkBound.Contains(e.SourceRecordId)))).ToList();
         return new StatementDto(household, LedgerAccess.ToDto(period), BalanceSummaryDto.From(summary), new PagedResult<LedgerEntryDto>(items, page, size, total));
     }
 }
@@ -199,7 +214,7 @@ internal sealed class ReverseLedgerEntryValidator : AbstractValidator<ReverseLed
     }
 }
 
-internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger, IAuditContext audit)
+internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger, IPeriodService periods, IAuditContext audit, ICurrentUser user, TimeProvider time)
     : ICommandHandler<ReverseLedgerEntryCommand, LedgerEntryIdResult>
 {
     public async Task<LedgerEntryIdResult> Handle(ReverseLedgerEntryCommand c, CancellationToken ct)
@@ -212,7 +227,23 @@ internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger,
             throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir süt kaydından doğdu; düzeltmek için süt kaydı düzeltmesini kullanın.", StatusCodes.Status409Conflict);
         audit.OnBehalfOfHouseholdId = household; // "kim adına": düzeltilen kaydın hanesi (başarısız denemede de görünür)
         audit.Note = c.Reason.Trim();
-        var result = await ledger.Reverse(c.EntryId, c.Reason, ct);
+        // Avans ödemesinin defter kaydı avans/kasa ile birlikte tutarlı kalmalı: yalnızca "avans ödemesini geri al" işlemiyle düzeltilir.
+        if (found.SourceModule == LedgerSources.Advance)
+            throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir avans ödemesinden doğdu; düzeltmek için \"avans ödemesini geri al\" işlemini kullanın.", StatusCodes.Status409Conflict);
+        // Veresiye satışın ters kaydı satış kaydını da iptal işaretler (satış listesi ile defter ayrışmasın). Satışın kilidi, defter kilitlerinden ÖNCE alınır.
+        // Kilit sırası (AdvisoryLocks): önce dönem hazırlama, sonra kaynak kilitleri.
+        await periods.EnsureForDate(TurkeyTime.ToLocalDate(time.GetUtcNow()), ct);
+        var sale = found.SourceModule == LedgerSources.Shop ? await db.CreditSales.AsNoTracking().Where(s => s.Id == found.SourceRecordId).Select(s => new { s.ClientId }).FirstOrDefaultAsync(ct) : null;
+        if (sale is not null) await AdvisoryLocks.Acquire(db, AdvisoryLocks.ShopSale(sale.ClientId), ct);
+        var result = sale is not null ? await LedgerReversal.ReverseFollowingPeriodRule(db, ledger, c.EntryId, c.Reason, ct) : await ledger.Reverse(c.EntryId, c.Reason, ct); // veresiye: iptalle aynı dönem kuralı
+        if (sale is not null)
+        {
+            var row = await db.CreditSales.FirstAsync(s => s.Id == found.SourceRecordId, ct);
+            row.CancelledAt = time.GetUtcNow();
+            row.CancelledByUserId = user.UserId;
+            row.CancelReason = c.Reason.Trim();
+            row.ReversalEntryId = result.EntryId;
+        }
         return new LedgerEntryIdResult(result.EntryId);
     }
 }

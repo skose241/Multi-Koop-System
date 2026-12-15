@@ -109,6 +109,10 @@ public static class PushText
         NotificationTypes.PriceChanged => ("Fiyatlar", "Bir fiyat güncellendi."),
         NotificationTypes.PriceChangeVoided => ("Fiyatlar", "Bir fiyat değişikliği iptal edildi."),
         NotificationTypes.VetReminder => ("Veteriner", "Yaklaşan bir veteriner kontrolünüz var."),
+        NotificationTypes.AdvanceApproved => ("Avans", "Avans talebiniz onaylandı."),
+        NotificationTypes.AdvanceRejected => ("Avans", "Avans talebiniz reddedildi."),
+        NotificationTypes.AdvanceExpired => ("Avans", "Onaylı avansınızın süresi doldu."),
+        NotificationTypes.AdvanceCancelled => ("Avans", "Avans talebiniz iptal edildi."),
         NotificationTypes.UnrecognizedDeviceAttempt or NotificationTypes.PinInvalidated or NotificationTypes.SessionTheftSuspected
             => ("Güvenlik uyarısı", "Hesabınızla ilgili bir uyarı var. Uygulamayı açın."),
         _ => Fallback,

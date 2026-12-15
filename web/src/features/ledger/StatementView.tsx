@@ -13,7 +13,7 @@ import { BalanceTag, CREDIT_COLOR, Money, SignedMoney } from '../../components/M
 import { describeError } from '../../lib/errorMessages';
 import { formatDate, formatQuantity, formatUnitPrice, toNumber } from '../../lib/format';
 import { periodLabel } from '../../lib/period';
-import { paymentMethodLabel, unitLabel } from './labels';
+import { SOURCE_FILTER_OPTIONS, paymentMethodLabel, sourceTagLabel, unitLabel } from './labels';
 import { ReverseEntryModal } from './ReverseEntryModal';
 
 const PAGE_SIZE = 20;
@@ -85,6 +85,7 @@ export function StatementView({ householdId }: { householdId: string }) {
   const { hasPermission } = useAuth();
   const canReverse = hasPermission(P.LedgerEntryReverse);
   const [periodId, setPeriodId] = useState<string | undefined>(undefined);
+  const [source, setSource] = useState<string | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [reversing, setReversing] = useState<LedgerEntryDto | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export function StatementView({ householdId }: { householdId: string }) {
     page,
     pageSize: PAGE_SIZE,
     ...(periodId ? { periodId } : {}),
+    ...(source ? { source } : {}),
   });
 
   const periodOptions = overview.data
@@ -114,6 +116,12 @@ export function StatementView({ householdId }: { householdId: string }) {
     : [];
 
   const entries = statement.data?.data.entries.items ?? [];
+  // Ters kayıtların kaynağı "Ledger"dır; etiket için orijinal kaydın kaynağı (aynı sayfadaysa) kullanılır.
+  const byId = new Map(entries.map((x) => [x.id, x]));
+  const sourceOf = (e: LedgerEntryDto): string =>
+    e.reversesEntryId
+      ? (byId.get(e.reversesEntryId)?.sourceModule ?? e.sourceModule)
+      : e.sourceModule;
   // Ters çevrilen kayıt ile onun ters kaydı birlikte vurgulanır.
   const linked = new Set<string>();
   if (hovered) {
@@ -155,6 +163,19 @@ export function StatementView({ householdId }: { householdId: string }) {
             setPage(1);
           }}
           aria-label="Dönem"
+        />
+        <span>Kaynak:</span>
+        <Select
+          style={{ minWidth: 200 }}
+          placeholder="Tüm kayıtlar"
+          allowClear
+          value={source}
+          options={SOURCE_FILTER_OPTIONS}
+          onChange={(v: string | undefined) => {
+            setSource(v);
+            setPage(1);
+          }}
+          aria-label="Kaynak"
         />
         {statement.data?.data.period && (
           <Tag>
@@ -206,6 +227,9 @@ export function StatementView({ householdId }: { householdId: string }) {
                 </span>
                 {e.description && <span style={{ color: '#8c8c8c' }}>{e.description}</span>}
                 <Space size={4} wrap>
+                  {sourceTagLabel(sourceOf(e)) && (
+                    <Tag color="blue">{sourceTagLabel(sourceOf(e))}</Tag>
+                  )}
                   {e.reversesEntryId && (
                     <Tag color="orange">
                       Düzeltme kaydı · düzeltilen kayıt: {formatDate(e.reversesEntryOccurredAt)}
@@ -241,9 +265,9 @@ export function StatementView({ householdId }: { householdId: string }) {
             ? [
                 {
                   title: '',
-                  width: 130,
+                  width: 160,
                   render: (_: unknown, e: LedgerEntryDto) =>
-                    !e.isReversed && !e.reversesEntryId && e.category !== 'CarryOver' ? (
+                    e.canReverse ? (
                       <Button
                         size="small"
                         icon={<RollbackOutlined />}
@@ -251,6 +275,9 @@ export function StatementView({ householdId }: { householdId: string }) {
                       >
                         Ters çevir
                       </Button>
+                    ) : e.sourceModule === 'Advance' && !e.isReversed && !e.reversesEntryId ? (
+                      // Avans kayıtları genel ters kayıtla düzeltilmez (409); ayrı işlem kullanılır.
+                      <span style={{ color: '#8c8c8c' }}>Avans ekranından geri alınır</span>
                     ) : null,
                 },
               ]

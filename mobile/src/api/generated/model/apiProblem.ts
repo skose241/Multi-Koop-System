@@ -22,6 +22,10 @@ export interface ApiProblem {
   code: ApiErrorCode;
   /** Yalnızca süt kaydı çakışmasında (milk_record_exists / client_id_conflict): mevcut kaydın bilgisi. */
   existingRecord?: ApiProblemExistingRecord;
+  /** Yalnızca advance_open_exists yanıtında: hanenin mevcut açık (beklemede/onaylı) avans talebinin kimliği. */
+  existingAdvanceId?: string;
+  /** Yalnızca receipt_no_exists yanıtında: aynı fiş numaralı mevcut veresiye satışın kimliği. */
+  existingSaleId?: string;
   /** Yalnızca doğrulama hatalarında: alan adı (camelCase) -> mesajlar. */
   errors?: ApiProblemErrors;
 }

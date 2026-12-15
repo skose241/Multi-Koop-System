@@ -77,6 +77,16 @@ public static class ApiProblemOpenApi
                             ["recordedByMe"] = new OpenApiSchema { Type = JsonSchemaType.Boolean },
                         },
                     },
+                    ["existingAdvanceId"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String, Format = "uuid",
+                        Description = "Yalnızca advance_open_exists yanıtında: hanenin mevcut açık (beklemede/onaylı) avans talebinin kimliği.",
+                    },
+                    ["existingSaleId"] = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String, Format = "uuid",
+                        Description = "Yalnızca receipt_no_exists yanıtında: aynı fiş numaralı mevcut veresiye satışın kimliği.",
+                    },
                     ["errors"] = new OpenApiSchema
                     {
                         Type = JsonSchemaType.Object,

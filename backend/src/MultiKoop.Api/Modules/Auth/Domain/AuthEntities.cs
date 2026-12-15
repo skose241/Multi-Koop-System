@@ -109,7 +109,8 @@ public sealed class OtpRequestJob
     public DateTimeOffset? NextAttemptAt { get; set; }
 }
 
-public enum SmsKind { Otp, Alert }
+/// <summary>Otp: doğrulama kodu; Alert: güvenlik uyarısı; Notice: iş bildirimi (avans onay/red/süre dolumu gibi sonuç bildirimleri).</summary>
+public enum SmsKind { Otp, Alert, Notice }
 
 /// <summary>Gönderilmeyi bekleyen uyarı SMS'i (içerik kişisel veri taşımaz; telefon gönderim anında kişiden çözülür).</summary>
 public sealed class SmsOutboxItem
@@ -118,6 +119,10 @@ public sealed class SmsOutboxItem
     public Guid PersonId { get; set; }
     public string Type { get; set; } = "";
     public string Text { get; set; } = "";
+
+    /// <summary>İş bildirimlerinde (avans sonucu): SMS gönderilemezse (kota dolu / kalıcı hata) aynı bildirimin uygulama içi karşılığı (başlık/metin).</summary>
+    public string? FallbackTitle { get; set; }
+    public string? FallbackBody { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ProcessedAt { get; set; }
     public int Attempts { get; set; }

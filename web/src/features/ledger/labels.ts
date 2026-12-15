@@ -30,3 +30,19 @@ export const MODULE_LABEL: Record<string, string> = {
 export function moduleLabel(code: string): string {
   return MODULE_LABEL[code] ?? code;
 }
+
+/** Cari dökümde kaynak süzgeci (sunucudaki `source` değerleri). */
+export const SOURCE_FILTER_OPTIONS = [
+  { value: 'Milk', label: 'Süt' },
+  { value: 'Shop', label: 'Veresiye alışveriş' },
+  { value: 'Advance', label: 'Avans' },
+  { value: 'Settlement', label: 'Hakediş / ödeme' },
+  { value: 'OpeningBalance', label: 'Açılış bakiyesi' },
+];
+
+/** Kayıt etiketi: kaynak modüle göre ("Avans ödemesi", "Veresiye alışveriş"); yoksa null. */
+export function sourceTagLabel(sourceModule: string): string | null {
+  if (sourceModule === 'Advance') return 'Avans ödemesi';
+  if (sourceModule === 'Shop') return 'Veresiye alışveriş';
+  return null;
+}

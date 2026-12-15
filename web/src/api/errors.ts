@@ -13,6 +13,8 @@ export interface ApiErrorInit extends Partial<Pick<ApiProblem, 'title' | 'detail
   code?: ApiErrorClientCode;
   fieldErrors?: ApiFieldErrors;
   existingRecord?: ApiProblemExistingRecord;
+  existingAdvanceId?: string;
+  existingSaleId?: string;
 }
 
 /** Backend ProblemDetails yanıtından üretilen tipli hata. */
@@ -25,6 +27,10 @@ export class ApiError extends Error {
   readonly fieldErrors: ApiFieldErrors;
   /** Süt kaydı çakışmalarında (409) sunucunun gönderdiği mevcut kayıt özeti. */
   readonly existingRecord?: ApiProblemExistingRecord;
+  /** advance_open_exists: hanenin mevcut açık avans talebi. */
+  readonly existingAdvanceId?: string;
+  /** receipt_no_exists: aynı fiş numaralı mevcut veresiye satış. */
+  readonly existingSaleId?: string;
 
   constructor(init: ApiErrorInit) {
     super(init.detail ?? init.title ?? `API hatası (${init.status})`);
@@ -36,6 +42,8 @@ export class ApiError extends Error {
     this.traceId = init.traceId;
     this.fieldErrors = init.fieldErrors ?? {};
     this.existingRecord = init.existingRecord;
+    this.existingAdvanceId = init.existingAdvanceId;
+    this.existingSaleId = init.existingSaleId;
   }
 
   /** Ağa hiç ulaşılamadığını (status 0) belirtir. */
@@ -58,6 +66,9 @@ export class ApiError extends Error {
           b.existingRecord && typeof b.existingRecord === 'object'
             ? (b.existingRecord as ApiProblemExistingRecord)
             : undefined,
+        existingAdvanceId:
+          typeof b.existingAdvanceId === 'string' ? b.existingAdvanceId : undefined,
+        existingSaleId: typeof b.existingSaleId === 'string' ? b.existingSaleId : undefined,
       });
     }
     return new ApiError({ status });

@@ -46,4 +46,5 @@ export interface LedgerEntryDto {
   reversesEntryOccurredAt: string | null;
   isReversed: boolean;
   createdAt: string;
+  canReverse: boolean;
 }

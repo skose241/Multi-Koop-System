@@ -14,4 +14,5 @@ export type GetHouseholdStatementParams = {
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   pageSize?: number | string;
   newestFirst?: boolean;
+  source?: string;
 };

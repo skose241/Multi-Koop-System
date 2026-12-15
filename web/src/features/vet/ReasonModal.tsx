@@ -13,6 +13,7 @@ export function ReasonModal({
   okText,
   danger,
   reasonLabel = 'Gerekçe',
+  optional = false,
   onSubmit,
   onClose,
 }: {
@@ -22,6 +23,8 @@ export function ReasonModal({
   okText: string;
   danger?: boolean;
   reasonLabel?: string;
+  /** true ise gerekçe isteğe bağlıdır (boşsa '' gönderilir). */
+  optional?: boolean;
   onSubmit: (reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -32,6 +35,7 @@ export function ReasonModal({
         okText={okText}
         danger={danger}
         reasonLabel={reasonLabel}
+        optional={optional}
         onSubmit={onSubmit}
         onClose={onClose}
       />
@@ -44,6 +48,7 @@ function ReasonForm({
   okText,
   danger,
   reasonLabel,
+  optional,
   onSubmit,
   onClose,
 }: {
@@ -51,6 +56,7 @@ function ReasonForm({
   okText: string;
   danger?: boolean;
   reasonLabel: string;
+  optional: boolean;
   onSubmit: (reason: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -63,7 +69,7 @@ function ReasonForm({
     setError(null);
     setPending(true);
     try {
-      await onSubmit(v.reason.trim());
+      await onSubmit((v.reason ?? '').trim());
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.status === 400) applyFieldErrors(form, e);
@@ -84,11 +90,11 @@ function ReasonForm({
         onFinish={(v) => void guard(() => finish(v))}
       >
         <Form.Item
-          label={reasonLabel}
+          label={optional ? `${reasonLabel} (isteğe bağlı)` : reasonLabel}
           name="reason"
           rules={[
-            { required: true, whitespace: true, message: 'Gerekçe zorunludur.' },
-            { min: 3, message: 'Gerekçe en az 3 karakter olmalı.' },
+            { required: !optional, whitespace: !optional, message: 'Gerekçe zorunludur.' },
+            { min: optional ? 0 : 3, message: 'Gerekçe en az 3 karakter olmalı.' },
             { max: 300, message: 'Gerekçe en fazla 300 karakter olabilir.' },
           ]}
         >

@@ -41,6 +41,7 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
         builder.UseSetting("Initialization:RunInTesting", "true");
         ApplySecuritySettings(builder);
         builder.UseSetting("Auth:Worker:Enabled", "false"); // testler işleri açıkça çalıştırır (RunJobs)
+        builder.UseSetting("Advance:Expiry:Enabled", "false"); // testler süre dolumunu açıkça çalıştırır
         builder.UseSetting("Push:Enabled", "false"); // testler push işlerini açıkça çalıştırır (RunPush)
         builder.UseSetting("Auth:RateLimit:PerMinute", "1000000");
         builder.UseSetting("Auth:Otp:ResendCooldownSeconds", "0");
@@ -190,7 +191,14 @@ public sealed class CapturingSmsSender : ISmsSender
     private readonly List<SmsMessage> _messages = [];
     public IReadOnlyList<SmsMessage> Messages { get { lock (_messages) return _messages.ToList(); } }
     public void Clear() { lock (_messages) _messages.Clear(); }
-    public Task SendAsync(SmsMessage message, CancellationToken ct) { lock (_messages) _messages.Add(message); return Task.CompletedTask; }
+    /// <summary>Doğruysa gönderim hata verir (sağlayıcı kesintisi).</summary>
+    public volatile bool Throw;
+    public Task SendAsync(SmsMessage message, CancellationToken ct)
+    {
+        if (Throw) throw new HttpRequestException("test: SMS sağlayıcısına ulaşılamadı");
+        lock (_messages) _messages.Add(message);
+        return Task.CompletedTask;
+    }
 
     public string? LastCodeFor(string phoneE164)
     {

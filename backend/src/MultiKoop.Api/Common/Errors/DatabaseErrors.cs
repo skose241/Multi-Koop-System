@@ -41,6 +41,13 @@ public static class DatabaseErrors
         ("ux_vet_payment_allocations_pair", "Aynı ödeme aynı işleme iki kez dağıtılamaz."),
         ("ux_vet_record_revisions_revision", "İşlem aynı anda başka biri tarafından düzeltildi; yenileyip tekrar deneyin."),
         ("ux_vet_reminders_record", "Hatırlatma zaten kayıtlı; yenileyip tekrar deneyin."),
+        ("ux_credit_sales_client", "Bu istemci kimliğiyle başka bir veresiye satış zaten var."),
+        ("ux_credit_sales_receipt", "Bu hanede aynı fiş numarasıyla bir veresiye satış zaten var."),
+        ("ux_advance_requests_open", "Bu hanenin zaten açık (beklemede ya da onaylı) bir avans talebi var."),
+        ("ux_advance_requests_client", "Bu istemci kimliğiyle başka bir avans talebi zaten var."),
+        ("ux_cash_days_open", "Zaten açık bir kasa günü var; önce onu kapatın."),
+        ("ux_cash_movements_advance", "Bu avans için kasa çıkışı zaten yazılmış (çift ödeme engellendi)."),
+        ("ux_cash_movements_client", "Bu istemci kimliğiyle başka bir kasa hareketi zaten var."),
     ];
 
     private const string Fallback = "Kayıt çakışması: aynı bilgilerle başka bir kayıt zaten var. İşlemi yenileyip tekrar deneyin.";
@@ -71,6 +78,8 @@ public static class DatabaseErrors
         ["MKP11"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner ödeme dağıtımı değiştirilemez; ödeme iptal edilerek geri alınır."),
         ["MKP12"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner ödemesi değiştirilemez ve silinemez; yalnızca bir kez iptal edilebilir."),
         ["MKP13"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetHistoryImmutable, "Veteriner işlemi silinemez ve düzeltme geçmişi yalnızca eklenir; işlem iptal edilir."),
+        ["MKP15"] = (StatusCodes.Status409Conflict, ApiErrorCodes.CashImmutable, "Kasa hareketleri yalnızca eklenir; yanlış giriş ters yönlü yeni hareketle düzeltilir."),
+        ["MKP16"] = (StatusCodes.Status409Conflict, ApiErrorCodes.CashImmutable, "Kasa günü kapalı; kapanan kasa günü ve hareketleri değiştirilemez."),
         ["MKP14"] = (StatusCodes.Status409Conflict, ApiErrorCodes.VetPaymentExceedsBalance, "Ödeme dağıtımı işlemin tutarını aşıyor ya da farklı veteriner/müşteriye ait ya da işlem iptal edilmiş; ödenen tutar işlem tutarının altına düşürülemez."),
     };
 
@@ -99,6 +108,15 @@ public static class DatabaseErrors
         // Aynı istek kimliği eşzamanlı ve farklı içerik/müşteriyle gelirse (veteriner işlem/ödeme): istemci kimliği çakışması.
         if (constraint.Contains("ux_vet_records_vet_request", StringComparison.Ordinal) || constraint.Contains("ux_vet_payments_vet_request", StringComparison.Ordinal))
             return new ApiException(ApiErrorCodes.ClientIdReused, "Bu istek kimliği farklı bir işlemle kullanılmış.", StatusCodes.Status409Conflict);
+        if (constraint.Contains("ux_advance_requests_open", StringComparison.Ordinal))
+            return new ApiException(ApiErrorCodes.AdvanceOpenExists, message, StatusCodes.Status409Conflict);
+        if (constraint.Contains("ux_cash_days_open", StringComparison.Ordinal))
+            return new ApiException(ApiErrorCodes.CashDayAlreadyOpen, message, StatusCodes.Status409Conflict);
+        if (constraint.Contains("ux_credit_sales_receipt", StringComparison.Ordinal))
+            return new ApiException(ApiErrorCodes.ReceiptNoExists, message, StatusCodes.Status409Conflict);
+        if (constraint.Contains("ux_credit_sales_client", StringComparison.Ordinal) || constraint.Contains("ux_advance_requests_client", StringComparison.Ordinal)
+            || constraint.Contains("ux_cash_movements_client", StringComparison.Ordinal))
+            return new ApiException(ApiErrorCodes.ClientIdReused, "Bu istemci kimliği başka bir kayıtla kullanılmış; yeni bir kimlikle gönderin.", StatusCodes.Status409Conflict);
         return new ApiException(ApiErrorCodes.Conflict, message, StatusCodes.Status409Conflict);
     }
 

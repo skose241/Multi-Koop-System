@@ -32,6 +32,11 @@ public static class NotificationTypes
     public const string MilkCorrected = "milk.corrected";
     /// <summary>Veteriner kontrol hatırlatması (Faz 4): hanenin sorumlusuna; genel metin (küpe no dahil kişisel veri yok).</summary>
     public const string VetReminder = "vet.reminder";
+    /// <summary>Avans sonuç bildirimleri (Faz 6): hanenin sorumlusuna, hane kanal tercihine göre (uygulama içi / SMS). Push metninde tutar ve kişisel veri yoktur.</summary>
+    public const string AdvanceApproved = "advance.approved";
+    public const string AdvanceRejected = "advance.rejected";
+    public const string AdvanceExpired = "advance.expired";
+    public const string AdvanceCancelled = "advance.cancelled";
 }
 
 public sealed record NotificationDto(Guid Id, string Type, string Title, string Body, DateTimeOffset CreatedAt, bool IsRead);
@@ -100,6 +105,7 @@ public static class NotificationsModule
         services.Configure<PushOptions>(configuration.GetSection(PushOptions.Section));
         services.AddHttpClient<IPushSender, ExpoPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
         services.AddScoped<IPushProcessor, PushProcessor>();
+        services.AddScoped<IHouseholdNotifier, HouseholdNotifier>();
         services.AddHostedService<PushBackgroundWorker>();
         return services;
     }

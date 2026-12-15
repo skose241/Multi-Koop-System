@@ -13,10 +13,12 @@ export function HouseholdSearchSelect({
   value,
   onChange,
   placeholder = 'Üye no ya da hane adı ile arayın',
+  ariaLabel = 'Hane',
 }: {
   value: HouseholdChoice | null;
   onChange: (choice: HouseholdChoice | null) => void;
   placeholder?: string;
+  ariaLabel?: string;
 }) {
   const [text, setText] = useState('');
   const search = useDebounced(text.trim());
@@ -38,7 +40,7 @@ export function HouseholdSearchSelect({
       allowClear
       style={{ width: 320 }}
       placeholder={placeholder}
-      aria-label="Hane"
+      aria-label={ariaLabel}
       value={value ? value.id : undefined}
       labelRender={() => value?.label}
       loading={enabled && isFetching}

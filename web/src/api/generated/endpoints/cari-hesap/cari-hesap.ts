@@ -137,7 +137,7 @@ export const getGetHouseholdStatementUrl = (householdId: string,
 }
 
 /**
- * @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür.
+ * @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem; source = kaynak modül süzgeci, örn. Shop ya da Advance). Çiftçi yalnızca kendi hanesini görür.
  */
 export const getHouseholdStatement = async (householdId: string,
     params?: GetHouseholdStatementParams, options?: Parameters<typeof apiFetch>[1]): Promise<getHouseholdStatementResponseSuccess> => {
@@ -186,7 +186,7 @@ export type GetHouseholdStatementQueryResult = NonNullable<Awaited<ReturnType<ty
 export type GetHouseholdStatementQueryError = ErrorType<ApiProblem>
 
 
-/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür. */
+/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem; source = kaynak modül süzgeci, örn. Shop ya da Advance). Çiftçi yalnızca kendi hanesini görür. */
 export function useGetHouseholdStatement<TData = Awaited<ReturnType<typeof getHouseholdStatement>>, TError = ErrorType<ApiProblem>>(
  householdId: string,
     params: undefined |  GetHouseholdStatementParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseholdStatement>>, TError, TData>> & Pick<
@@ -198,7 +198,7 @@ export function useGetHouseholdStatement<TData = Awaited<ReturnType<typeof getHo
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür. */
+/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem; source = kaynak modül süzgeci, örn. Shop ya da Advance). Çiftçi yalnızca kendi hanesini görür. */
 export function useGetHouseholdStatement<TData = Awaited<ReturnType<typeof getHouseholdStatement>>, TError = ErrorType<ApiProblem>>(
  householdId: string,
     params?: GetHouseholdStatementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseholdStatement>>, TError, TData>> & Pick<
@@ -210,13 +210,13 @@ export function useGetHouseholdStatement<TData = Awaited<ReturnType<typeof getHo
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür. */
+/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem; source = kaynak modül süzgeci, örn. Shop ya da Advance). Çiftçi yalnızca kendi hanesini görür. */
 export function useGetHouseholdStatement<TData = Awaited<ReturnType<typeof getHouseholdStatement>>, TError = ErrorType<ApiProblem>>(
  householdId: string,
     params?: GetHouseholdStatementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseholdStatement>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem). Çiftçi yalnızca kendi hanesini görür. */
+/** @summary Hane cari hesap dökümü (dönem süzgeçli, sayfalı; boşsa şimdiki dönem; source = kaynak modül süzgeci, örn. Shop ya da Advance). Çiftçi yalnızca kendi hanesini görür. */
 export function useGetHouseholdStatement<TData = Awaited<ReturnType<typeof getHouseholdStatement>>, TError = ErrorType<ApiProblem>>(
  householdId: string,
     params?: GetHouseholdStatementParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHouseholdStatement>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
