@@ -1,4 +1,9 @@
-import { isSecurityType, notificationTarget, notificationTypeLabel } from './notificationTypes';
+import {
+  isAdvanceType,
+  isSecurityType,
+  notificationTarget,
+  notificationTypeLabel,
+} from './notificationTypes';
 
 describe('bildirim türleri', () => {
   const all = () => true;
@@ -19,6 +24,23 @@ describe('bildirim türleri', () => {
   it('bilinmeyen tür bozulmaz: etiket ve hedef null', () => {
     expect(notificationTypeLabel('x.y')).toBeNull();
     expect(notificationTarget('x.y', all)).toBeNull();
+  });
+});
+
+describe('avans bildirimleri', () => {
+  it.each(['advance.approved', 'advance.rejected', 'advance.expired', 'advance.cancelled'])(
+    '%s Taleplerim ekranına gider (bildirim talep kimliği taşımaz, parametre yok)',
+    (type) => {
+      expect(isAdvanceType(type)).toBe(true);
+      expect(notificationTypeLabel(type)).not.toBeNull();
+      const target = notificationTarget(type, (p) => p === 'Advance.Request.Own');
+      expect(target?.screen).toBe('MyAdvances');
+      expect(target?.params).toBeUndefined();
+    },
+  );
+  it('avans izni yoksa hedef yok; avans olmayan tür avans sayılmaz', () => {
+    expect(notificationTarget('advance.approved', () => false)).toBeNull();
+    expect(isAdvanceType('milk.recorded')).toBe(false);
   });
 });
 

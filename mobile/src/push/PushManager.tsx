@@ -5,7 +5,9 @@ import { AppState } from 'react-native';
 import { markNotificationRead } from '../api/generated/endpoints/bildirimler/bildirimler';
 import { useAuth } from '../auth/AuthContext';
 import { invalidateNotifications } from '../features/notifications/invalidate';
-import { notificationTarget } from '../features/notifications/notificationTypes';
+import { isAdvanceType, notificationTarget } from '../features/notifications/notificationTypes';
+import { ADVANCE_PREFIX } from '../features/advance/advanceQueries';
+import { invalidateByPrefix } from '../lib/invalidate';
 import { navigationRef } from '../navigation/navigationRef';
 import { pushNative } from './native';
 import { lastPushState, registerPush } from './register';
@@ -57,7 +59,13 @@ export function PushManager() {
           shouldSetBadge: false,
         }),
     });
-    const received = n.addNotificationReceivedListener(() => void invalidateNotifications(client));
+    const received = n.addNotificationReceivedListener((notification) => {
+      void invalidateNotifications(client);
+      // Avans durumu değişti: açık ekranlardaki talep listesi de sunucudan tazelenir.
+      const type = notification.request.content.data?.type;
+      if (typeof type === 'string' && isAdvanceType(type))
+        void invalidateByPrefix(client, ADVANCE_PREFIX);
+    });
     const tapped = n.addNotificationResponseReceivedListener(onResponse);
     n.getLastNotificationResponseAsync()
       .then(onResponse)
@@ -104,6 +112,8 @@ export function PushManager() {
         return false;
       }
       setTap(null);
+      // Avans bildirimine dokunuldu: önbellekteki eski talep durumu kalmasın, ekran taze veriyle açılsın.
+      if (isAdvanceType(tap.type)) void invalidateByPrefix(client, ADVANCE_PREFIX);
       const target = notificationTarget(tap.type, hasPermission);
       if (target?.screen === 'Animals') navigationRef.navigate('Animals', target.params);
       else navigationRef.navigate(target?.screen ?? 'Notifications');

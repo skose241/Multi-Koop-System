@@ -12,6 +12,8 @@ interface Props {
   /** İsteğe bağlı üçüncü seçenek (ör. "Önce gönder"); içerik alanında büyük düğme olarak çıkar. */
   extraLabel?: string;
   onExtra?: () => void;
+  /** Pencerenin içinde gösterilen uyarı (ör. "İnternet yok, işlem yapılmadı"). Pencere açık kalır. */
+  notice?: string | null;
 }
 
 export function ConfirmDialog({
@@ -24,6 +26,7 @@ export function ConfirmDialog({
   onCancel,
   extraLabel,
   onExtra,
+  notice,
 }: Props) {
   return (
     <Portal>
@@ -31,6 +34,15 @@ export function ConfirmDialog({
         <Dialog.Title>{title}</Dialog.Title>
         <Dialog.Content>
           <Text variant="bodyLarge">{message}</Text>
+          {notice && (
+            <Text
+              variant="bodyLarge"
+              accessibilityLiveRegion="polite"
+              style={{ marginTop: 12, color: '#B00020', fontWeight: '700' }}
+            >
+              {notice}
+            </Text>
+          )}
           {extraLabel && onExtra && (
             <BigButton mode="outlined" onPress={onExtra} style={{ marginTop: 12 }}>
               {extraLabel}

@@ -283,6 +283,9 @@ Projede 2 farklı bildirim türü olacaktır:
 * Avans iptalinde gerekçe yalnızca personel (onaylayan) iptalinde zorunludur; çiftçi kendi talebini gerekçesiz iptal eder.
 * Kasada beklenen nakitten büyük avans ödemesi (elle çıkış gibi) **reddedilir**; önce kasaya giriş hareketi yapılır.
 * **Kasa** yalnızca bu sistemin nakdini kapsar: gün açılış tutarı + avans ödemeleri + elle girilen giriş/çıkışlar; gün sonu sayımı farkı kaydeder. Alışveriş merkezinin peşin satışları mevcut uygulamada kalır.
+* *(2026-12-15, kullanıcı kararları)* **Mobilde alışveriş/avans/kasa:** Kasa günü açma/kapama ve avans onayı **webde kalır**; mobilde kasanın yalnızca açık olup olmadığı ve beklenen nakit görünür.
+* Mobil kasiyer ekranları (veresiye, avans ödeme) **internetsiz çalışmaz**; bağlantı yoksa ekran bunu söyler ve kayıt almaz.
+* Çiftçi avans isterken güncel bakiyesini ve "Avans, ödendiğinde hesabınıza borç yazılır" notunu görür.
 
 ### Kimlik Doğrulama Ekleri
 

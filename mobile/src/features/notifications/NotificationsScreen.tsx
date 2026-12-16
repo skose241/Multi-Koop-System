@@ -20,8 +20,15 @@ import { describeError } from '../../lib/errorMessages';
 import { formatTurkeyDateTime } from '../../lib/turkeyTime';
 import type { AppStackParamList } from '../../navigation/types';
 import { PAGE_SIZE, mergePages, nextPageParam } from '../shared/paging';
-import { isSecurityType, notificationTarget, notificationTypeLabel } from './notificationTypes';
+import {
+  isAdvanceType,
+  isSecurityType,
+  notificationTarget,
+  notificationTypeLabel,
+} from './notificationTypes';
 import { invalidateNotifications } from './invalidate';
+import { invalidateByPrefix } from '../../lib/invalidate';
+import { ADVANCE_PREFIX } from '../advance/advanceQueries';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Notifications'>;
 
@@ -51,6 +58,8 @@ export default function NotificationsScreen({ navigation }: Props) {
     if (!n.isRead) markRead.mutate({ id: n.id });
     const target = notificationTarget(n.type, hasPermission);
     if (target) {
+      // Avans bildirimi: önbellekteki eski talep durumu kalmasın.
+      if (isAdvanceType(n.type)) void invalidateByPrefix(client, ADVANCE_PREFIX);
       // Türü ekran adına eşlenmiş sabit bir hedef; parametreler tipli.
       if (target.screen === 'Animals') navigation.navigate('Animals', target.params);
       else navigation.navigate(target.screen);

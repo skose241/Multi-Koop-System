@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
 import { Text } from 'react-native-paper';
+import { useListAdvanceRequests } from '../../api/generated/endpoints/avans/avans';
 import { useGetHouseholdBalance } from '../../api/generated/endpoints/cari-hesap/cari-hesap';
 import { useListMyNotifications } from '../../api/generated/endpoints/bildirimler/bildirimler';
 import { useListPriceItems } from '../../api/generated/endpoints/fiyatlar/fiyatlar';
@@ -12,10 +13,12 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { BalanceText, balanceLabel } from '../../components/BalanceText';
 import { BigButton } from '../../components/BigButton';
+import { InfoCard } from '../../components/InfoCard';
 import { Notice } from '../../components/Notice';
 import { Row } from '../../components/Section';
 import { Screen } from '../../components/Screen';
-import { formatKg, formatUnitPrice } from '../../lib/format';
+import { Tag } from '../../components/Tag';
+import { formatKg, formatMoney, formatUnitPrice } from '../../lib/format';
 import type { BalanceOverviewDto } from '../../api/generated/model';
 import { balanceKind, checkKindLabel, ledgerUnitLabel } from '../../lib/labels';
 import { formatTurkeyDate } from '../../lib/turkeyTime';
@@ -23,6 +26,8 @@ import { useTurkeyToday } from '../../lib/useTurkeyToday';
 import type { AppStackParamList } from '../../navigation/types';
 import { periodText } from '../ledger/LedgerScreen';
 import { hasMilkRecord } from '../milk/milkData';
+import { openAdvanceParams } from '../advance/advanceQueries';
+import { advanceStatusText, advanceStatusTone } from '../advance/advanceLabels';
 import { CollectHomeCard } from '../collect/CollectHomeCard';
 import { QueryCard } from './QueryCard';
 
@@ -42,6 +47,24 @@ export default function HomeScreen({ navigation }: Props) {
       {hasPermission('Milk.Record.Create') && (
         <CollectHomeCard onPress={() => navigation.navigate('Collect')} />
       )}
+      {(hasPermission('Credit.Sale.Create') || hasPermission('Credit.Sale.CreateAnyDate')) && (
+        <InfoCard
+          title="Veresiye satış"
+          onPress={() => navigation.navigate('CreditSale')}
+          accessibilityLabel="Veresiye satış. Fiş toplamını hanenin hesabına yazın. Açmak için dokunun"
+        >
+          <Text variant="bodyLarge">Fiş toplamını hanenin hesabına yazın.</Text>
+        </InfoCard>
+      )}
+      {hasPermission('Advance.Payout') && (
+        <InfoCard
+          title="Avans ödemesi"
+          onPress={() => navigation.navigate('AdvancePayout')}
+          accessibilityLabel="Avans ödemesi. Onaylı avansları görün ve nakit ödemeyi kaydedin. Açmak için dokunun"
+        >
+          <Text variant="bodyLarge">Onaylı avansları görün, nakit ödemeyi kaydedin.</Text>
+        </InfoCard>
+      )}
       {householdId === null ? (
         <Notice kind="info">
           Hesabınıza bağlı bir hane yok; bu yüzden süt, cari hesap ve hayvan bilgileri gösterilmez.
@@ -50,6 +73,9 @@ export default function HomeScreen({ navigation }: Props) {
         <>
           {hasPermission('Ledger.View.Own') && (
             <BalanceCard householdId={householdId} navigation={navigation} />
+          )}
+          {hasPermission('Advance.Request.Own') && (
+            <AdvanceCard householdId={householdId} navigation={navigation} />
           )}
           {hasPermission('Milk.Record.View.Own') && (
             <MilkTodayCard householdId={householdId} navigation={navigation} />
@@ -120,6 +146,37 @@ function BalanceCard({ householdId, navigation }: { householdId: string; navigat
               </Text>
             )}
           </>
+        );
+      }}
+    </QueryCard>
+  );
+}
+
+/** Avans kartı: açık talep varsa durumu ve tutarı, yoksa "Avans iste". Yalnızca kendi hanenin talebi sorulur. */
+function AdvanceCard({ householdId, navigation }: { householdId: string; navigation: Nav }) {
+  const query = useListAdvanceRequests(openAdvanceParams(householdId));
+  const open = query.data?.data.items[0];
+  return (
+    <QueryCard
+      title="Avans"
+      query={{ ...query, data: query.data?.data }}
+      onPress={() => navigation.navigate(open ? 'MyAdvances' : 'AdvanceRequest')}
+      accessibilityLabel={(d) => {
+        const a = d.items[0];
+        return a
+          ? `${advanceStatusText(a)}. ${formatMoney(a.amount)}`
+          : 'Açık talebiniz yok. Avans istemek için dokunun';
+      }}
+    >
+      {(d) => {
+        const a = d.items[0];
+        return a ? (
+          <>
+            <Tag tone={advanceStatusTone(a)}>{advanceStatusText(a)}</Tag>
+            <Text variant="titleMedium">{formatMoney(a.amount)}</Text>
+          </>
+        ) : (
+          <Text variant="bodyLarge">Açık talebiniz yok. Avans iste.</Text>
         );
       }}
     </QueryCard>

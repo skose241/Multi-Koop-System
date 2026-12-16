@@ -16,9 +16,11 @@ interface Props<T extends FieldValues> {
   /** Yalnızca rakam kabul edilir; yapıştırılan boşluk/harf atılır. */
   digitsOnly?: boolean;
   maxLength?: number;
+  /** Birden çok satırlı alan (not, açıklama). */
+  multiline?: boolean;
   /** PIN gibi gizli alanlar: göster/gizle düğmesi ile. */
   secret?: boolean;
-  keyboardType?: 'number-pad' | 'phone-pad' | 'default';
+  keyboardType?: 'number-pad' | 'decimal-pad' | 'phone-pad' | 'default';
   autoComplete?: 'off' | 'tel' | 'sms-otp';
   returnKeyType?: 'next' | 'done';
   onSubmitEditing?: () => void;
@@ -33,6 +35,7 @@ export function FormTextField<T extends FieldValues>({
   label,
   digitsOnly,
   maxLength,
+  multiline,
   secret,
   keyboardType = 'default',
   autoComplete = 'off',
@@ -59,13 +62,16 @@ export function FormTextField<T extends FieldValues>({
             onBlur={field.onBlur}
             error={!!fieldState.error}
             maxLength={maxLength}
+            multiline={multiline}
             keyboardType={keyboardType}
             inputMode={
               keyboardType === 'default'
                 ? undefined
                 : keyboardType === 'phone-pad'
                   ? 'tel'
-                  : 'numeric'
+                  : keyboardType === 'decimal-pad'
+                    ? 'decimal'
+                    : 'numeric'
             }
             autoComplete={autoComplete}
             importantForAutofill={autoComplete === 'off' ? 'no' : 'yes'}

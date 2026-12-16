@@ -1,7 +1,7 @@
 import type { AppStackParamList } from '../../navigation/types';
 
 export interface NotificationTarget {
-  screen: 'Prices' | 'Milk' | 'Animals';
+  screen: 'Prices' | 'Milk' | 'Animals' | 'MyAdvances';
   params?: AppStackParamList['Animals'];
 }
 
@@ -9,6 +9,18 @@ interface TypeMeta {
   label: string;
   target?: NotificationTarget & { text: string; permission?: string };
 }
+
+const advance = (label: string): TypeMeta => ({
+  label,
+  target: {
+    screen: 'MyAdvances',
+    text: 'Avans taleplerime git',
+    permission: 'Advance.Request.Own',
+  },
+});
+
+/** Avans bildirimi mi? (Açılırken avans verisi taze çekilir.) */
+export const isAdvanceType = (type: string) => type.startsWith('advance.');
 
 /** Bildirim türleri (web `notificationTypes` ile aynı). Bilinmeyen tür: etiket ve bağlantı olmadan düz gösterilir. */
 const TYPES: Record<string, TypeMeta> = {
@@ -25,6 +37,11 @@ const TYPES: Record<string, TypeMeta> = {
     label: 'Süt düzeltmesi',
     target: { screen: 'Milk', text: 'Süt ekranına git', permission: 'Milk.Record.View.Own' },
   },
+  // Avans bildirimi talep kimliği TAŞIMAZ; hedef, en yeni talebin en üstte göründüğü Taleplerim ekranıdır.
+  'advance.approved': advance('Avans onaylandı'),
+  'advance.rejected': advance('Avans reddedildi'),
+  'advance.expired': advance('Avans süresi doldu'),
+  'advance.cancelled': advance('Avans iptali'),
   'vet.reminder': {
     label: 'Veteriner kontrolü',
     target: {
