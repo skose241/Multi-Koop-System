@@ -9,8 +9,8 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-13):** Faz 6'nın 1. parçası (veresiye, avans, kasa: backend + web) `faz-6-alisveris-avans` dalında hazır, gönderildi; CI yeşil (son commit a4e899a). **PR henüz açılmadı.** Kullanıcıdan web ekranlarını tarayıcıda denemesi istendi (deneme sırası aşağıdaki 2026-12-12/13 oturumunda). Kullanıcı "tamam" deyince PR'ı aç ve birleştir.
-2. **Sonra: Faz 6 2. parça — mobil** (mobile-agent): çiftçi avans talebi + durum + kendi bekleyen talebini iptal; cari ekranında alışveriş borçları; kasiyer mobilde veresiye + avans ödemesi. Ardından doğrulama → reviewer → telefonda deneme → PR.
+1. **Durum (2026-12-15):** Faz 6'nın 1. parçası (veresiye, avans, kasa: backend + web) `main`'e birleşti (PR #12, CI yeşil). Kullanıcı web ekranlarını denedi.
+2. **Sıradaki: Faz 6 2. parça, mobil.** Kod yazılmadı; kapsam ve kararlar aşağıdaki 2026-12-15 oturumunda, kullanıcı onayladı. `main`'den yeni dal aç → kararları CLAUDE.md "Diğer Modüller"e işle → mobile-agent → doğrulama → reviewer → telefonda deneme → PR.
 3. Testler (son tam koşu): backend birim 493, entegrasyon 330 (+ CarryOver düzeltmesi sonrası CI yeşil), web vitest 401, mobil 332.
 
 **Telefonda çalıştırma:** artık Expo Go değil, telefonda kurulu kendi uygulamamız (EAS `development` derlemesi; proje `@skose241/multikoop-mobile`). Terminaller: API `dotnet run --project src/MultiKoop.Api --launch-profile http` (backend), `npm run telefon` (mobile), `npm run dev` (web). Yeni native paket eklenince yeniden derlemek gerekir: `npx eas-cli build --profile development --platform android`. `google-services.json` yalnızca bilgisayarda (`mobile/`) ve EAS değişkeninde; depo herkese açık olduğu için repoya konmaz. Firebase gizli anahtarı yalnızca Expo hesabında.
@@ -18,6 +18,29 @@ En yeni oturum en üstte yer alır.
 **Çalışma düzeni:** Ajan geliştirir → build/testleri ana oturumda tekrar çalıştırırım → reviewer → bulgular (kullanıcı kararı gerekirse sorarım) → düzeltme → reviewer kısa turu → PR. Her faz/parça ayrı dalda. **PR açma ve birleştirme Claude'da** (2026-12-10, kullanıcı kararı); testler ve CI yeşil olmadan birleştirilmez. Ajan raporlarını olduğu gibi kabul etme: bu oturumda ajanın "test gecikmesi" dediği ve reviewer'ın "teorik" dediği iki şey gerçek hataydı.
 
 **Ortam:** Docker Desktop açık olmalı (`multikoop-db`, `127.0.0.1:5434`; açmak için `cd docker && docker compose up -d`; program yolu `C:\Users\koses\AppData\Local\Programs\DockerDesktop\`). Entegrasyon testleri: `MULTIKOOP_TEST_DB="Host=localhost;Port=5434;Database=multikoop_test;Username=multikoop;Password=multikoop_dev"`. dotnet çıktısı Türkçe; İngilizce için `DOTNET_CLI_UI_LANGUAGE=en`. Test telefonu: Samsung SM-A325F, Android 13, Multi-Koop deneme uygulaması kurulu. Demo hesaplar (yalnızca yerel, sahte): sistem sahibi TC `10000000146` / tel `5550000000`; personel TC'leri `NationalId.Complete("4000000"+i:00)` ile üretilir — süt toplayıcı `40000000396` / `5550000203`, veteriner `40000000532` / `5550000205` (kasiyer 200, muhasebe 201, YK 202, sucu 204 telefonlarıyla); çiftçiler `NationalId.Complete("3000000"+i:00)` / `555000010i`; OTP API konsolunda "SAHTE SMS" satırında. PIN repoya/notlara yazılmaz.
+
+---
+
+## 2026-12-15 — Oturum: Faz 6 1. parça birleşti, mobil kapsamı konuşuldu
+
+### Yapılanlar
+* Kullanıcı web denemesini yaptı; PR #12 açıldı, CI yeşil, `main`'e birleşti.
+* Mobil parçanın kapsamı konuşuldu; kod yazılmadı.
+
+### Alınan kararlar (kullanıcı, Claude'un önerilerini kabul etti)
+* Kasa günü açma/kapama **webde kalır**; mobilde yalnızca kasanın açık olup olmadığı ve beklenen nakit görünür.
+* Avans onayı **webde kalır**.
+* Kasiyer ekranları **internetsiz çalışmaz**; bağlantı yoksa ekran bunu söyler, kayıt almaz.
+* Çiftçi avans isterken güncel bakiyesini ve "Avans, ödendiğinde hesabınıza borç yazılır" notunu görür; tutar sınırı yok.
+
+### Mobil kapsamı (onaylandı)
+* **Çiftçi:** ana sayfada Avans kartı (açık talebin durumu ya da "Avans iste"); tutar + özet + onayla talep (tek açık talep); Taleplerim (durum, red gerekçesi, son ödeme günü); beklemede veya onaylı ama ödenmemiş talebi gerekçesiz iptal; cari ekranında Tümü / Alışveriş / Avans / Süt süzgeci; avans bildirimine dokununca talebin açılması.
+* **Kasiyer:** veresiye girişi (hane arama, tutar, fiş no, tarih; en çok 2 gün geri), kendi satışını aynı gün iptal; onaylı avans listesi ve "Nakit verildi" onayıyla ödeme; kasa günü açık değilse, önceki günden kalmışsa veya nakit yetmiyorsa nedeni açıkça yazılır.
+
+### Açık konular / Sıradaki adımlar
+* Teknik notlar (koda bakılarak): `/api/shop/credit-sales` listesi çiftçiye kapalı, çiftçi borçlarını cari dökümün `source` süzgecinden görür. `notificationTypes.ts` içinde avans bildirim türleri henüz yok. Mobil API tipleri 1. parçada üretildi.
+* Bu notlar henüz commit edilmedi; mobil dalının ilk commit'ine eklenebilir.
+* Önceki oturumdan kalan küçük eksikler aşağıda, hâlâ geçerli.
 
 ---
 
