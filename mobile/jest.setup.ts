@@ -11,6 +11,7 @@ import {
   setSessionExpiredHandler,
   verifiedUser,
 } from './src/api/session';
+import { pendingIds } from './src/lib/pendingIds';
 import { resetOfflineStore } from './src/offline/store';
 import { resetSqliteMock } from './src/test/sqliteMock';
 
@@ -53,6 +54,7 @@ beforeEach(() => {
   verifiedUser.set(null);
   resetSqliteMock();
   resetOfflineStore();
+  pendingIds.clear();
 });
 
 // Ekranlar çoklu sorgu ve gezinme içerir; yavaş CI makinelerinde 1 sn yetmeyebilir.

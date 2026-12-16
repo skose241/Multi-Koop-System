@@ -38,10 +38,32 @@ export const DOCUMENT_NOTE = 'Bu belge fatura değil, işlem dökümüdür.';
 export const periodText = (p: Pick<PeriodDto, 'startDate' | 'endDate'>) =>
   `${formatTurkeyDate(p.startDate)} - ${formatTurkeyDate(p.endDate)}`;
 
+/**
+ * Kaynak süzgeci: dökümün `source` parametresi (sunucudaki kaynak modül adları; geçersiz değer 400 verir).
+ * "Tümü" parametre göndermez.
+ */
+export const SOURCE_FILTERS = [
+  { value: undefined, label: 'Tümü', empty: 'Bu dönemde kayıt yok.' },
+  { value: 'Shop', label: 'Alışveriş', empty: 'Bu dönemde alışveriş kaydı yok.' },
+  { value: 'Advance', label: 'Avans', empty: 'Bu dönemde avans kaydı yok.' },
+  { value: 'Milk', label: 'Süt', empty: 'Bu dönemde süt kaydı yok.' },
+] as const;
+export type SourceFilter = (typeof SOURCE_FILTERS)[number]['value'];
+
 /** Hane cari dökümü, sayfalı (sonsuz kaydırma). Yalnızca generated `getHouseholdStatement` ve anahtarı kullanılır. */
-function useStatement(householdId: string, periodId: string | undefined, ready: boolean) {
+function useStatement(
+  householdId: string,
+  periodId: string | undefined,
+  source: SourceFilter,
+  ready: boolean,
+) {
   // En yeni kayıt üstte: çiftçi son günü görmek için kaydırmak zorunda kalmaz.
-  const base = { pageSize: PAGE_SIZE, newestFirst: true, ...(periodId ? { periodId } : {}) };
+  const base = {
+    pageSize: PAGE_SIZE,
+    newestFirst: true,
+    ...(periodId ? { periodId } : {}),
+    ...(source ? { source } : {}),
+  };
   return useInfiniteQuery({
     queryKey: [...getGetHouseholdStatementQueryKey(householdId, base), 'infinite'],
     enabled: householdId !== '' && ready,
@@ -61,12 +83,20 @@ export default function LedgerScreen() {
   const householdId = me?.householdId ?? '';
   const [periodId, setPeriodId] = useState<string | undefined>(undefined);
   const [showPeriods, setShowPeriods] = useState(false);
+  const [source, setSource] = useState<SourceFilter>(undefined);
+  // Son gelen döküm: süzgeç değişirken yeni sonuç gelene kadar dönem başlığı/özeti bundan gösterilir (satırlar DEĞİL).
+  const [kept, setKept] = useState<StatementDto | undefined>(undefined);
   const overview = useGetHouseholdBalance(householdId, { query: { enabled: householdId !== '' } });
   const o = overview.data?.data;
   // Şimdiki dönem yoksa (henüz oluşmamış) en son dönem açılır; sunucudaki varsayılan "şimdiki dönem" boş olurdu.
   const effectiveId = periodId ?? (o && !o.currentPeriod ? o.previous[0]?.period.id : undefined);
   // Özet gelmeden hangi dönemin açılacağı bilinmez; özet hata verirse sunucunun varsayılan dönemi açılır.
-  const statement = useStatement(householdId, effectiveId, o !== undefined || overview.isError);
+  const statement = useStatement(
+    householdId,
+    effectiveId,
+    source,
+    o !== undefined || overview.isError,
+  );
 
   if (!me?.householdId) {
     return (
@@ -77,6 +107,12 @@ export default function LedgerScreen() {
   }
 
   const first = statement.data?.pages[0];
+  if (first && first !== kept) setKept(first);
+  // Gösterilecek dönem: açık olan dönem. Eski dönemin özeti yeni dönemin diye GÖSTERİLMEZ; yalnızca aynı dönemin
+  // (süzgeç değişimi) son özeti yeni sonuç gelene kadar tutulur. Özet süzgeçten bağımsızdır, bu yüzden doğrudur.
+  const targetId = effectiveId ?? o?.currentPeriod?.id;
+  const shown =
+    first ?? (kept && targetId !== undefined && kept.period?.id === targetId ? kept : undefined);
   const items = mergePages(
     statement.data?.pages.map((p) => p.entries),
     (x) => x.id,
@@ -90,14 +126,14 @@ export default function LedgerScreen() {
         ...o.previous.map((p) => ({ period: p.period, summary: p.summary, isCurrent: false })),
       ]
     : [];
-  const shownId = first?.period?.id ?? effectiveId;
+  const shownId = shown?.period?.id ?? effectiveId;
   const index = periods.findIndex((p) => p.period.id === shownId);
 
   const header = (
     <View style={styles.gap}>
       <PeriodSwitcher
-        period={first?.period ?? null}
-        isCurrent={!!o?.currentPeriod && first?.period?.id === o.currentPeriod.id}
+        period={shown?.period ?? periods.find((p) => p.period.id === targetId)?.period ?? null}
+        isCurrent={!!o?.currentPeriod && (shown?.period?.id ?? targetId) === o.currentPeriod.id}
         hasOlder={index >= 0 && index + 1 < periods.length}
         hasNewer={index > 0}
         onOlder={() => {
@@ -109,7 +145,26 @@ export default function LedgerScreen() {
           if (t) setPeriodId(t.isCurrent ? undefined : t.period.id);
         }}
       />
-      {first && first.period && <Summary summary={first.summary} />}
+      <View style={styles.buttons} accessibilityRole="radiogroup">
+        {SOURCE_FILTERS.map((f) => (
+          <BigButton
+            key={f.label}
+            mode={f.value === source ? 'contained' : 'outlined'}
+            style={styles.filter}
+            accessibilityLabel={`${f.value ? `${f.label} kayıtları` : 'Tüm kayıtlar'}${f.value === source ? ', seçili' : ''}`}
+            onPress={() => setSource(f.value)}
+          >
+            {f.label}
+          </BigButton>
+        ))}
+      </View>
+      {shown && shown.period && <Summary summary={shown.summary} />}
+      {source !== undefined && shown && shown.period && (
+        <Notice kind="info">
+          Yukarıdaki özet süzgeçten bağımsızdır: dönemin tüm kayıtlarının toplamıdır. Aşağıdaki
+          liste yalnızca seçtiğiniz kayıtları gösterir.
+        </Notice>
+      )}
       {periods.length > 1 && (
         <>
           <BigButton mode="outlined" onPress={() => setShowPeriods((v) => !v)}>
@@ -153,7 +208,7 @@ export default function LedgerScreen() {
       emptyText={
         first && !first.period
           ? 'Henüz dönem oluşmamış; bu hanede kayıt yok.'
-          : 'Bu dönemde kayıt yok.'
+          : (SOURCE_FILTERS.find((f) => f.value === source)?.empty ?? 'Bu dönemde kayıt yok.')
       }
       footerNote={
         <Text variant="bodyMedium" style={styles.note}>
@@ -254,6 +309,7 @@ const styles = StyleSheet.create({
   gap: { gap: 12 },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   flex: { flexGrow: 1, flexBasis: 140 },
+  filter: { flexGrow: 1, flexBasis: 100 },
   note: { fontStyle: 'italic' },
   amount: { fontWeight: '700' },
 });

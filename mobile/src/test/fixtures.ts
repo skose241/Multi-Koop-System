@@ -191,3 +191,99 @@ export const priceItem = (over: Record<string, unknown> = {}) => ({
   nextValidFrom: null,
   ...over,
 });
+
+export const advance = (over: Record<string, unknown> = {}) => ({
+  id: 'ad1',
+  householdId: 'h1',
+  memberNo: '1001',
+  householdName: 'Test Hane',
+  amount: '1250.00',
+  note: null,
+  status: 'Requested',
+  requestedByName: 'Test Çiftçi',
+  requestedAt: '2026-12-10T06:00:00+00:00',
+  requestedOnBehalf: false,
+  decidedByName: null,
+  decidedAt: null,
+  decisionNote: null,
+  selfApproved: null,
+  expiresAt: null,
+  isExpiredNow: false,
+  expiredAt: null,
+  cancelledByName: null,
+  cancelledAt: null,
+  cancelReason: null,
+  paidByName: null,
+  paidAt: null,
+  canPay: false,
+  canCancel: true,
+  canReverse: false,
+  reversedByName: null,
+  reversedAt: null,
+  reverseReason: null,
+  ...over,
+});
+
+export const paged = (items: unknown[], totalCount = items.length, page = 1) => ({
+  items,
+  page,
+  pageSize: 20,
+  totalCount,
+});
+
+export const creditSale = (over: Record<string, unknown> = {}) => ({
+  id: 's1',
+  clientId: 'c1',
+  householdId: 'h2',
+  memberNo: '2002',
+  householdName: 'Komşu Hane',
+  amount: '320.50',
+  receiptNo: 'F-1',
+  description: null,
+  saleDate: '2026-12-10',
+  createdByUserId: 'u1',
+  createdByName: 'Test Çiftçi',
+  createdAt: '2026-12-10T07:00:00+00:00',
+  isCancelled: false,
+  cancelledAt: null,
+  cancelledByName: null,
+  cancelReason: null,
+  ledgerEntryId: 'l1',
+  canCancel: true,
+  ...over,
+});
+
+export const creditSaleList = (sales: unknown[]) => ({
+  page: paged(sales),
+  activeCount: sales.length,
+  activeTotal: '0.00',
+});
+
+export const cashDay = (over: Record<string, unknown> = {}) => ({
+  id: 'cd1',
+  businessDate: '2026-12-10',
+  status: 'Open',
+  openingAmount: '1000.00',
+  openingNote: null,
+  openedByName: 'Kasiyer',
+  openedAt: '2026-12-10T05:00:00+00:00',
+  advancePayoutsTotal: '0.00',
+  advanceReversalsTotal: '0.00',
+  manualInTotal: '0.00',
+  manualOutTotal: '0.00',
+  movementCount: 0,
+  expectedAmount: '1000.00',
+  countedAmount: null,
+  difference: null,
+  closingNote: null,
+  closedByName: null,
+  closedAt: null,
+  previousClosingAmount: null,
+  openingDifference: null,
+  ...over,
+});
+
+export const cashCurrent = (day: Record<string, unknown> | null = cashDay()) => ({
+  open: day ? { day, movements: [] } : null,
+  suggestedOpeningAmount: '1000.00',
+});

@@ -27,4 +27,11 @@ export type AppStackParamList = {
   };
   CollectQueue: undefined;
   CollectCorrect: { recordId: string; suggestedKg?: string; queueId?: string };
+  /** Çiftçi: kendi hanesinin avans talepleri (en yenisi üstte). */
+  MyAdvances: undefined;
+  AdvanceRequest: undefined;
+  /** Kasiyer: veresiye girişi, bugünkü satışlar, avans ödemesi (internetsiz çalışmaz). */
+  CreditSale: undefined;
+  CreditSalesToday: undefined;
+  AdvancePayout: undefined;
 };

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { json, problem, type RecordedRequest } from '../../test/fetchMock';
 import { freezeDate, SCREEN_MARK, openFromHome, renderFarmerApp } from '../../test/farmerApp';
 import { balanceOverview, entry, period, statement, summary } from '../../test/fixtures';
@@ -176,5 +176,74 @@ describe('Cari hesap', () => {
     fail = false;
     await press('Tekrar dene');
     expect(await screen.findByText('Alacak: +250,00 ₺')).toBeTruthy();
+  });
+});
+
+describe('Kaynak süzgeci (Tümü / Alışveriş / Avans / Süt)', () => {
+  const STATEMENT = 'GET /api/ledger/households/h1/statement';
+
+  it('Tümü süzgeç göndermez; seçilen kaynak `source` olarak gider, sonra Tümü geri döner', async () => {
+    const api = await openLedger({ [STATEMENT]: () => json(200, statement([entry()])) });
+    await screen.findByText('Alacak: +250,00 ₺');
+    expect(api.of(STATEMENT)[0]!.query.get('source')).toBeNull();
+    const sources = [
+      ['Alışveriş kayıtları', 'Shop'],
+      ['Avans kayıtları', 'Advance'],
+      ['Süt kayıtları', 'Milk'],
+    ] as const;
+    for (const [label, value] of sources) {
+      await press(label);
+      await waitFor(() => expect(api.of(STATEMENT).at(-1)!.query.get('source')).toBe(value));
+    }
+    // Tümü: süzgeçsiz sorgu önbellekte (aynı anahtar); yeniden istek şart değil, ama süzgeç kalkmış olmalı.
+    await press('Tüm kayıtlar');
+    expect(await screen.findByText('Alacak: +250,00 ₺')).toBeTruthy();
+    expect(await screen.findByLabelText('Tüm kayıtlar, seçili')).toBeTruthy();
+    expect(screen.queryByText(/özet süzgeçten bağımsızdır/)).toBeNull();
+  });
+
+  it('süzgeç değişirken dönem başlığı ve özet kalır, ESKİ süzgecin satırları görünmez', async () => {
+    let release: (r: Response) => void = () => {};
+    let n = 0;
+    await openLedger({
+      [STATEMENT]: () =>
+        ++n === 1
+          ? json(200, statement([entry()]))
+          : new Promise<Response>((res) => {
+              release = res;
+            }),
+    });
+    await screen.findByText('Alacak: +250,00 ₺');
+    await press('Alışveriş kayıtları');
+    // Yeni süzgecin sonucu gelmedi: başlık/özet durur, eski satır durmaz.
+    expect(screen.getByText('Dönem özeti')).toBeTruthy();
+    expect(screen.getByText('01.12.2026 - 31.12.2026 (şimdiki dönem)')).toBeTruthy();
+    expect(screen.queryByText('Alacak: +250,00 ₺')).toBeNull();
+    await act(async () => release(json(200, statement([entry({ id: 'e9' })]))));
+    expect(await screen.findByText('Alacak: +250,00 ₺')).toBeTruthy();
+  });
+
+  it('süzgeçteyken dönem özeti dönemin TÜMÜ olduğunu söyler; süzgeçsizken bu not yoktur', async () => {
+    await openLedger({ [STATEMENT]: () => json(200, statement([entry()])) });
+    await screen.findByText('Alacak: +250,00 ₺');
+    expect(screen.queryByText(/özet süzgeçten bağımsızdır/)).toBeNull();
+    await press('Alışveriş kayıtları');
+    expect(await screen.findByText(/özet süzgeçten bağımsızdır/)).toBeTruthy();
+    expect(screen.getByText(/dönemin tüm kayıtlarının toplamıdır/)).toBeTruthy();
+    expect(screen.getByText('Dönem özeti')).toBeTruthy();
+  });
+
+  it('süzgeçte boş liste metni kaynağa uygundur', async () => {
+    await openLedger({
+      [STATEMENT]: (req) =>
+        json(200, req.query.get('source') ? statement([]) : statement([entry()])),
+    });
+    await screen.findByText('Alacak: +250,00 ₺');
+    await press('Avans kayıtları');
+    expect(await screen.findByText('Bu dönemde avans kaydı yok.')).toBeTruthy();
+    await press('Alışveriş kayıtları');
+    expect(await screen.findByText('Bu dönemde alışveriş kaydı yok.')).toBeTruthy();
+    await press('Süt kayıtları');
+    expect(await screen.findByText('Bu dönemde süt kaydı yok.')).toBeTruthy();
   });
 });

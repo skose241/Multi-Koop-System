@@ -8,10 +8,15 @@ import { BigButton } from '../components/BigButton';
 import { Screen } from '../components/Screen';
 import LoginScreen from '../features/auth/LoginScreen';
 import OtpPinScreen from '../features/auth/OtpPinScreen';
+import AdvancePayoutScreen from '../features/advance/AdvancePayoutScreen';
+import AdvanceRequestScreen from '../features/advance/AdvanceRequestScreen';
+import MyAdvancesScreen from '../features/advance/MyAdvancesScreen';
 import CollectCorrectScreen from '../features/collect/CollectCorrectScreen';
 import CollectEntryScreen from '../features/collect/CollectEntryScreen';
 import CollectQueueScreen from '../features/collect/CollectQueueScreen';
 import CollectScreen from '../features/collect/CollectScreen';
+import CreditSaleScreen from '../features/shop/CreditSaleScreen';
+import CreditSalesTodayScreen from '../features/shop/CreditSalesTodayScreen';
 import { SignOutDialog } from '../features/collect/UnsentSignOut';
 import HomeScreen from '../features/home/HomeScreen';
 import LedgerScreen from '../features/ledger/LedgerScreen';
@@ -171,6 +176,31 @@ export function RootNavigator() {
             name="CollectCorrect"
             component={CollectCorrectScreen}
             options={{ title: 'Kaydı düzelt' }}
+          />
+          <AppStack.Screen
+            name="MyAdvances"
+            component={MyAdvancesScreen}
+            options={{ title: 'Avans taleplerim' }}
+          />
+          <AppStack.Screen
+            name="AdvanceRequest"
+            component={AdvanceRequestScreen}
+            options={{ title: 'Avans iste' }}
+          />
+          <AppStack.Screen
+            name="CreditSale"
+            component={CreditSaleScreen}
+            options={{ title: 'Veresiye satış' }}
+          />
+          <AppStack.Screen
+            name="CreditSalesToday"
+            component={CreditSalesTodayScreen}
+            options={{ title: 'Bugünkü satışlarım' }}
+          />
+          <AppStack.Screen
+            name="AdvancePayout"
+            component={AdvancePayoutScreen}
+            options={{ title: 'Avans ödemesi' }}
           />
         </AppStack.Navigator>
       ) : (

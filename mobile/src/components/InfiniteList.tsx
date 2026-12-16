@@ -22,6 +22,8 @@ interface Props<T> {
   emptyText: string;
   /** Başlık altına her zaman eklenen (liste boş olsa da) not. */
   footerNote?: ReactNode;
+  /** Aşağı çekince çalışır (verilmezse yalnızca bu liste yenilenir); ekran başka sorguları da yenileyebilir. */
+  onRefresh?: () => Promise<unknown>;
 }
 
 /** Sonsuz kaydırmalı liste: yükleniyor / boş / hata+tekrar dene / aşağı çek yenile / önceki veri + uyarı. */
@@ -33,6 +35,7 @@ export function InfiniteList<T>({
   header,
   emptyText,
   footerNote,
+  onRefresh,
 }: Props<T>) {
   const [refreshing, setRefreshing] = useState(false);
   const noData = query.data === undefined;
@@ -51,7 +54,7 @@ export function InfiniteList<T>({
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true);
-              void query.refetch().finally(() => setRefreshing(false));
+              void (onRefresh ? onRefresh() : query.refetch()).finally(() => setRefreshing(false));
             }}
           />
         }

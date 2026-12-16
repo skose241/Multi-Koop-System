@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react-native';
 import { json } from '../../test/fetchMock';
 import { freezeDate, SCREEN_MARK, openFromHome, renderFarmerApp } from '../../test/farmerApp';
-import { milkReport, notification, notifications } from '../../test/fixtures';
+import { advance, milkReport, notification, notifications, paged } from '../../test/fixtures';
 import { press } from '../../test/renderApp';
 
 beforeEach(() => freezeDate('2026-12-10T09:00:00Z'));
@@ -72,6 +72,40 @@ describe('Bildirimler', () => {
     await openFromHome(/^Bildirimler/, SCREEN_MARK.notifications);
     await press(/Süt kaydı girildi/);
     expect(await screen.findByText('Aralık 2026')).toBeTruthy();
+  });
+
+  it('avans bildirimine dokununca Taleplerim açılır ve talep sunucudan TAZE okunur', async () => {
+    let status = 'Requested';
+    const api = await renderFarmerApp(
+      {
+        'GET /api/notifications': () =>
+          json(
+            200,
+            notifications([
+              notification({
+                id: 'n7',
+                type: 'advance.approved',
+                title: 'Avans onaylandı',
+                body: 'Avansınız onaylandı.',
+              }),
+            ]),
+          ),
+        'GET /api/advance/requests': () =>
+          json(200, paged([advance({ status, canCancel: status === 'Requested' })])),
+      },
+      { permissions: ['Advance.Request.Own'] },
+    );
+    // Ana sayfa kartı talebi "Onay bekliyor" diye önbelleğe alır.
+    expect(await screen.findByText('Onay bekliyor')).toBeTruthy();
+    status = 'Approved';
+    await openFromHome(/^Bildirimler/, SCREEN_MARK.notifications);
+    await screen.findByText('Avansınız onaylandı.');
+    await press(/Avans onaylandı\. Avansınız onaylandı\./);
+    expect(await screen.findByText('Avans taleplerim')).toBeTruthy();
+    // Eski durum değil, sunucudaki güncel durum.
+    expect(await screen.findByText('Onaylandı')).toBeTruthy();
+    expect(screen.queryByText('Onay bekliyor')).toBeNull();
+    expect(api.count('GET /api/advance/requests')).toBeGreaterThan(1);
   });
 
   it('izinsiz kullanıcıda süt bildiriminde "git" bağlantısı görünmez', async () => {

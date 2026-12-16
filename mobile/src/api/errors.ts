@@ -17,6 +17,8 @@ export interface ApiErrorInit extends Partial<Pick<ApiProblem, 'title' | 'detail
   code?: ApiErrorClientCode;
   fieldErrors?: ApiFieldErrors;
   existingRecord?: ApiProblemExistingRecord;
+  existingAdvanceId?: string;
+  existingSaleId?: string;
 }
 
 /** Backend ProblemDetails yanıtından üretilen tipli hata. */
@@ -29,6 +31,10 @@ export class ApiError extends Error {
   readonly fieldErrors: ApiFieldErrors;
   /** Süt kaydı çakışmalarında (409) sunucunun gönderdiği mevcut kayıt özeti. */
   readonly existingRecord?: ApiProblemExistingRecord;
+  /** `advance_open_exists` (409): hanenin zaten açık olan avans talebinin kimliği. */
+  readonly existingAdvanceId?: string;
+  /** `receipt_no_exists` (409): aynı fiş numaralı mevcut veresiye satışın kimliği. */
+  readonly existingSaleId?: string;
 
   constructor(init: ApiErrorInit) {
     super(init.detail ?? init.title ?? `API hatası (${init.status})`);
@@ -40,11 +46,22 @@ export class ApiError extends Error {
     this.traceId = init.traceId;
     this.fieldErrors = init.fieldErrors ?? {};
     this.existingRecord = init.existingRecord;
+    this.existingAdvanceId = init.existingAdvanceId;
+    this.existingSaleId = init.existingSaleId;
   }
 
   /** Ağa hiç ulaşılamadığını (status 0) belirtir. */
   get isNetworkError(): boolean {
     return this.status === 0;
+  }
+
+  /**
+   * Gönderimin sonucu BELİRSİZ mi? Ağa ulaşılamadı (status 0) ya da yanıt uygulamanın kendisinden gelmedi:
+   * uygulamanın her hata yanıtı `code` taşıyan ApiProblem'dir; `code`suz 5xx (502/503/504 ara sunucu, gövdesiz 500)
+   * isteğin sunucuya ulaşıp işlenmiş olabileceği anlamına gelir. Uygulamanın kendi kesin hataları (code'lu) belirsiz DEĞİLDİR.
+   */
+  get isOutcomeUncertain(): boolean {
+    return this.status === 0 || (this.status >= 500 && this.code === undefined);
   }
 
   /** ProblemDetails gövdesinden (veya gövdesiz yanıttan) ApiError üretir. */
@@ -62,6 +79,9 @@ export class ApiError extends Error {
           b.existingRecord && typeof b.existingRecord === 'object'
             ? (b.existingRecord as ApiProblemExistingRecord)
             : undefined,
+        existingAdvanceId:
+          typeof b.existingAdvanceId === 'string' ? b.existingAdvanceId : undefined,
+        existingSaleId: typeof b.existingSaleId === 'string' ? b.existingSaleId : undefined,
       });
     }
     return new ApiError({ status });

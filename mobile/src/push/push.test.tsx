@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react-native';
 import { AppState, Linking } from 'react-native';
 import { me, renderFarmerApp, SCREEN_MARK } from '../test/farmerApp';
 import { json, mockFetch, tokens } from '../test/fetchMock';
-import { milkReport } from '../test/fixtures';
+import { advance, milkReport, paged } from '../test/fixtures';
 import { press, renderApp, typeInto } from '../test/renderApp';
 import { secureStoreData } from '../test/secureStoreMock';
 import { pushNative } from './native';
@@ -238,6 +238,68 @@ describe('Bildirime dokunma', () => {
     await typeInto('PIN (6 haneli)', '739402');
     await press('Giriş yap');
     expect(await screen.findByText(SCREEN_MARK.milk)).toBeTruthy();
+  });
+});
+
+describe('Avans bildirimine dokunma', () => {
+  const LIST = 'GET /api/advance/requests';
+
+  it('uygulama açıkken: Taleplerim açılır ve önbellekteki eski durum yerine taze durum gelir', async () => {
+    const native = fakeNative();
+    let status = 'Requested';
+    const api = await renderFarmerApp(
+      { ...routes, [LIST]: () => json(200, paged([advance({ status })])) },
+      { permissions: ['Advance.Request.Own'] },
+    );
+    expect(await screen.findByText('Onay bekliyor')).toBeTruthy(); // ana sayfa kartı önbelleğe aldı
+    status = 'Rejected'; // bu arada sunucuda sonuçlandı
+    await native.emit('response', tapped('advance.rejected'));
+    expect(await screen.findByText('Avans taleplerim')).toBeTruthy();
+    expect(await screen.findByText('Reddedildi')).toBeTruthy();
+    expect(screen.queryByText('Onay bekliyor')).toBeNull();
+    await waitFor(() => expect(api.count(READ)).toBe(1));
+  });
+
+  it('uygulama kapalıyken dokunulduysa açılıştan sonra Taleplerim açılır', async () => {
+    const native = fakeNative();
+    native.state.last = tapped('advance.approved');
+    secureStoreData.set('mk_refresh_token', 'refresh-0');
+    const api = mockFetch({
+      'POST /api/auth/refresh': () => json(200, tokens('1')),
+      'GET /api/me': () => json(200, me(['Advance.Request.Own'])),
+      'GET /api/notifications': () =>
+        json(200, { items: [], page: 1, pageSize: 20, totalCount: 0, unreadCount: 0 }),
+      'GET /api/prices/items': () => json(200, []),
+      ...routes,
+      [LIST]: () =>
+        json(200, paged([advance({ status: 'Approved', expiresAt: '2026-12-17T00:00:00+03:00' })])),
+    });
+    await renderApp();
+    expect(await screen.findByText('Avans taleplerim')).toBeTruthy();
+    expect(await screen.findByText(/Son ödeme günü: 16\.12\.2026/)).toBeTruthy();
+    await waitFor(() => expect(api.count(READ)).toBe(1));
+  });
+
+  it('avans izni yoksa bildirim listesi açılır (bağlantı kurulmaz)', async () => {
+    const native = fakeNative();
+    await renderFarmerApp(routes);
+    await native.emit('response', tapped('advance.approved'));
+    expect(await screen.findByLabelText(SCREEN_MARK.notifications)).toBeTruthy();
+  });
+
+  it('uygulama açıkken avans bildirimi gelince talep listesi de yenilenir', async () => {
+    const native = fakeNative();
+    let status = 'Requested';
+    const api = await renderFarmerApp(
+      { ...routes, [LIST]: () => json(200, paged([advance({ status })])) },
+      { permissions: ['Advance.Request.Own'] },
+    );
+    await screen.findByText('Onay bekliyor');
+    const before = api.count(LIST);
+    status = 'Approved';
+    await native.emit('received', { request: { content: { data: { type: 'advance.approved' } } } });
+    await waitFor(() => expect(api.count(LIST)).toBeGreaterThan(before));
+    expect(await screen.findByText('Onaylandı')).toBeTruthy();
   });
 });
 

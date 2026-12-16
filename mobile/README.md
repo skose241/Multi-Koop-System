@@ -1,7 +1,7 @@
 # Multi-Koop Mobil
 
 Çiftçi ve çalışan uygulaması (Expo SDK 58, React Native, React Navigation, React Native Paper).
-Bu aşamada: giriş (TC + PIN), ilk giriş / PIN'imi unuttum (SMS kodu), ana sayfa, ayarlar (PIN değiştir, çıkış).
+Ekranlar: giriş (TC + PIN), ilk giriş / PIN'imi unuttum (SMS kodu), ana sayfa, ayarlar (PIN değiştir, çıkış), çiftçi ekranları, süt toplama, avans ve veresiye.
 Uygulama Expo Go içinde çalışır; özel native modül yoktur. Önce Android hedeflenir.
 
 ## Telefonda çalıştırma (USB ile)
@@ -93,6 +93,37 @@ eski belirteçle alınan 401 oturumu bitirmez; yeni belirteçle bir kez tekrar d
 
 Yeni paketler: `expo-sqlite`, `expo-crypto` (UUID), `react-native-gifted-charts`, `react-native-svg`, `expo-linear-gradient` (grafik bağımlılığı),
 `@react-native-community/netinfo`, `tslib` (gifted-charts için).
+
+## Avans ve veresiye (Faz 6)
+
+Kod: `src/features/advance/`, `src/features/shop/`. Yeni paket yok (yeniden EAS derlemesi gerekmez).
+
+**Çiftçi** (`Advance.Request.Own`, hane gerekir):
+
+| Ekran       | Not                                                                                                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Avans kartı | Ana sayfada: açık talebin durumu ve tutarı, yoksa "Avans iste".                                                                                                                                |
+| Avans iste  | Tutar (+ isteğe bağlı not) -> özet -> gönder. Güncel bakiye (`balanceCardModel`) ve "ödendiğinde borç yazılır" notu görünür. Tek açık talep: açık talep varken form yerine o talep gösterilir. |
+| Taleplerim  | Sayfalı, en yeni üstte: durum, tutar, tarih, red gerekçesi, onaylıysa **son ödeme günü**, `canCancel` ise gerekçesiz iptal. Her açılışta sunucudan taze okunur.                                |
+| Cari hesap  | Tümü / Alışveriş / Avans / Süt süzgeci (dökümün `source` parametresi). Dönem özeti süzgeçten bağımsız dönem toplamıdır; süzgeçteyken ekran bunu yazar.                                         |
+
+- Liste ve talep her zaman kişinin KENDİ `householdId`'si ile istenir: `/api/advance/requests` personele tüm hanelerin taleplerini döner.
+- `expiresAt` o günün BİTİŞİdir (ertesi günün 00:00'ı); gösterilen gün son gündür (`advanceDates.ts`).
+- Bildirimler `advance.approved|rejected|expired|cancelled`: listeden ve push'a dokununca Taleplerim açılır (bildirim talep kimliği taşımaz); avans sorguları tazelenir.
+
+**Kasiyer** (hanesi olmasa da ana sayfada kartlar görünür; **internetsiz çalışmaz**: bağlantı yoksa ekran söyler, gönderme kapalıdır, kuyruğa kayıt alınmaz):
+
+| Ekran              | Not                                                                                                                                                                                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Veresiye satış     | `Credit.Sale.Create` ya da `Credit.Sale.CreateAnyDate`. Hane arama (aktif haneler), fiş toplamı, fiş no, açıklama, tarih (bugün, dün, 2 gün önce; daha eskisini muhasebe girer) -> özet -> kaydet.                                                                          |
+| Bugünkü satışlarım | Sunucu tüm kasiyerlerin satışlarını döner ve "benim" süzgeci yoktur; kişinin kendi bugün girdikleri istemcide süzülür. `canCancel` ise gerekçeli (en az 3 karakter) iptal. Yalnızca `CreateAnyDate` izni olan bu listeyi görmez (sunucu 403 verirdi).                       |
+| Avans ödemesi      | `Advance.Payout`. Onaylı avanslar (`status=Approved`), "Nakit verildi" onayıyla ödeme. Kasa durumu (`Cash.Report.View`/`Cash.Day.Manage`/`Cash.Movement.Create` varsa): kapalı, önceki günden kalmış ya da nakit yetmiyorsa nedeni ve "kasa işlemi web panelinden" yazılır. |
+
+Kasa günü açma/kapama, kasa hareketi ve avans onayı mobilde yoktur (web panelinde).
+
+**Para.** `src/lib/money.ts`: giriş Türkçe ("1.250,50"); "1250.50" ya da "12.5" gibi belirsiz girişler sessizce çevrilmez, hata verir. Karşılaştırma ve toplama kuruş (`BigInt`) ile.
+
+**Çift gönderim.** Talep, veresiye ve ödeme istemci UUID'si taşır (`useClientRequestId`, `useKeyedRequestIds`): ağ hatasından sonra aynı veriyle tekrar AYNI kimlik gider, veri değişince ya da başarıdan sonra yenisi. Ağ hatasında "kaydedilmedi" denmez; sonucun belirsiz olduğu ve tekrar denemenin güvenli olduğu yazılır. Çift dokunuş tek istek üretir (`useSubmitGuard`).
 
 ## Süt toplama (internetsiz çalışma)
 
@@ -204,3 +235,9 @@ kaydedilir. Bağlantısız "Yine de bu telefondan çık" sunucuya ulaşmaz: o te
 4. `npx eas-cli build --profile development --platform android`; çıkan APK telefona kurulur. Sonra `npm run telefon` bu uygulamayı açar.
 
 Sunucu günlüğünde `InvalidCredentials` ya da `MismatchSenderId` görünürse 3. adımdaki anahtar eksik ya da başka projenindir.
+
+### Avans ve veresiye: düzeltmeler (Faz 6 inceleme)
+
+- Tutar girişi: virgül varsa Türkçe biçim ("1.250,50"); virgül yokken tek nokta + 1-2 hane ondalıktır ("12.5", "1250.50"), nokta + 3 hane binliktir ("1.250"). "1.250.50" gibi karışık giriş hata verir.
+- Sonucu belirsiz gönderim: ağ hatası, ara sunucu 502/503/504 ve `code`suz 5xx (`ApiError.isOutcomeUncertain`). Kimlik `lib/pendingIds.ts` içinde bellekte, kullanıcı ve oturum bazında tutulur; aynı veriyle tekrar gönderimde aynı kimlik gider, başarıda ya da sunucunun kesin yanıtında silinir. Veresiye parmak izi sunucuyla aynıdır: hane + kuruş + normalleştirilmiş fiş no. Satış günü "Devam"da mutlak gün olarak sabitlenir.
+- Onay/gerekçe pencereleri internet gidince kapanmaz ("İnternet yok, işlem yapılmadı"), yazılan gerekçe korunur.
