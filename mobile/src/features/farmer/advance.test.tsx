@@ -30,6 +30,9 @@ const advanceList =
     return json(200, paged(items.slice(0, Number(req.query.get('pageSize') ?? 20))));
   };
 
+/** Açık talebi YÜKLENMİŞ kart (tutar yazılı). Yüklenmeden basılırsa kart istek ekranına gider; testler ona takılmasın. */
+const OPEN_CARD = /^Avans\. .*₺/;
+
 async function openRequestForm(extra: Routes = {}, permissions = PERMS) {
   const api = await renderFarmerApp({ ...base, ...extra }, { permissions });
   await press(/^Avans\. /);
@@ -231,7 +234,7 @@ describe('Avans talebi', () => {
       { permissions: PERMS },
     );
     // Ana sayfa kartı açık talep olduğu için Taleplerim'e gider; formu doğrudan açmak için "Avans iste" yolu yok.
-    await press(/^Avans\. /);
+    await press(OPEN_CARD);
     expect(
       await screen.findByText(
         'Açık bir talebiniz var. Yeni talep için önce o sonuçlanmalı ya da iptal edilmeli.',
@@ -271,7 +274,7 @@ describe('Taleplerim', () => {
       { ...base, [LIST]: () => json(200, paged(hist)) },
       { permissions: PERMS },
     );
-    await press(/^Avans\. /);
+    await press(OPEN_CARD);
     expect(await screen.findByText('Avans taleplerim')).toBeTruthy();
     expect(await screen.findByText(/Son ödeme günü: 16\.12\.2026/)).toBeTruthy();
     expect(screen.queryByText(/17\.12\.2026/)).toBeNull();
@@ -298,7 +301,7 @@ describe('Taleplerim', () => {
         ],
       },
     );
-    await press(/^Avans\. /);
+    await press(OPEN_CARD);
     await screen.findByText('Avans taleplerim');
     const calls = api.of(LIST);
     expect(calls.length).toBeGreaterThan(1);
@@ -335,7 +338,7 @@ describe('Taleplerim', () => {
       },
       { permissions: PERMS },
     );
-    await press(/^Avans\. /);
+    await press(OPEN_CARD);
     await press('Talebi iptal et');
     expect(await screen.findByText('Talep iptal edilsin mi?')).toBeTruthy();
     expect(api.count('POST /api/advance/requests/ad1/cancel')).toBe(0);
@@ -354,7 +357,7 @@ describe('Taleplerim', () => {
       },
       { permissions: PERMS },
     );
-    await press(/^Avans\. /);
+    await press(OPEN_CARD);
     await screen.findByText('Avans taleplerim');
     const before = api.count(LIST);
     await press('Talebi iptal et');
