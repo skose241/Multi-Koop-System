@@ -37,6 +37,14 @@ public static class NotificationTypes
     public const string AdvanceRejected = "advance.rejected";
     public const string AdvanceExpired = "advance.expired";
     public const string AdvanceCancelled = "advance.cancelled";
+    /// <summary>Rezervasyon sonuç bildirimleri (Faz 8): hanenin sorumlusuna, hane kanal tercihine göre. Push metninde saat/kaynak/gerekçe yoktur.</summary>
+    public const string ReservationApproved = "reservation.approved";
+    public const string ReservationRejected = "reservation.rejected";
+    public const string ReservationCancelled = "reservation.cancelled";
+    public const string ReservationExpired = "reservation.expired";
+    /// <summary>Atanan / işten alınan operatöre uygulama içi bildirim (hane bilgisi yok).</summary>
+    public const string ReservationOperatorAssigned = "reservation.operator_assigned";
+    public const string ReservationOperatorReleased = "reservation.operator_released";
 }
 
 public sealed record NotificationDto(Guid Id, string Type, string Title, string Body, DateTimeOffset CreatedAt, bool IsRead);

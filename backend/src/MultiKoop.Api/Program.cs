@@ -7,6 +7,7 @@ using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Common.Startup;
 using MultiKoop.Api.Modules.Access;
 using MultiKoop.Api.Modules.Advance;
+using MultiKoop.Api.Modules.Reservations;
 using MultiKoop.Api.Modules.Cash;
 using MultiKoop.Api.Modules.Shop;
 using MultiKoop.Api.Modules.Auth;
@@ -71,6 +72,7 @@ builder.Services.AddVeterinaryModule(builder.Configuration);
 builder.Services.AddShopModule(builder.Configuration);
 builder.Services.AddAdvanceModule(builder.Configuration);
 builder.Services.AddCashModule(builder.Configuration);
+builder.Services.AddReservationsModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -111,6 +113,7 @@ app.MapVeterinaryEndpoints();
 app.MapShopEndpoints();
 app.MapAdvanceEndpoints();
 app.MapCashEndpoints();
+app.MapReservationsEndpoints();
 
 app.Run();
 

@@ -42,6 +42,7 @@ public sealed class ApiFactory(Dictionary<string, string?>? extraSettings = null
         ApplySecuritySettings(builder);
         builder.UseSetting("Auth:Worker:Enabled", "false"); // testler işleri açıkça çalıştırır (RunJobs)
         builder.UseSetting("Advance:Expiry:Enabled", "false"); // testler süre dolumunu açıkça çalıştırır
+        builder.UseSetting("Reservations:Expiry:Enabled", "false"); // rezervasyon süre dolumu da açıkça çalıştırılır
         builder.UseSetting("Push:Enabled", "false"); // testler push işlerini açıkça çalıştırır (RunPush)
         builder.UseSetting("Auth:RateLimit:PerMinute", "1000000");
         builder.UseSetting("Auth:Otp:ResendCooldownSeconds", "0");

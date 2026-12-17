@@ -230,6 +230,9 @@ internal sealed class ReverseLedgerEntryHandler(AppDbContext db, ILedger ledger,
         // Avans ödemesinin defter kaydı avans/kasa ile birlikte tutarlı kalmalı: yalnızca "avans ödemesini geri al" işlemiyle düzeltilir.
         if (found.SourceModule == LedgerSources.Advance)
             throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir avans ödemesinden doğdu; düzeltmek için \"avans ödemesini geri al\" işlemini kullanın.", StatusCodes.Status409Conflict);
+        // Su/makine kullanımı rezervasyonla birlikte tutarlı kalmalı: yalnızca rezervasyon kullanım düzeltmesi / "kullanılmadı" geri almasıyla düzeltilir.
+        if (found.SourceModule is LedgerSources.Water or LedgerSources.Machine)
+            throw new ApiException(ApiErrorCodes.Conflict, "Bu cari kayıt bir su/makine rezervasyonundan doğdu; düzeltmek için rezervasyonun kullanım düzeltmesini (ya da kullanılmadı geri almasını) kullanın.", StatusCodes.Status409Conflict);
         // Veresiye satışın ters kaydı satış kaydını da iptal işaretler (satış listesi ile defter ayrışmasın). Satışın kilidi, defter kilitlerinden ÖNCE alınır.
         // Kilit sırası (AdvisoryLocks): önce dönem hazırlama, sonra kaynak kilitleri.
         await periods.EnsureForDate(TurkeyTime.ToLocalDate(time.GetUtcNow()), ct);

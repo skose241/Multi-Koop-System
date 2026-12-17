@@ -57,14 +57,14 @@ public sealed class HouseholdNotifier(AppDbContext db, TimeProvider time, IOptio
     }
 
     /// <summary>İş bildirimi SMS türleri (kendi günlük kotası vardır; güvenlik uyarılarından ayrı).</summary>
-    public static bool IsNoticeType(string type) => type.StartsWith("advance.", StringComparison.Ordinal);
+    public static bool IsNoticeType(string type) => type.StartsWith("advance.", StringComparison.Ordinal) || type.StartsWith("reservation.", StringComparison.Ordinal);
 
     /// <summary>Son 24 saatte GERÇEKTEN gönderilen + henüz sırada bekleyen (bu işlemde eklenenler dahil) iş bildirimi SMS'i sınırı doldurdu mu?</summary>
     private async Task<bool> SmsQuotaFull(Guid personId, DateTimeOffset now, CancellationToken ct)
     {
         var since = now.AddHours(-24);
         var sent = await db.SmsLog.CountAsync(s => s.PersonId == personId && s.Kind == SmsKind.Notice && s.SentAt > since, ct);
-        var queued = await db.SmsOutbox.CountAsync(x => x.PersonId == personId && x.Type.StartsWith("advance.") && x.ProcessedAt == null && x.FailedAt == null, ct);
+        var queued = await db.SmsOutbox.CountAsync(x => x.PersonId == personId && (x.Type.StartsWith("advance.") || x.Type.StartsWith("reservation.")) && x.ProcessedAt == null && x.FailedAt == null, ct);
         var unsaved = db.SmsOutbox.Local.Count(x => x.PersonId == personId && IsNoticeType(x.Type) && db.Entry(x).State == EntityState.Added);
         return sent + queued + unsaved >= options.Value.Otp.MaxNoticeSmsPerPersonPerDay;
     }

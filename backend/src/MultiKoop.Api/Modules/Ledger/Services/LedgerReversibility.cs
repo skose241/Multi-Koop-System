@@ -5,7 +5,7 @@ namespace MultiKoop.Api.Modules.Ledger.Services;
 /// <summary>
 /// Bir defter kaydının GENEL ters kayıt yoluyla geri alınıp alınamayacağı (dökümdeki <c>canReverse</c>). Sunucudaki ters kayıt kurallarıyla aynı olmalı:
 /// ters kayıt satırı, zaten ters çevrilmiş kayıt, dönem devri (önceki dönemin düzeltmesiyle giderilir), avans ödemesi ("ödemeyi geri al" ile)
-/// ve süt kaydına bağlı satır (süt düzeltmesiyle) genel yolla geri alınamaz.
+/// su/makine kullanımı (rezervasyon düzeltmesiyle) ve süt kaydına bağlı satır (süt düzeltmesiyle) genel yolla geri alınamaz.
 /// </summary>
 public static class LedgerReversibility
 {
@@ -13,5 +13,7 @@ public static class LedgerReversibility
         !isReversal && !alreadyReversed
         && category != LedgerCategory.CarryOver
         && sourceModule != LedgerSources.Advance
+        && sourceModule != LedgerSources.Water // su/makine kullanımı yalnızca rezervasyon düzeltmesi ya da "kullanılmadı" geri almasıyla düzeltilir
+        && sourceModule != LedgerSources.Machine
         && !(sourceModule == LedgerSources.Milk && boundToMilkRecord);
 }

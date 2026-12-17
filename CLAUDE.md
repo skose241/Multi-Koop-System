@@ -281,6 +281,8 @@ Projede 2 farklı bildirim türü olacaktır:
 * Çalışan üst sınırı ve ara süresini **gerekçe yazarak aşabilir** (kayıt işaretlenir); çiftçi aşamaz. Çakışma hiçbir zaman aşılamaz.
 * Havuz "Yok" olunca önceden onaylanmış rezervasyonlar kendiliğinden iptal olmaz; sucuya listelenir.
 * Çiftçi gelmezse çalışan "kullanılmadı" işaretler, borç yazılmaz. Saat ücreti **kullanım günündeki** fiyattır. Yanlış saat girişi ters kayıtla düzeltilir.
+* *(2026-12-17, kullanıcı kararları)* **Geç girilen kullanım:** Kullanım gününün dönemi kapandıysa borç, açık döneme "geç girilen kullanım" açıklamasıyla yazılır; gerçek kullanım tarihi ve o günün fiyatı korunur. Hakediş hazırlanırken saati girilmemiş onaylı işler uyarı olarak listelenir (onayı engellemez).
+* **Makinede açık talep sınırı:** Bir hanenin aynı makinede en çok **2** açık (bekleyen ya da onaylı, gelecekteki) işi olabilir; sayıyı yönetim kurulu değiştirir, çalışan gerekçe yazarak aşabilir.
 
 ### Diğer Modüller
 

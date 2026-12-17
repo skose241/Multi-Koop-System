@@ -113,6 +113,12 @@ public static class PushText
         NotificationTypes.AdvanceRejected => ("Avans", "Avans talebiniz reddedildi."),
         NotificationTypes.AdvanceExpired => ("Avans", "Onaylı avansınızın süresi doldu."),
         NotificationTypes.AdvanceCancelled => ("Avans", "Avans talebiniz iptal edildi."),
+        NotificationTypes.ReservationApproved => ("Rezervasyon", "Rezervasyon talebiniz onaylandı."),
+        NotificationTypes.ReservationRejected => ("Rezervasyon", "Rezervasyon talebiniz reddedildi."),
+        NotificationTypes.ReservationCancelled => ("Rezervasyon", "Rezervasyonunuz iptal edildi."),
+        NotificationTypes.ReservationExpired => ("Rezervasyon", "Rezervasyon talebiniz onaylanmadığı için düştü."),
+        NotificationTypes.ReservationOperatorAssigned => ("İş ataması", "Size yeni bir iş atandı."),
+        NotificationTypes.ReservationOperatorReleased => ("İş ataması", "Bir iş atamanız kaldırıldı."),
         NotificationTypes.UnrecognizedDeviceAttempt or NotificationTypes.PinInvalidated or NotificationTypes.SessionTheftSuspected
             => ("Güvenlik uyarısı", "Hesabınızla ilgili bir uyarı var. Uygulamayı açın."),
         _ => Fallback,

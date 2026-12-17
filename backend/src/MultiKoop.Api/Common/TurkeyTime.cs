@@ -29,4 +29,7 @@ public static class TurkeyTime
         var local = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         return new DateTimeOffset(local, Zone.GetUtcOffset(local)).ToUniversalTime();
     }
+
+    /// <summary>Anın Türkiye saatindeki duvar saati (yarım saat adımı gibi saat denetimleri ve metin biçimleri için).</summary>
+    public static DateTime ToLocal(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Zone).DateTime;
 }

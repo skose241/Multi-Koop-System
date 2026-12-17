@@ -41,7 +41,7 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
         await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.RoleSeed, "kurulum: eksik rollerin eklenmesi", SeedRoles, ct);
         await VerifyInvariants(ct);
         await BootstrapSystemOwner(ct);
-        await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.PriceItemSeed, "kurulum: süt fiyat kalemi", SeedPriceItems, ct);
+        await SystemOperation.Run(services, Modules.Access.Features.SystemAuditOperations.PriceItemSeed, "kurulum: süt ve su fiyat kalemleri", SeedPriceItems, ct);
 
         if (env.IsDevelopment() && config.GetValue<bool>("Seed:Demo:Enabled"))
         {
@@ -58,12 +58,19 @@ internal sealed class StartupInitializer(IServiceProvider services, IConfigurati
     private static async Task SeedPriceItems(IServiceProvider sp)
     {
         var db = sp.GetRequiredService<AppDbContext>();
-        if (await db.PriceItems.AnyAsync(i => i.Code == "milk")) return;
-        db.PriceItems.Add(new Modules.Prices.Domain.PriceItem
-        {
-            Id = Guid.CreateVersion7(), Code = "milk", Name = "Süt", Unit = Modules.Ledger.Domain.LedgerUnit.Kg,
-            Module = Modules.Ledger.Domain.LedgerSources.Milk, CreatedAt = sp.GetRequiredService<TimeProvider>().GetUtcNow(),
-        });
+        var now = sp.GetRequiredService<TimeProvider>().GetUtcNow();
+        if (!await db.PriceItems.AnyAsync(i => i.Code == "milk"))
+            db.PriceItems.Add(new Modules.Prices.Domain.PriceItem
+            {
+                Id = Guid.CreateVersion7(), Code = "milk", Name = "Süt", Unit = Modules.Ledger.Domain.LedgerUnit.Kg,
+                Module = Modules.Ledger.Domain.LedgerSources.Milk, CreatedAt = now,
+            });
+        if (!await db.PriceItems.AnyAsync(i => i.Code == "water")) // ortak su saat ücreti (Faz 8); her makinenin kalemi makine tanımlanınca açılır
+            db.PriceItems.Add(new Modules.Prices.Domain.PriceItem
+            {
+                Id = Guid.CreateVersion7(), Code = "water", Name = "Su (saat)", Unit = Modules.Ledger.Domain.LedgerUnit.Hour,
+                Module = Modules.Ledger.Domain.LedgerSources.Water, CreatedAt = now,
+            });
         await db.SaveChangesAsync();
     }
 

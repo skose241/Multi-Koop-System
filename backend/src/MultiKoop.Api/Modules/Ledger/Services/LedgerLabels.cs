@@ -13,6 +13,8 @@ public static class LedgerLabels
     {
         (LedgerCategory.ModuleCharge, LedgerSources.Shop) => "Veresiye alışveriş",
         (LedgerCategory.Payout, LedgerSources.Advance) => "Avans ödemesi",
+        (LedgerCategory.ModuleCharge, LedgerSources.Water) => "Su kullanımı",
+        (LedgerCategory.ModuleCharge, LedgerSources.Machine) => "Makine hizmeti",
         _ => CategoryLabel(c),
     };
 

@@ -45,6 +45,10 @@ public static class DatabaseErrors
         ("ux_credit_sales_receipt", "Bu hanede bu yıl aynı fiş numarasıyla bir veresiye satış zaten var."),
         ("ux_advance_requests_open", "Bu hanenin zaten açık (beklemede ya da onaylı) bir avans talebi var."),
         ("ux_advance_requests_client", "Bu istemci kimliğiyle başka bir avans talebi zaten var."),
+        ("ux_reservations_client", "Bu istemci kimliğiyle başka bir rezervasyon talebi zaten var."),
+        ("ux_reservation_resources_name", "Bu türde aynı adlı bir kaynak zaten var."),
+        ("ux_water_pools_name", "Aynı adlı bir havuz zaten var."),
+        ("ux_reservation_corrections_revision", "Rezervasyon aynı anda başka biri tarafından düzeltildi; yenileyip tekrar deneyin."),
         ("ux_cash_days_open", "Zaten açık bir kasa günü var; önce onu kapatın."),
         ("ux_cash_movements_advance", "Bu avans için kasa çıkışı zaten yazılmış (çift ödeme engellendi)."),
         ("ux_cash_movements_client", "Bu istemci kimliğiyle başka bir kasa hareketi zaten var."),
@@ -61,6 +65,15 @@ public static class DatabaseErrors
     }
 
     public static bool IsUniqueViolation(Exception ex) => FindUniqueViolation(ex) is not null;
+
+    /// <summary>Exclusion constraint ihlali (rezervasyon saat/operatör çakışması; SqlState 23P01).</summary>
+    public static PostgresException? FindExclusionViolation(Exception ex)
+    {
+        if (ex is not (DbUpdateException or PostgresException)) return null;
+        for (var e = ex; e is not null; e = e.InnerException)
+            if (e is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation } pg) return pg;
+        return null;
+    }
 
     /// <summary>Veritabanı tetikleyicilerinin özel hata kodları (MKP01-MKP07): kod -> (durum, API kodu, genel mesaj).</summary>
     private static readonly Dictionary<string, (int Status, string Code, string Message)> TriggerErrors = new()
@@ -92,7 +105,7 @@ public static class DatabaseErrors
     }
 
     /// <summary>Beklenen veritabanı reddi mi (tekillik ya da tetikleyici kuralı)? Hata değil, 4xx olarak döner.</summary>
-    public static bool IsExpected(Exception ex) => IsUniqueViolation(ex) || FindTriggerError(ex) is not null;
+    public static bool IsExpected(Exception ex) => IsUniqueViolation(ex) || FindExclusionViolation(ex) is not null || FindTriggerError(ex) is not null;
 
     /// <summary>Tekillik ihlali ya da tetikleyici reddiyse uygun 4xx ApiException'a çevirir; değilse null.</summary>
     public static ApiException? ToConflict(Exception ex)
@@ -102,12 +115,21 @@ public static class DatabaseErrors
             var t = TriggerErrors[trig.SqlState];
             return new ApiException(t.Code, t.Message, t.Status);
         }
+        if (FindExclusionViolation(ex) is { } excl)
+        {
+            var name = excl.ConstraintName ?? "";
+            return name.Contains("ex_reservations_operator_range", StringComparison.Ordinal)
+                ? new ApiException(ApiErrorCodes.OperatorConflict, "Seçilen operatörün bu saatte başka bir onaylı işi var.", StatusCodes.Status409Conflict)
+                : new ApiException(ApiErrorCodes.ReservationConflict, "Seçilen saat dolu; başka bir rezervasyonla çakışıyor.", StatusCodes.Status409Conflict);
+        }
         if (FindUniqueViolation(ex) is not { } pg) return null;
         var constraint = pg.ConstraintName ?? "";
         var message = Messages.FirstOrDefault(m => constraint.Contains(m.Fragment, StringComparison.Ordinal)).Message ?? Fallback;
         // Aynı istek kimliği eşzamanlı ve farklı içerik/müşteriyle gelirse (veteriner işlem/ödeme): istemci kimliği çakışması.
         if (constraint.Contains("ux_vet_records_vet_request", StringComparison.Ordinal) || constraint.Contains("ux_vet_payments_vet_request", StringComparison.Ordinal))
             return new ApiException(ApiErrorCodes.ClientIdReused, "Bu istek kimliği farklı bir işlemle kullanılmış.", StatusCodes.Status409Conflict);
+        if (constraint.Contains("ux_reservations_client", StringComparison.Ordinal))
+            return new ApiException(ApiErrorCodes.ClientIdReused, "Bu istemci kimliği başka bir kayıtla kullanılmış; yeni bir kimlikle gönderin.", StatusCodes.Status409Conflict);
         if (constraint.Contains("ux_advance_requests_open", StringComparison.Ordinal))
             return new ApiException(ApiErrorCodes.AdvanceOpenExists, message, StatusCodes.Status409Conflict);
         if (constraint.Contains("ux_cash_days_open", StringComparison.Ordinal))

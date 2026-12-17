@@ -68,5 +68,29 @@ public static class ApiErrorCodes
     public const string CashDayAlreadyOpen = "cash_day_already_open";
     /// <summary>Kasa: hareketler yalnızca eklenir; kapanan kasa günü değiştirilemez (MKP15-MKP16).</summary>
     public const string CashImmutable = "cash_immutable";
+    /// <summary>Rezervasyon (Faz 8): aynı kaynakta saat dolu (Beklemede/Onaylı bir rezervasyonla çakışma; DB exclusion constraint).</summary>
+    public const string ReservationConflict = "reservation_conflict";
+    /// <summary>Makine: atanan operatörün aynı saatte başka onaylı işi var.</summary>
+    public const string OperatorConflict = "operator_conflict";
+    /// <summary>Rezervasyon süresi tek seferlik üst sınırı aşıyor (çalışan gerekçeyle aşabilir: yanıtta canOverride).</summary>
+    public const string ReservationMaxDuration = "reservation_max_duration";
+    /// <summary>Aynı hane + aynı kaynak için iki rezervasyon arası en az süre sağlanmıyor (çalışan gerekçeyle aşabilir).</summary>
+    public const string ReservationMinGap = "reservation_min_gap";
+    /// <summary>Rezervasyon saati geçersiz (yarım saat adımı, en az 1 saat, geçmiş, en çok N gün ileri).</summary>
+    public const string ReservationInvalidTime = "reservation_invalid_time";
+    public const string ReservationInvalidState = "reservation_invalid_state";
+    /// <summary>Talep başlama saatine kadar onaylanmadığı için düştü.</summary>
+    public const string ReservationExpired = "reservation_expired";
+    /// <summary>Çiftçi onaylı rezervasyonu başlangıca çok az kala iptal edemez.</summary>
+    public const string ReservationCancelWindow = "reservation_cancel_window";
+    /// <summary>Kuyunun havuzunda su yok: yeni talep ve onay yapılamaz.</summary>
+    public const string WaterUnavailable = "water_unavailable";
+    public const string ResourceInactive = "resource_inactive";
+    /// <summary>Makine işi onaylanırken operatör seçilmeli / operatör uygun değil.</summary>
+    public const string OperatorRequired = "operator_required";
+    /// <summary>Rezervasyon henüz başlamadı (kullanım girilemez / kullanılmadı işaretlenemez).</summary>
+    public const string ReservationNotStarted = "reservation_not_started";
+    /// <summary>Gerçekleşen kullanım değeri geçersiz (adım, süre, gelecekte bitiş).</summary>
+    public const string ReservationInvalidUsage = "reservation_invalid_usage";
     public const string InternalError = "internal_error";
 }

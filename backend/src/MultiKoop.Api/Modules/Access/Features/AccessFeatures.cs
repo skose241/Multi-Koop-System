@@ -396,7 +396,9 @@ public static class SystemAuditOperations
     public const string DemoShopSeed = "DemoAlisverisAvansSeed";
     /// <summary>Onaylanıp süresi içinde ödenmeyen avansın otomatik iptali (arka plan işi; kullanıcısız sistem işlemi).</summary>
     public const string AdvanceExpiry = "AvansSureDolumu";
-    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed, DemoVetSeed, DemoShopSeed, AdvanceExpiry];
+    /// <summary>Başlama saatine kadar onaylanmayan rezervasyon talebinin otomatik düşmesi (arka plan işi; kullanıcısız sistem işlemi).</summary>
+    public const string ReservationExpiry = "RezervasyonSureDolumu";
+    public static readonly string[] All = [RoleSeed, FirstSystemOwner, DemoSeed, PriceItemSeed, DemoLedgerSeed, DemoMilkSeed, DemoVetSeed, DemoShopSeed, AdvanceExpiry, ReservationExpiry];
 }
 
 /// <summary>Audit işlem türü etiketleri (TEK yer). Her komut tipi ve sistem/güvenlik olayı burada etiketlenmelidir (birim test korur).</summary>
@@ -459,6 +461,21 @@ public static class AuditOperationLabels
         [nameof(MultiKoop.Api.Modules.Advance.Features.PayAdvanceCommand)] = "Avans ödemesi (kasadan)",
         [nameof(MultiKoop.Api.Modules.Advance.Features.ReverseAdvancePaymentCommand)] = "Avans ödemesini geri alma",
         [nameof(MultiKoop.Api.Modules.Advance.Features.SetAdvanceExpiryDaysCommand)] = "Avans geçerlilik süresi ayarı",
+        [SystemAuditOperations.ReservationExpiry] = "Rezervasyon talebi süre dolumu (otomatik düşme)",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.CreateWaterPoolCommand)] = "Havuz tanımlama",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.UpdateWaterPoolCommand)] = "Havuz düzenleme/pasifleştirme",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.SetPoolWaterStatusCommand)] = "Havuz su durumu girişi",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.CreateReservationResourceCommand)] = "Kuyu/makine tanımlama",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.UpdateReservationResourceCommand)] = "Kuyu/makine düzenleme/pasifleştirme",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.SetReservationSettingsCommand)] = "Rezervasyon sınır ayarları",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.CreateReservationCommand)] = "Rezervasyon talebi",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.ApproveReservationCommand)] = "Rezervasyon onayı",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.RejectReservationCommand)] = "Rezervasyon reddi",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.CancelReservationCommand)] = "Rezervasyon iptali",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.ChangeReservationOperatorCommand)] = "Makine operatörü değişikliği",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.CompleteReservationCommand)] = "Rezervasyon kullanım girişi (cari borç)",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.MarkReservationNotUsedCommand)] = "Rezervasyon kullanılmadı işareti",
+        [nameof(MultiKoop.Api.Modules.Reservations.Features.CorrectReservationUsageCommand)] = "Rezervasyon kullanım düzeltmesi",
         [nameof(MultiKoop.Api.Modules.Cash.Features.OpenCashDayCommand)] = "Kasa günü açılışı",
         [nameof(MultiKoop.Api.Modules.Cash.Features.RecordCashMovementCommand)] = "Kasaya elle giriş/çıkış",
         [nameof(MultiKoop.Api.Modules.Cash.Features.CloseCashDayCommand)] = "Kasa günü kapanışı (sayım)",

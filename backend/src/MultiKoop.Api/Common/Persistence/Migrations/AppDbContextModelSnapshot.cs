@@ -1873,6 +1873,540 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.PoolStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by_user_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pool_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pool_status_changes");
+
+                    b.HasIndex("ChangedByUserId")
+                        .HasDatabaseName("ix_pool_status_changes_changed_by_user_id");
+
+                    b.HasIndex("PoolId", "ChangedAt")
+                        .HasDatabaseName("ix_pool_status_changes_pool_id_changed_at");
+
+                    b.ToTable("pool_status_changes", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.Reservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("ActualHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("actual_hours");
+
+                    b.Property<DateTimeOffset?>("ActualStartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actual_start_at");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by_user_id");
+
+                    b.Property<decimal?>("ChargeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("charge_amount");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("completed_by_user_id");
+
+                    b.Property<int>("CorrectionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("correction_count");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<DateTimeOffset>("EndAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("end_at");
+
+                    b.Property<string>("ExceedReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("exceed_reason");
+
+                    b.Property<Guid?>("ExceededByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exceeded_by_user_id");
+
+                    b.Property<bool>("ExceededForSelf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("exceeded_for_self");
+
+                    b.Property<bool>("ExceededLimit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("exceeded_limit");
+
+                    b.Property<DateTimeOffset?>("ExpiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expired_at");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("household_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("LedgerEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ledger_entry_id");
+
+                    b.Property<int>("LedgerRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("ledger_revision");
+
+                    b.Property<DateTimeOffset?>("NotUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("not_used_at");
+
+                    b.Property<Guid?>("NotUsedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("not_used_by_user_id");
+
+                    b.Property<string>("NotUsedReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("not_used_reason");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid?>("OperatorAssignedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operator_assigned_by_user_id");
+
+                    b.Property<Guid?>("OperatorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operator_user_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<DateTimeOffset>("RequestedEndAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_end_at");
+
+                    b.Property<Guid>("RequestedResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_resource_id");
+
+                    b.Property<DateTimeOffset>("RequestedStartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_start_at");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<Guid?>("ReversalEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reversal_entry_id");
+
+                    b.Property<bool>("SelfApproved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("self_approved");
+
+                    b.Property<DateTimeOffset>("StartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("start_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal?>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservations");
+
+                    b.HasIndex("CancelledByUserId")
+                        .HasDatabaseName("ix_reservations_cancelled_by_user_id");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reservations_client")
+                        .HasFilter("client_id IS NOT NULL");
+
+                    b.HasIndex("CompletedByUserId")
+                        .HasDatabaseName("ix_reservations_completed_by_user_id");
+
+                    b.HasIndex("DecidedByUserId")
+                        .HasDatabaseName("ix_reservations_decided_by_user_id");
+
+                    b.HasIndex("ExceededByUserId")
+                        .HasDatabaseName("ix_reservations_exceeded_by_user_id");
+
+                    b.HasIndex("NotUsedByUserId")
+                        .HasDatabaseName("ix_reservations_not_used_by_user_id");
+
+                    b.HasIndex("OperatorAssignedByUserId")
+                        .HasDatabaseName("ix_reservations_operator_assigned_by_user_id");
+
+                    b.HasIndex("OperatorUserId")
+                        .HasDatabaseName("ix_reservations_operator_user_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_reservations_requested_by_user_id");
+
+                    b.HasIndex("RequestedResourceId")
+                        .HasDatabaseName("ix_reservations_requested_resource_id");
+
+                    b.HasIndex("HouseholdId", "ResourceId")
+                        .HasDatabaseName("ix_reservations_household_id_resource_id");
+
+                    b.HasIndex("HouseholdId", "StartAt")
+                        .HasDatabaseName("ix_reservations_household_id_start_at");
+
+                    b.HasIndex("ResourceId", "StartAt")
+                        .HasDatabaseName("ix_reservations_resource_id_start_at");
+
+                    b.HasIndex("Status", "StartAt")
+                        .HasDatabaseName("ix_reservations_status_start_at");
+
+                    b.ToTable("reservations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reservations_approved", "status NOT IN ('Approved', 'Completed') OR decided_by_user_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_reservations_completed", "(status = 'Completed') = (actual_start_at IS NOT NULL AND actual_hours IS NOT NULL AND completed_by_user_id IS NOT NULL AND unit_price IS NOT NULL) OR status = 'NotUsed'");
+
+                            t.HasCheckConstraint("ck_reservations_machine_operator", "status <> 'Approved' OR kind <> 'Machine' OR operator_user_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_reservations_operator_kind", "operator_user_id IS NULL OR kind = 'Machine'");
+
+                            t.HasCheckConstraint("ck_reservations_range", "end_at > start_at AND requested_end_at > requested_start_at");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.ReservationCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CorrectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("corrected_at");
+
+                    b.Property<Guid>("CorrectedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("corrected_by_user_id");
+
+                    b.Property<decimal?>("NewActualHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("new_actual_hours");
+
+                    b.Property<DateTimeOffset?>("NewActualStartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("new_actual_start_at");
+
+                    b.Property<decimal?>("NewChargeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("new_charge_amount");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("new_status");
+
+                    b.Property<decimal?>("OldActualHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("old_actual_hours");
+
+                    b.Property<DateTimeOffset?>("OldActualStartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("old_actual_start_at");
+
+                    b.Property<decimal?>("OldChargeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("old_charge_amount");
+
+                    b.Property<string>("OldStatus")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("old_status");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReservationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservation_id");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservation_corrections");
+
+                    b.HasIndex("CorrectedByUserId")
+                        .HasDatabaseName("ix_reservation_corrections_corrected_by_user_id");
+
+                    b.HasIndex("ReservationId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reservation_corrections_revision");
+
+                    b.ToTable("reservation_corrections", (string)null);
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.ReservationResource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<decimal?>("MaxHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("max_hours");
+
+                    b.Property<int?>("MinGapHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_gap_hours");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid?>("PoolId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pool_id");
+
+                    b.Property<Guid>("PriceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_item_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservation_resources");
+
+                    b.HasIndex("PoolId")
+                        .HasDatabaseName("ix_reservation_resources_pool_id");
+
+                    b.HasIndex("PriceItemId")
+                        .HasDatabaseName("ix_reservation_resources_price_item_id");
+
+                    b.HasIndex("Kind", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reservation_resources_name");
+
+                    b.ToTable("reservation_resources", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reservation_resources_limits", "kind = 'Machine' OR (max_hours IS NULL AND min_gap_hours IS NULL)");
+
+                            t.HasCheckConstraint("ck_reservation_resources_max_hours", "max_hours IS NULL OR max_hours >= 1");
+
+                            t.HasCheckConstraint("ck_reservation_resources_min_gap", "min_gap_hours IS NULL OR min_gap_hours >= 0");
+
+                            t.HasCheckConstraint("ck_reservation_resources_pool", "(kind = 'Well') = (pool_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.ReservationSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<int>("FarmerCancelHoursBefore")
+                        .HasColumnType("integer")
+                        .HasColumnName("farmer_cancel_hours_before");
+
+                    b.Property<int>("HorizonDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("horizon_days");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<decimal>("WaterMaxHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("water_max_hours");
+
+                    b.Property<int>("WaterMinGapHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("water_min_gap_hours");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservation_settings");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_reservation_settings_updated_by_user_id");
+
+                    b.ToTable("reservation_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reservation_settings_values", "water_max_hours >= 1 AND water_max_hours <= 24 AND water_min_gap_hours >= 0 AND horizon_days BETWEEN 1 AND 365 AND farmer_cancel_hours_before BETWEEN 0 AND 720");
+                        });
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.WaterPool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("StatusChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("status_changed_at");
+
+                    b.Property<Guid?>("StatusChangedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("status_changed_by_user_id");
+
+                    b.Property<string>("StatusNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("status_note");
+
+                    b.Property<string>("WaterStatus")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("water_status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_water_pools");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_water_pools_name");
+
+                    b.HasIndex("StatusChangedByUserId")
+                        .HasDatabaseName("ix_water_pools_status_changed_by_user_id");
+
+                    b.ToTable("water_pools", (string)null);
+                });
+
             modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3284,6 +3818,147 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasForeignKey("VoidedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_price_versions_users_voided_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.PoolStatusChange", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_status_changes_users_changed_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Reservations.Domain.WaterPool", null)
+                        .WithMany()
+                        .HasForeignKey("PoolId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_pool_status_changes_water_pools_pool_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.Reservation", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CancelledByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_cancelled_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CompletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_completed_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_decided_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ExceededByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_exceeded_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Households.Domain.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservations_households_household_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("NotUsedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_not_used_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OperatorAssignedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_operator_assigned_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OperatorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservations_users_operator_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservations_users_requested_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Reservations.Domain.ReservationResource", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedResourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservations_reservation_resources_requested_resource_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Reservations.Domain.ReservationResource", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservations_reservation_resources_resource_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.ReservationCorrection", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CorrectedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_corrections_users_corrected_by_user_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Reservations.Domain.Reservation", null)
+                        .WithMany()
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_corrections_reservations_reservation_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.ReservationResource", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Reservations.Domain.WaterPool", null)
+                        .WithMany()
+                        .HasForeignKey("PoolId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservation_resources_water_pools_pool_id");
+
+                    b.HasOne("MultiKoop.Api.Modules.Prices.Domain.PriceItem", null)
+                        .WithMany()
+                        .HasForeignKey("PriceItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_resources_price_items_price_item_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.ReservationSettings", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservation_settings_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("MultiKoop.Api.Modules.Reservations.Domain.WaterPool", b =>
+                {
+                    b.HasOne("MultiKoop.Api.Modules.Access.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("StatusChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_water_pools_users_status_changed_by_user_id");
                 });
 
             modelBuilder.Entity("MultiKoop.Api.Modules.Settlement.Domain.SettlementLine", b =>

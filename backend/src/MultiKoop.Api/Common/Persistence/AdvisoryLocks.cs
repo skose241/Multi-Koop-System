@@ -13,6 +13,9 @@ public static class AdvisoryLocks
     //   0. MilkRoutes (güzergah değişiklikleri; başka kilitle BİRLİKTE alınmaz)
     //   0a. "advance|avans" (Faz 6: avans onay/red/iptal/ödeme/süre dolumu; avans işlemi ilk kilidini alır), ardından
     //   0b. CashDesk (tek fiziksel kasa: gün açma/kapama/elle hareket/avans ödemesi). Avans ödemesi: 0a -> dönem(3) -> 0b -> defter(6).
+    //   0c. Rezervasyon (Faz 8): önce "reservation|rezervasyon" (onay/red/iptal/operatör/tamamlama/düzeltme/süre dolumu; talep açarken istemci UUID'si), sonra
+    //      "resresource|kaynak" (talep/onay: çakışma ve ara süresi denetimi aynı kaynakta serileşir; iki kaynak gerekirse kimliğe göre SIRALI alınır).
+    //      Ardından dönem hazırlama (3) -> defter (5-6) gelir (tamamlama/düzeltme). Kaynak kilidi tutulurken rezervasyon kilidi İSTENMEZ.
     //   1. "settlement|dönem" (hakediş hazırlama/onay)
     //   2. LedgerBulk (toplu defter yazımı: açılış bakiyesi, devir)
     //   3. PeriodCreation (dönem oluşturma)
@@ -30,6 +33,12 @@ public static class AdvisoryLocks
     // Yeni kilit eklerken bu sıraya uyun.
     /// <summary>Avans talebi bazında serileşme: onay/red/iptal/ödeme/süre dolumu aynı avans için sırayla işlenir (çift ödeme ve ödeme/süre dolumu yarışı). Sıra 0a.</summary>
     public static long Advance(Guid advanceId) => KeyFor($"advance|{advanceId}");
+
+    /// <summary>Rezervasyon bazında serileşme (ya da talep açarken istemci UUID'si bazında): onay/red/iptal/operatör/tamamlama/düzeltme/süre dolumu sırayla işlenir. Sıra 0c.</summary>
+    public static long Reservation(Guid reservationOrClientId) => KeyFor($"reservation|{reservationOrClientId}");
+
+    /// <summary>Rezervasyon kaynağı (kuyu/makine) bazında serileşme: aynı kaynakta çakışma ve ara süresi denetimi eşzamanlı isteklerde delinmez. Sıra 0c (rezervasyon kilidinden sonra).</summary>
+    public static long ReservationResource(Guid resourceId) => KeyFor($"resresource|{resourceId}");
 
     /// <summary>Tek fiziksel kasa: kasa günü açma/kapama, elle hareket ve avans ödemesi tek kilit altında serileşir (kapanış ile hareket yarışmaz). Sıra 0b.</summary>
     public const long CashDesk = 7_301_006;

@@ -12,6 +12,7 @@ using MultiKoop.Api.Modules.Shop.Domain;
 using MultiKoop.Api.Modules.Advance.Domain;
 using MultiKoop.Api.Modules.Cash.Domain;
 using MultiKoop.Api.Modules.Notifications;
+using MultiKoop.Api.Modules.Reservations.Domain;
 
 namespace MultiKoop.Api.Common.Persistence;
 
@@ -69,6 +70,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, IAuditC
     public DbSet<AdvanceSettings> AdvanceSettings => Set<AdvanceSettings>();
     public DbSet<CashDay> CashDays => Set<CashDay>();
     public DbSet<CashMovement> CashMovements => Set<CashMovement>();
+    public DbSet<WaterPool> WaterPools => Set<WaterPool>();
+    public DbSet<PoolStatusChange> PoolStatusChanges => Set<PoolStatusChange>();
+    public DbSet<ReservationResource> ReservationResources => Set<ReservationResource>();
+    public DbSet<ReservationSettings> ReservationSettings => Set<ReservationSettings>();
+    public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<ReservationCorrection> ReservationCorrections => Set<ReservationCorrection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
