@@ -49,6 +49,11 @@ export const P = {
   CashDayManage: 'Cash.Day.Manage',
   CashMovementCreate: 'Cash.Movement.Create',
   CashReportView: 'Cash.Report.View',
+  WaterRequest: 'Water.Request',
+  WaterApprove: 'Water.Approve',
+  MachineRequest: 'Machine.Request',
+  MachineApprove: 'Machine.Approve',
+  ReservationsRulesManage: 'Reservations.Rules.Manage',
 } as const;
 
 export const HOUSEHOLD_VIEW_ANY = [P.HouseholdsView, P.HouseholdsViewBasic, P.HouseholdsViewOwn];
@@ -90,3 +95,14 @@ export const ADVANCE_SETTINGS_ANY = [
   P.AdvancePayout,
   P.SettlementPeriodSettingsManage,
 ];
+
+/** Rezervasyon ekranlarını görenler: talep alan/onaylayan personel ve (salt okur) yönetim kurulu. */
+export const RESERVATION_STAFF_ANY = [
+  P.WaterRequest,
+  P.WaterApprove,
+  P.MachineRequest,
+  P.MachineApprove,
+  P.ReservationsRulesManage,
+];
+/** Havuz durumu ekranı (sunucudaki havuz listesi izin kümesiyle aynı). */
+export const POOLS_VIEW_ANY = [P.WaterRequest, P.WaterApprove, P.ReservationsRulesManage];

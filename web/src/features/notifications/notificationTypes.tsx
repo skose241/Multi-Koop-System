@@ -29,6 +29,32 @@ const TYPES: Record<string, TypeMeta> = {
     color: 'orange',
     link: { to: '/sutum', text: 'Sütüm sayfasına git', permission: 'Milk.Record.View.Own' },
   },
+  'reservation.approved': {
+    label: 'Rezervasyon onayı',
+    color: 'green',
+  },
+  'reservation.rejected': {
+    label: 'Rezervasyon reddi',
+    color: 'red',
+  },
+  'reservation.cancelled': {
+    label: 'Rezervasyon iptali',
+    color: 'default',
+  },
+  'reservation.expired': {
+    label: 'Rezervasyon süresi doldu',
+    color: 'default',
+  },
+  'reservation.operator_assigned': {
+    label: 'İş ataması',
+    color: 'blue',
+    link: { to: '/rezervasyonlar', text: 'Rezervasyonlara git', permission: 'Machine.Approve' },
+  },
+  'reservation.operator_released': {
+    label: 'İş ataması kaldırıldı',
+    color: 'orange',
+    link: { to: '/rezervasyonlar', text: 'Rezervasyonlara git', permission: 'Machine.Approve' },
+  },
   'vet.reminder': {
     label: 'Veteriner kontrolü',
     color: 'purple',

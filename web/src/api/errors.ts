@@ -15,6 +15,11 @@ export interface ApiErrorInit extends Partial<Pick<ApiProblem, 'title' | 'detail
   existingRecord?: ApiProblemExistingRecord;
   existingAdvanceId?: string;
   existingSaleId?: string;
+  /** Rezervasyon sınır ihlalleri (409): personel gerekçeyle aşabilir mi ve hangi sınırlar aşıldı. */
+  canOverride?: boolean;
+  maxDuration?: boolean;
+  minGap?: boolean;
+  openLimit?: boolean;
 }
 
 /** Backend ProblemDetails yanıtından üretilen tipli hata. */
@@ -31,6 +36,12 @@ export class ApiError extends Error {
   readonly existingAdvanceId?: string;
   /** receipt_no_exists: aynı fiş numaralı mevcut veresiye satış. */
   readonly existingSaleId?: string;
+  /** reservation_max_duration / reservation_min_gap / reservation_open_limit: personel gerekçeyle aşabilir mi? */
+  readonly canOverride?: boolean;
+  /** Aşılan sınır türleri (üçü birden olabilir). */
+  readonly maxDuration?: boolean;
+  readonly minGap?: boolean;
+  readonly openLimit?: boolean;
 
   constructor(init: ApiErrorInit) {
     super(init.detail ?? init.title ?? `API hatası (${init.status})`);
@@ -44,6 +55,10 @@ export class ApiError extends Error {
     this.existingRecord = init.existingRecord;
     this.existingAdvanceId = init.existingAdvanceId;
     this.existingSaleId = init.existingSaleId;
+    this.canOverride = init.canOverride;
+    this.maxDuration = init.maxDuration;
+    this.minGap = init.minGap;
+    this.openLimit = init.openLimit;
   }
 
   /** Ağa hiç ulaşılamadığını (status 0) belirtir. */
@@ -69,6 +84,10 @@ export class ApiError extends Error {
         existingAdvanceId:
           typeof b.existingAdvanceId === 'string' ? b.existingAdvanceId : undefined,
         existingSaleId: typeof b.existingSaleId === 'string' ? b.existingSaleId : undefined,
+        canOverride: typeof b.canOverride === 'boolean' ? b.canOverride : undefined,
+        maxDuration: typeof b.maxDuration === 'boolean' ? b.maxDuration : undefined,
+        minGap: typeof b.minGap === 'boolean' ? b.minGap : undefined,
+        openLimit: typeof b.openLimit === 'boolean' ? b.openLimit : undefined,
       });
     }
     return new ApiError({ status });

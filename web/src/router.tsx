@@ -13,6 +13,8 @@ import {
   MILK_VIEW_ANY,
   MY_ANIMALS_ANY,
   P,
+  POOLS_VIEW_ANY,
+  RESERVATION_STAFF_ANY,
   ROLES_ANY,
   SETTLEMENT_VIEW_ANY,
   USERS_ANY,
@@ -61,6 +63,16 @@ const AdvanceDetailPage = lazy(() => import('./features/advance/AdvanceDetailPag
 const CashPage = lazy(() => import('./features/cash/CashPage'));
 const CashReportsPage = lazy(() => import('./features/cash/CashReportsPage'));
 const CashDayDetailPage = lazy(() => import('./features/cash/CashDayDetailPage'));
+const ReservationListPage = lazy(() => import('./features/reservations/ReservationListPage'));
+const ReservationCalendarPage = lazy(
+  () => import('./features/reservations/ReservationCalendarPage'),
+);
+const ReservationUsagePage = lazy(() => import('./features/reservations/ReservationUsagePage'));
+const ReservationDetailPage = lazy(() => import('./features/reservations/ReservationDetailPage'));
+const PoolsPage = lazy(() => import('./features/reservations/PoolsPage'));
+const ReservationDefinitionsPage = lazy(
+  () => import('./features/reservations/ReservationDefinitionsPage'),
+);
 const UsersPage = lazy(() => import('./features/users/UsersPage'));
 const RolesPage = lazy(() => import('./features/roles/RolesPage'));
 const AuditLogPage = lazy(() => import('./features/audit/AuditLogPage'));
@@ -153,6 +165,27 @@ export const routes: RouteObject[] = [
           { path: 'kasa', element: guard(CASH_OPERATE_ANY, <CashPage />) },
           { path: 'kasa/raporlar', element: guard(CASH_REPORT_ANY, <CashReportsPage />) },
           { path: 'kasa/raporlar/:id', element: guard(CASH_REPORT_ANY, <CashDayDetailPage />) },
+          {
+            path: 'rezervasyonlar',
+            element: guard(RESERVATION_STAFF_ANY, <ReservationListPage />),
+          },
+          {
+            path: 'rezervasyonlar/takvim',
+            element: guard(RESERVATION_STAFF_ANY, <ReservationCalendarPage />),
+          },
+          {
+            path: 'rezervasyonlar/kullanim',
+            element: guard(RESERVATION_STAFF_ANY, <ReservationUsagePage />),
+          },
+          { path: 'rezervasyonlar/havuzlar', element: guard(POOLS_VIEW_ANY, <PoolsPage />) },
+          {
+            path: 'rezervasyonlar/tanimlar',
+            element: guard([P.ReservationsRulesManage], <ReservationDefinitionsPage />),
+          },
+          {
+            path: 'rezervasyonlar/:id',
+            element: guard(RESERVATION_STAFF_ANY, <ReservationDetailPage />),
+          },
           { path: 'kullanicilar', element: guard(USERS_ANY, <UsersPage />) },
           { path: 'roller', element: guard(ROLES_ANY, <RolesPage />) },
           { path: 'islem-kayitlari', element: guard(AUDIT_ANY, <AuditLogPage />) },

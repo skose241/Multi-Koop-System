@@ -36,6 +36,8 @@ export const SOURCE_FILTER_OPTIONS = [
   { value: 'Milk', label: 'Süt' },
   { value: 'Shop', label: 'Veresiye alışveriş' },
   { value: 'Advance', label: 'Avans' },
+  { value: 'Water', label: 'Su kullanımı' },
+  { value: 'Machine', label: 'Makine hizmeti' },
   { value: 'Settlement', label: 'Hakediş / ödeme' },
   { value: 'OpeningBalance', label: 'Açılış bakiyesi' },
 ];
@@ -44,5 +46,7 @@ export const SOURCE_FILTER_OPTIONS = [
 export function sourceTagLabel(sourceModule: string): string | null {
   if (sourceModule === 'Advance') return 'Avans ödemesi';
   if (sourceModule === 'Shop') return 'Veresiye alışveriş';
+  if (sourceModule === 'Water') return 'Su kullanımı';
+  if (sourceModule === 'Machine') return 'Makine hizmeti';
   return null;
 }

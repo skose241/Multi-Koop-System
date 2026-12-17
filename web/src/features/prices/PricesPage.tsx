@@ -68,6 +68,8 @@ export default function PricesPage() {
                       {formatDate(i.currentValidFrom)} tarihinden beri
                     </div>
                   </>
+                ) : i.module === 'Water' || i.module === 'Machine' ? (
+                  <Tag color="orange">Ücret girilmedi</Tag>
                 ) : (
                   '-'
                 ),

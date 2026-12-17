@@ -81,3 +81,32 @@ describe('describeError (Faz 6 alışveriş, avans, kasa hata kodları)', () => 
     expect(describeError(err(code))).toMatch(pattern);
   });
 });
+
+describe('describeError (Faz 8 rezervasyon hata kodları)', () => {
+  it.each([
+    ['reservation_conflict', /Çakışma hiçbir yolla aşılamaz/],
+    ['operator_conflict', /operatörün bu saatte başka bir işi var/],
+    ['reservation_invalid_state', /durumu değişmiş/],
+    ['reservation_expired', /süresi düştü/],
+    ['reservation_cancel_window', /iptal edilemez/],
+    ['water_unavailable', /havuzunda şu an su yok/],
+    ['resource_inactive', /kullanıma kapalı/],
+    ['operator_required', /operatör seçilmelidir/],
+    ['reservation_not_started', /henüz başlamadı/],
+  ])('%s anlaşılır Türkçe mesaja çevrilir', (code, pattern) => {
+    expect(describeError(new ApiError({ status: 409, code: code as never }))).toMatch(pattern);
+  });
+
+  it.each([
+    ['reservation_max_duration', /üst sınırı aşıyor/],
+    ['reservation_min_gap', /en az süre/],
+    ['reservation_open_limit', /açık talep sayısı/],
+    ['reservation_invalid_time', /yarım saat adımıyla/],
+    ['reservation_invalid_usage', /yarım saat adımıyla/],
+  ])('%s: sunucu metni yoksa varsayılan, varsa sunucu metni gösterilir', (code, pattern) => {
+    expect(describeError(new ApiError({ status: 409, code: code as never }))).toMatch(pattern);
+    expect(describeError(new ApiError({ status: 409, code: code as never, detail: 'X' }))).toBe(
+      'X',
+    );
+  });
+});

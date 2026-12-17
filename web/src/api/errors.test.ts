@@ -19,6 +19,22 @@ describe('ApiError', () => {
     expect(err.fieldErrors).toEqual({ tcNo: ['Zorunlu'], phone: ['Geçersiz'] });
   });
 
+  it('rezervasyon sınır ihlalinde canOverride ve hangi sınırın aşıldığı okunur', () => {
+    const err = ApiError.fromProblem(409, {
+      title: 'Hata',
+      status: 409,
+      code: 'reservation_min_gap',
+      canOverride: true,
+      maxDuration: false,
+      minGap: true,
+      openLimit: false,
+    });
+    expect(err.canOverride).toBe(true);
+    expect(err.minGap).toBe(true);
+    expect(err.maxDuration).toBe(false);
+    expect(ApiError.fromProblem(409, { code: 'reservation_conflict' }).canOverride).toBeUndefined();
+  });
+
   it('gövdesiz yanıttan da hata üretir', () => {
     const err = ApiError.fromProblem(502, undefined);
     expect(err.status).toBe(502);

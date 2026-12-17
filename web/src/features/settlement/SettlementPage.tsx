@@ -30,6 +30,7 @@ import { formatDateTime, toNumber } from '../../lib/format';
 import { periodLabel } from '../../lib/period';
 import { isBeforeTurkeyToday } from '../../lib/turkeyTime';
 import { invalidateByPrefix } from '../../lib/queryHelpers';
+import { UnenteredUsageAlert } from '../reservations/UnenteredUsageAlert';
 
 const PAGE_SIZE = 50;
 
@@ -186,6 +187,7 @@ export default function SettlementPage() {
             }
           />
         )}
+        {isDraft && <UnenteredUsageAlert warning={run.unenteredUsage} />}
         {isDraft && !periodEnded && (
           <Alert
             type="info"

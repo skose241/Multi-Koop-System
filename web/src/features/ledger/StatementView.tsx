@@ -278,6 +278,11 @@ export function StatementView({ householdId }: { householdId: string }) {
                     ) : e.sourceModule === 'Advance' && !e.isReversed && !e.reversesEntryId ? (
                       // Avans kayıtları genel ters kayıtla düzeltilmez (409); ayrı işlem kullanılır.
                       <span style={{ color: '#8c8c8c' }}>Avans ekranından geri alınır</span>
+                    ) : (e.sourceModule === 'Water' || e.sourceModule === 'Machine') &&
+                      !e.isReversed &&
+                      !e.reversesEntryId ? (
+                      // Su/makine kayıtları genel ters kayıtla düzeltilmez; kullanım düzeltmesiyle düzeltilir.
+                      <span style={{ color: '#8c8c8c' }}>Rezervasyon ekranından düzeltilir</span>
                     ) : null,
                 },
               ]

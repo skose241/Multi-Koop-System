@@ -83,6 +83,42 @@ function describeByCode(error: ApiError): string | undefined {
       return 'Zaten açık bir kasa günü var. Yeni gün açmadan önce onu kapatın.';
     case 'cash_immutable':
       return 'Kapanan kasa günü ve hareketleri değiştirilemez.';
+    case 'reservation_conflict':
+      return 'Seçilen saat dolu; başka bir rezervasyonla çakışıyor. Çakışma hiçbir yolla aşılamaz; başka bir saat seçin.';
+    case 'operator_conflict':
+      return 'Seçilen operatörün bu saatte başka bir işi var. Başka bir operatör seçin.';
+    case 'reservation_max_duration':
+      return error.detail ?? 'Rezervasyon süresi tek seferlik üst sınırı aşıyor.';
+    case 'reservation_min_gap':
+      return (
+        error.detail ?? 'Aynı hane için aynı kaynakta iki rezervasyon arası en az süre sağlanmıyor.'
+      );
+    case 'reservation_open_limit':
+      return error.detail ?? 'Hanenin bu makinede açık talep sayısı sınırına ulaşıldı.';
+    case 'reservation_invalid_time':
+      return (
+        error.detail ??
+        'Saat geçersiz: yarım saat adımıyla, en az 1 saat, geçmişte olmayan ve izin verilen ileri tarih içinde bir saat seçin.'
+      );
+    case 'reservation_invalid_state':
+      return 'Rezervasyonun durumu değişmiş; bu işlem artık yapılamıyor. Sayfayı yenileyip güncel durumu görün.';
+    case 'reservation_expired':
+      return 'Talep başlama saatine kadar onaylanmadığı için süresi düştü; onaylanamaz. Çiftçiden yeni talep açması istenebilir.';
+    case 'reservation_cancel_window':
+      return 'Onaylı rezervasyon, başlangıca çok az kaldığı için çiftçi tarafından iptal edilemez; çalışana başvurulmalı.';
+    case 'water_unavailable':
+      return 'Bu kuyunun havuzunda şu an su yok; yeni talep alınamaz ve onaylanamaz.';
+    case 'resource_inactive':
+      return 'Kuyu ya da makine şu an kullanıma kapalı (pasif).';
+    case 'operator_required':
+      return 'Makine talebini onaylarken operatör seçilmelidir.';
+    case 'reservation_not_started':
+      return 'Rezervasyon henüz başlamadı ya da bitmedi; kullanım saati ancak iş başladıktan ve bittikten sonra girilir.';
+    case 'reservation_invalid_usage':
+      return (
+        error.detail ??
+        'Kullanım saati geçersiz: yarım saat adımıyla, en az yarım saat ve rezervasyon saatlerine yakın bir değer girin.'
+      );
     default:
       return undefined;
   }

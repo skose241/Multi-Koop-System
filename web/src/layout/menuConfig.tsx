@@ -4,6 +4,9 @@ import {
   BarChartOutlined,
   BellOutlined,
   CalendarOutlined,
+  ClockCircleOutlined,
+  CloudOutlined,
+  ControlOutlined,
   AccountBookOutlined,
   CreditCardOutlined,
   InboxOutlined,
@@ -42,18 +45,21 @@ import {
   MILK_ENTRY_ANY,
   MY_ANIMALS_ANY,
   P,
+  POOLS_VIEW_ANY,
+  RESERVATION_STAFF_ANY,
   ROLES_ANY,
   SETTLEMENT_VIEW_ANY,
   USERS_ANY,
 } from '../auth/permissions';
 
-export type MenuGroupKey = 'milk' | 'vet' | 'shop' | 'cash';
+export type MenuGroupKey = 'milk' | 'vet' | 'shop' | 'cash' | 'reservations';
 
 export const menuGroups: Record<MenuGroupKey, { label: string; icon: ReactNode }> = {
   milk: { label: 'Süt', icon: <ExperimentOutlined /> },
   vet: { label: 'Veteriner', icon: <MedicineBoxOutlined /> },
   shop: { label: 'Alışveriş ve Avans', icon: <ShopOutlined /> },
   cash: { label: 'Kasa', icon: <AccountBookOutlined /> },
+  reservations: { label: 'Rezervasyonlar', icon: <ScheduleOutlined /> },
 };
 
 export interface AppMenuItem {
@@ -257,6 +263,46 @@ export const menuItems: AppMenuItem[] = [
     icon: <BarChartOutlined />,
     group: 'cash',
     permissions: CASH_REPORT_ANY,
+  },
+  {
+    key: 'reservations',
+    path: '/rezervasyonlar',
+    label: 'Talepler ve onay',
+    icon: <OrderedListOutlined />,
+    group: 'reservations',
+    permissions: RESERVATION_STAFF_ANY,
+  },
+  {
+    key: 'reservation-calendar',
+    path: '/rezervasyonlar/takvim',
+    label: 'Takvim',
+    icon: <CalendarOutlined />,
+    group: 'reservations',
+    permissions: RESERVATION_STAFF_ANY,
+  },
+  {
+    key: 'reservation-usage',
+    path: '/rezervasyonlar/kullanim',
+    label: 'Kullanım saatleri',
+    icon: <ClockCircleOutlined />,
+    group: 'reservations',
+    permissions: RESERVATION_STAFF_ANY,
+  },
+  {
+    key: 'reservation-pools',
+    path: '/rezervasyonlar/havuzlar',
+    label: 'Havuz durumu',
+    icon: <CloudOutlined />,
+    group: 'reservations',
+    permissions: POOLS_VIEW_ANY,
+  },
+  {
+    key: 'reservation-definitions',
+    path: '/rezervasyonlar/tanimlar',
+    label: 'Kuyu, makine ve ayarlar',
+    icon: <ControlOutlined />,
+    group: 'reservations',
+    permissions: [P.ReservationsRulesManage],
   },
   {
     key: 'periods',
