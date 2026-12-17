@@ -51,7 +51,7 @@ internal static class ShopMapper
 /// Tarih bugün ya da en çok 2 gün öncesi; kapalı döneme düşen tarih 409 <c>period_closed</c>. Pasif haneye girilemez.
 /// </summary>
 [RequirePermission(Perm.Credit.SaleCreate, Perm.Credit.SaleCreateAnyDate)]
-public sealed record CreateCreditSaleCommand(Guid ClientId, Guid HouseholdId, decimal Amount, string? ReceiptNo, string? Description, DateOnly? SaleDate)
+public sealed record CreateCreditSaleCommand(Guid ClientId, Guid HouseholdId, decimal Amount, string ReceiptNo, string? Description, DateOnly? SaleDate)
     : ICommand<CreditSaleResultDto>, IOnBehalfOfHousehold
 {
     public Guid? OnBehalfOfHouseholdId => HouseholdId;
@@ -65,7 +65,7 @@ internal sealed class CreateCreditSaleValidator : AbstractValidator<CreateCredit
         RuleFor(x => x.HouseholdId).NotEmpty().WithMessage("Hane gerekli.");
         RuleFor(x => x.Amount).Must(a => ShopRules.ValidateAmount(a, options.Value.MaxSaleAmount) is null)
             .WithMessage(x => ShopRules.ValidateAmount(x.Amount, options.Value.MaxSaleAmount) ?? "");
-        RuleFor(x => x.ReceiptNo).MaximumLength(ShopRules.MaxReceiptLength).WithMessage("Fiş no en fazla 50 karakter olabilir.");
+        RuleFor(x => x.ReceiptNo).NotEmpty().WithMessage("Fiş no gerekli.").MaximumLength(ShopRules.MaxReceiptLength).WithMessage("Fiş no en fazla 50 karakter olabilir.");
         RuleFor(x => x.Description).MaximumLength(300);
     }
 }
@@ -80,7 +80,7 @@ internal sealed class CreateCreditSaleHandler(
         var now = time.GetUtcNow();
         var today = TurkeyTime.ToLocalDate(now);
         var saleDate = c.SaleDate ?? today;
-        var receipt = ShopRules.NormalizeReceiptNo(c.ReceiptNo);
+        var receipt = ShopRules.NormalizeReceiptNo(c.ReceiptNo)!; // doğrulayıcı boş fiş no'yu geçirmez
         var description = string.IsNullOrWhiteSpace(c.Description) ? null : c.Description.Trim();
 
         // Hızlı yol: aynı istemci UUID'si daha önce yazılmışsa idempotent yanıt (tarih/geriye dönük sınırdan etkilenmez).
@@ -107,16 +107,14 @@ internal sealed class CreateCreditSaleHandler(
         if (household.Status != HouseholdStatus.Active)
             throw new ApiException(ApiErrorCodes.Conflict, "Hane pasif; veresiye satış girilemez.", StatusCodes.Status409Conflict);
 
-        if (receipt is not null)
-        {
-            // Hane + fiş no: kilit altında kontrol (DB'deki kısmi tekil indeks son savunma). İptal edilmiş fişin numarası yeniden kullanılabilir.
-            var dup = await db.CreditSales.AsNoTracking().Where(s => s.HouseholdId == c.HouseholdId && s.ReceiptNo == receipt && s.CancelledAt == null)
-                .Select(s => new { s.Id, s.SaleDate, s.Amount }).FirstOrDefaultAsync(ct);
-            if (dup is not null)
-                throw new ApiException(ApiErrorCodes.ReceiptNoExists,
-                    $"Bu hanede {receipt} numaralı fiş zaten girilmiş ({dup.SaleDate:dd.MM.yyyy}, {dup.Amount:N2} TL). Yanlış girdiyseniz önce o satışı iptal edin.",
-                    StatusCodes.Status409Conflict) { Extensions = new Dictionary<string, object?> { ["existingSaleId"] = dup.Id } };
-        }
+        // Hane + fiş no + satış yılı: ön kontrol (DB'deki kısmi tekil indeks son savunma). İptal edilmiş fişin numarası yeniden kullanılabilir.
+        var dup = await db.CreditSales.AsNoTracking()
+            .Where(s => s.HouseholdId == c.HouseholdId && s.ReceiptNo == receipt && s.SaleYear == saleDate.Year && s.CancelledAt == null)
+            .Select(s => new { s.Id, s.SaleDate, s.Amount }).FirstOrDefaultAsync(ct);
+        if (dup is not null)
+            throw new ApiException(ApiErrorCodes.ReceiptNoExists,
+                $"Bu hanede {receipt} numaralı fiş zaten girilmiş ({dup.SaleDate:dd.MM.yyyy}, {dup.Amount:N2} TL). Yanlış girdiyseniz önce o satışı iptal edin.",
+                StatusCodes.Status409Conflict) { Extensions = new Dictionary<string, object?> { ["existingSaleId"] = dup.Id } };
 
         var sale = new CreditSale
         {

@@ -3,7 +3,7 @@ using MultiKoop.Api.Modules.Shop.Features;
 
 namespace MultiKoop.Api.Modules.Shop;
 
-public sealed record CreateCreditSaleRequest(Guid ClientId, Guid HouseholdId, decimal Amount, string? ReceiptNo, string? Description, DateOnly? SaleDate);
+public sealed record CreateCreditSaleRequest(Guid ClientId, Guid HouseholdId, decimal Amount, string ReceiptNo, string? Description, DateOnly? SaleDate);
 public sealed record CancelCreditSaleRequest(string Reason);
 
 /// <summary>Alışveriş merkezi (Faz 6): veresiye satış girişi. Hane kendi alışverişini cari hesap dökümünden görür (source=Shop süzgeci).</summary>
@@ -22,7 +22,7 @@ public static class ShopModule
         g.MapPost("credit-sales", (IDispatcher d, CreateCreditSaleRequest r, CancellationToken ct) =>
                 d.Send(new CreateCreditSaleCommand(r.ClientId, r.HouseholdId, r.Amount, r.ReceiptNo, r.Description, r.SaleDate), ct))
             .WithName("CreateCreditSale")
-            .WithSummary("Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; aynı hanede aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.")
+            .WithSummary("Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; fiş no zorunlu, aynı hanede aynı yıl içinde aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.")
             .Produces<CreditSaleResultDto>();
 
         g.MapPost("credit-sales/{id:guid}/cancel", (IDispatcher d, Guid id, CancelCreditSaleRequest r, CancellationToken ct) => d.Send(new CancelCreditSaleCommand(id, r.Reason), ct))

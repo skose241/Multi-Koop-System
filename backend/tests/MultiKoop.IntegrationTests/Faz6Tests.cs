@@ -40,8 +40,9 @@ DELETE FROM sms_outbox;"));
     protected static DateOnly TodayOf(ApiFactory F) => TurkeyTime.ToLocalDate(F.Clock.GetUtcNow());
     protected DateOnly Today => TurkeyTime.ToLocalDate(F.Clock.GetUtcNow());
 
+    /// <summary>Fiş no verilmezse benzersiz üretilir (zorunlu alan); boş fiş no denemesi için "" verilir.</summary>
     protected Task<HttpResponseMessage> Sale(ApiFactory.TestUser who, Guid household, decimal amount, string? receipt = null, DateOnly? date = null, Guid? clientId = null) =>
-        As(who).PostAsJsonAsync("/api/shop/credit-sales", new { clientId = clientId ?? Guid.NewGuid(), householdId = household, amount, receiptNo = receipt, description = (string?)null, saleDate = date });
+        As(who).PostAsJsonAsync("/api/shop/credit-sales", new { clientId = clientId ?? Guid.NewGuid(), householdId = household, amount, receiptNo = receipt ?? $"T-{Guid.NewGuid():N}", description = (string?)null, saleDate = date });
 
     protected Task<HttpResponseMessage> RequestAdv(ApiFactory.TestUser who, Guid? household, decimal amount, Guid? clientId = null) =>
         As(who).PostAsJsonAsync("/api/advance/requests", new { clientId, householdId = household, amount, note = "test" });
@@ -96,12 +97,30 @@ public sealed class CreditSaleTests : Faz6TestBase
         Assert.Equal(HttpStatusCode.BadRequest, (await Sale(Cashier, hh, 0m)).StatusCode);
         await Ok(await Sale(Cashier, hh, 10m, "A-7"));
         Assert.Equal("receipt_no_exists", await ErrorCode(await Sale(Cashier, hh, 10m, " a-7 ")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Sale(Cashier, hh, 10m, "")).StatusCode); // fiş no zorunlu
+        Assert.Equal(HttpStatusCode.BadRequest, (await Sale(Cashier, hh, 10m, "   ")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Cashier).PostAsJsonAsync("/api/shop/credit-sales",
+            new { clientId = Guid.NewGuid(), householdId = hh, amount = 10m, receiptNo = (string?)null, description = (string?)null, saleDate = (DateOnly?)null })).StatusCode);
         await Ok(await Sale(Cashier, hh, 10m, "A-8", Today.AddDays(-2)));
         Assert.Equal("shop_backdate_limit", await ErrorCode(await Sale(Cashier, hh, 10m, null, Today.AddDays(-3))));
         Assert.Equal(HttpStatusCode.BadRequest, (await Sale(Cashier, hh, 10m, null, Today.AddDays(1))).StatusCode);
 
         await F.WithDb((db, _) => db.Households.Where(h => h.Id == hh).ExecuteUpdateAsync(s => s.SetProperty(h => h.Status, HouseholdStatus.Inactive)));
         Assert.Equal(HttpStatusCode.Conflict, (await Sale(Cashier, hh, 10m)).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Receipt_no_is_unique_per_household_and_sale_year()
+    {
+        var hh = (await Farmer()).HouseholdId!.Value;
+        var other = (await Farmer()).HouseholdId!.Value;
+        var id = (await Ok(await Sale(Cashier, hh, 10m, "1712-01"))).GetProperty("sale").GetProperty("id").GetGuid();
+        Assert.Equal("receipt_no_exists", await ErrorCode(await Sale(Cashier, hh, 10m, "1712-01")));
+        await Ok(await Sale(Cashier, other, 10m, "1712-01"));
+        // Numara yıl içermez: geçen yılın aynı numaralı fişi bu yılki satışı engellemez.
+        await F.WithDb((db, _) => db.CreditSales.Where(s => s.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SaleDate, Today.AddYears(-1))));
+        await Ok(await Sale(Cashier, hh, 10m, "1712-01"));
+        Assert.Equal("receipt_no_exists", await ErrorCode(await Sale(Cashier, hh, 10m, "1712-01")));
     }
 
     [DbFact]

@@ -44,7 +44,9 @@ export function CreditSaleForm() {
   const [amount, setAmount] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
   const [description, setDescription] = useState('');
-  const [errors, setErrors] = useState<{ household?: string; amount?: string }>({});
+  const [errors, setErrors] = useState<{ household?: string; amount?: string; receiptNo?: string }>(
+    {},
+  );
   const [serverError, setServerError] = useState<unknown>(null);
 
   // Sayfa gece yarısından sonra açık kalırsa varsayılan tarih bayat kalmasın (kullanıcı elle seçtiyse dokunulmaz).
@@ -68,9 +70,10 @@ export function CreditSaleForm() {
     const next = {
       household: household ? undefined : 'Hane seçin.',
       amount: parsed.ok ? undefined : parsed.error,
+      receiptNo: receiptNo.trim() === '' ? 'Fiş no girin.' : undefined,
     };
     setErrors(next);
-    if (!household || !parsed.ok) return;
+    if (!household || !parsed.ok || next.receiptNo) return;
     try {
       const result = await submit.run((clientId) =>
         create.mutateAsync({
@@ -78,7 +81,7 @@ export function CreditSaleForm() {
             clientId,
             householdId: household.id,
             amount: parsed.value,
-            receiptNo: receiptNo.trim() === '' ? null : receiptNo.trim(),
+            receiptNo: receiptNo.trim(),
             description: description.trim() === '' ? null : description.trim(),
             saleDate: date,
           },
@@ -124,7 +127,14 @@ export function CreditSaleForm() {
         >
           <MoneyInput aria-label="Tutar" value={amount} onChange={setAmount} limits={SALE_LIMITS} />
         </Form.Item>
-        <Form.Item label="Fiş no" extra="Aynı hanede aynı fiş numarası ikinci kez girilemez.">
+        <Form.Item
+          label="Fiş no"
+          validateStatus={errors.receiptNo ? 'error' : undefined}
+          help={
+            errors.receiptNo ??
+            'Örnek: 1712-01. Aynı hanede aynı fiş numarası ikinci kez girilemez.'
+          }
+        >
           <Input
             aria-label="Fiş no"
             style={{ width: 240 }}

@@ -19,8 +19,14 @@ public sealed class CreditSale
     public Guid HouseholdId { get; set; }
     public decimal Amount { get; set; }
 
-    /// <summary>Normalleştirilmiş fiş no (kırpılmış, büyük harf); yoksa null. Aynı hanede iptal edilmemiş iki kayıtta tekrar edemez.</summary>
+    /// <summary>
+    /// Normalleştirilmiş fiş no (kırpılmış, büyük harf). Yeni kayıtlarda zorunlu; null yalnızca zorunluluktan önceki kayıtlarda olur.
+    /// Aynı hanede, aynı satış yılında iptal edilmemiş iki kayıtta tekrar edemez (numara gün+ay içerir, yıl içermez: 1712-01).
+    /// </summary>
     public string? ReceiptNo { get; set; }
+
+    /// <summary>Satış yılı (DB'de <see cref="SaleDate"/>'ten hesaplanır); yalnızca fiş no tekilliği için.</summary>
+    public int SaleYear { get; private set; }
     public string? Description { get; set; }
 
     /// <summary>Alışverişin yapıldığı gün (Türkiye günü). Bugün ya da en çok <c>Shop:MaxBackdateDays</c> gün öncesi.</summary>
@@ -54,14 +60,15 @@ internal sealed class CreditSaleConfiguration : IEntityTypeConfiguration<CreditS
         b.HasKey(x => x.Id);
         b.Ignore(x => x.IsCancelled);
         b.Property(x => x.ReceiptNo).HasMaxLength(50);
+        b.Property(x => x.SaleYear).HasComputedColumnSql("(EXTRACT(YEAR FROM sale_date))::int", stored: true);
         b.Property(x => x.Description).HasMaxLength(300);
         b.Property(x => x.CancelReason).HasMaxLength(300);
         b.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.CancelledByUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.ClientId).IsUnique().HasDatabaseName("ux_credit_sales_client");
-        // Aynı hanede aynı fiş no ile iptal edilmemiş ikinci kayıt olmaz (çift giriş engeli; son savunma).
-        b.HasIndex(x => new { x.HouseholdId, x.ReceiptNo }).IsUnique().HasDatabaseName("ux_credit_sales_receipt")
+        // Aynı hanede aynı yıl içinde aynı fiş no ile iptal edilmemiş ikinci kayıt olmaz (çift giriş engeli; son savunma).
+        b.HasIndex(x => new { x.HouseholdId, x.ReceiptNo, x.SaleYear }).IsUnique().HasDatabaseName("ux_credit_sales_receipt")
             .HasFilter("receipt_no IS NOT NULL AND cancelled_at IS NULL");
         b.HasIndex(x => new { x.SaleDate, x.CreatedAt });
         b.HasIndex(x => new { x.HouseholdId, x.SaleDate });

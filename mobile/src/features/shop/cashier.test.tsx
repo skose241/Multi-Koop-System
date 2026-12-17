@@ -56,7 +56,7 @@ async function openSaleForm(routes: Routes = {}, permissions = SALE_PERMS) {
 async function review(amount = '320,50', receipt = 'F-1') {
   await pickHousehold();
   await typeInto('Fiş toplamı (₺)', amount);
-  if (receipt) await typeInto('Fiş no (varsa)', receipt);
+  if (receipt) await typeInto('Fiş no (örnek: 1712-01)', receipt);
   await press('Devam');
   await screen.findByText('Satış özeti');
 }
@@ -129,11 +129,12 @@ describe('Veresiye girişi', () => {
     expect((api.of(CREATE)[0]!.body as { saleDate: string }).saleDate).toBe('2026-12-08');
   });
 
-  it('boş ya da belirsiz tutar ve seçilmemiş hane engellenir', async () => {
+  it('boş ya da belirsiz tutar, boş fiş no ve seçilmemiş hane engellenir', async () => {
     const api = await openSaleForm();
     await press('Devam');
     expect(await screen.findByText('Önce haneyi seçin.')).toBeTruthy();
     expect(await screen.findByText('Tutarı yazın.')).toBeTruthy();
+    expect(await screen.findByText('Fiş no girin.')).toBeTruthy();
     await typeInto('Fiş toplamı (₺)', '1.250.50');
     await press('Devam');
     expect(await screen.findByText(/Kuruş için virgül kullanın/)).toBeTruthy();

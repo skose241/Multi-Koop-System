@@ -10,7 +10,7 @@ import * as zod from 'zod';
 
 
 /**
- * @summary Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; aynı hanede aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.
+ * @summary Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; fiş no zorunlu, aynı hanede aynı yıl içinde aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.
  */
 export const createCreditSaleBodyAmountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 
@@ -19,7 +19,7 @@ export const CreateCreditSaleBody = zod.object({
   "clientId": zod.uuid(),
   "householdId": zod.uuid(),
   "amount": zod.union([zod.number(),zod.stringFormat('double', createCreditSaleBodyAmountRegExpTwo)]),
-  "receiptNo": zod.string().nullable(),
+  "receiptNo": zod.string(),
   "description": zod.string().nullable(),
   "saleDate": zod.iso.date().nullable()
 })

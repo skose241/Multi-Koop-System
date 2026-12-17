@@ -105,6 +105,7 @@ describe('Veresiye kimlik, hata bağlantısı ve bayat tarih', () => {
     await user.keyboard('yil');
     await user.click(await screen.findByText('1001 · Yılmaz Hanesi', {}, T));
     await user.type(screen.getByLabelText('Tutar'), '100');
+    await user.type(screen.getByLabelText('Fiş no'), '1712-01');
     await user.click(screen.getByRole('button', { name: /Kaydet/ }));
     await waitFor(() => expect(ids).toHaveLength(1), T);
     await user.click(await screen.findByRole('button', { name: /Kaydet/ }, T));

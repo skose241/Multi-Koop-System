@@ -2042,6 +2042,12 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("sale_date");
 
+                    b.Property<int>("SaleYear")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("integer")
+                        .HasColumnName("sale_year")
+                        .HasComputedColumnSql("(EXTRACT(YEAR FROM sale_date))::int", true);
+
                     b.HasKey("Id")
                         .HasName("pk_credit_sales");
 
@@ -2055,16 +2061,16 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                     b.HasIndex("CreatedByUserId", "CreatedAt")
                         .HasDatabaseName("ix_credit_sales_created_by_user_id_created_at");
 
-                    b.HasIndex("HouseholdId", "ReceiptNo")
-                        .IsUnique()
-                        .HasDatabaseName("ux_credit_sales_receipt")
-                        .HasFilter("receipt_no IS NOT NULL AND cancelled_at IS NULL");
-
                     b.HasIndex("HouseholdId", "SaleDate")
                         .HasDatabaseName("ix_credit_sales_household_id_sale_date");
 
                     b.HasIndex("SaleDate", "CreatedAt")
                         .HasDatabaseName("ix_credit_sales_sale_date_created_at");
+
+                    b.HasIndex("HouseholdId", "ReceiptNo", "SaleYear")
+                        .IsUnique()
+                        .HasDatabaseName("ux_credit_sales_receipt")
+                        .HasFilter("receipt_no IS NOT NULL AND cancelled_at IS NULL");
 
                     b.ToTable("credit_sales", null, t =>
                         {
