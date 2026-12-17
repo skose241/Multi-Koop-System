@@ -9,8 +9,8 @@ En yeni oturum en üstte yer alır.
 
 ## ▶ Bir sonraki sohbette İLK İŞ
 
-1. **Durum (2026-12-16):** Faz 6 tamamlandı. 2. parça (mobil: çiftçi avans, kasiyer veresiye + avans ödeme) `faz-6-mobil` dalından PR ile `main`'e birleştirildi (birleştiğini `git log` ile doğrula).
-2. **Sıradaki: Faz 8, su + makine rezervasyonu** (`faz-8-rezervasyon` dalı). Kararlar CLAUDE.md "Rezervasyon" bölümünde. **1. parça (backend + web) yazıldı, iki reviewer turu yapıldı, testler yeşil; kullanıcının tarayıcı denemesi ve PR bekliyor.** Sonra 2. parça mobil. Faz 7 (yem, gübre/ilaç, depo) sonra.
+1. **Durum (2026-12-17):** Faz 8 (su + makine rezervasyonu) 1. parça (backend + web) `faz-8-rezervasyon` dalında yazıldı, commit edildi ve GitHub'a gönderildi. **PR açılmadı**; kullanıcının tarayıcı denemesi bekleniyor (kullanıcı sonraya bıraktı).
+2. **İlk iş:** kullanıcıya aşağıdaki "Faz 8 tarayıcı denemesi" adımlarını hatırlat. Sorun çıkarsa düzelt; "tamam" derse PR aç, CI yeşilse birleştir, sonra 2. parça (mobil) için yeni dal. Faz 7 (yem, gübre/ilaç, depo) ondan sonra.
 3. Testler (2026-12-17): backend birim 594, entegrasyon 381 (15-54 dk sürer, arka planda çalıştır), web vitest 457, mobil 456.
 
 **Telefonda çalıştırma:** artık Expo Go değil, telefonda kurulu kendi uygulamamız (EAS `development` derlemesi; proje `@skose241/multikoop-mobile`). Terminaller: API `dotnet run --project src/MultiKoop.Api --launch-profile http` (backend), `npm run telefon` (mobile), `npm run dev` (web). Yeni native paket eklenince yeniden derlemek gerekir: `npx eas-cli build --profile development --platform android`. `google-services.json` yalnızca bilgisayarda (`mobile/`) ve EAS değişkeninde; depo herkese açık olduğu için repoya konmaz. Firebase gizli anahtarı yalnızca Expo hesabında.
@@ -21,22 +21,37 @@ En yeni oturum en üstte yer alır.
 
 ---
 
-## 2026-12-17 — Oturum: Veresiyede fiş no zorunlu
+## 2026-12-17 — Oturum: Veresiyede fiş no zorunlu, Faz 8 1. parça (rezervasyon backend + web)
 
 ### Yapılanlar
-* Veresiye satışta **fiş no zorunlu** oldu (backend, web, mobil); boş fiş no'dan doğan çift kayıt açığı kapandı. Dal: `veresiye-fis-no-zorunlu`.
-* Tekillik "hane + fiş no + satış yılı" oldu (`Faz6_VeresiyeFisNoYil` migration'ı). Eski fişsiz kayıtlar olduğu gibi kalır.
-* Değişiklik küçük olduğu için ana oturumda yapıldı, reviewer turu yapılmadı.
+* **Veresiyede fiş no zorunlu** (backend, web, mobil); tekillik "hane + fiş no + satış yılı" (`Faz6_VeresiyeFisNoYil`). Eski fişsiz kayıtlar olduğu gibi. Ara sıra düşen bir mobil avans testi düzeltildi. PR #14 `main`'e birleşti.
+* **Faz 8 backend** (`Modules/Reservations`): havuz/kuyu/makine tanımları, müsaitlik, takvim, talep, onay (saat/kaynak değiştirerek de), red, iptal, operatör, gerçek kullanım + cari borç, düzeltme, "kullanılmadı", havuz durumu, süre dolumu işçisi, bildirimler. Migration'lar: `Faz8_Rezervasyon`, `Faz8_IncelemeDuzeltmeleri`.
+* **Faz 8 web** (`web/src/features/reservations`): Talepler ve onay, takvim, Kullanım saatleri, havuz durumu, Kuyu/makine ve ayarlar; hakediş taslağında saati girilmemiş işler uyarısı.
+* İki reviewer turu (backend; sonra web + backend düzeltmeleri); engelleyici bulgu yok, bulunanlar düzeltildi. İkinci turdan sonraki son düzeltmeleri ana oturum yaptı, onlar ayrıca incelenmedi (testler yeşil).
 
-### Alınan kararlar (kullanıcı)
-* Fiş no `1712-01` / `1812-03` biçiminde (gün+ay+sıra) ilerliyor kabul edilir. Claude'un seçimi: biçim denetlenmez; numarada yıl olmadığı için tekillik yıl bazındadır.
-* Test telefonunda tutar klavyesinde virgül doğru çalışıyor; konu kapandı.
-* Veresiye formu gece yarısından önce açık bırakılınca tarihin eski günde kalması sorun değil; konu kapandı.
+### Alınan kararlar (kullanıcı; ayrıntısı CLAUDE.md "Rezervasyon" ve "Diğer Modüller")
+* Fiş no `1712-01` (gün+ay+sıra) biçiminde kabul edilir, biçim denetlenmez. Tutar klavyesi ve gece yarısı tarihi konuları kapandı.
+* Saati çiftçi seçer, bekleyen talep saati tutar; ücret gerçekleşen saate göre; su tek fiyat, makine ayrı ayrı; su 4 saat / aynı kuyuda 10 gün; operatör onayda atanır; çiftçi iptali 12 saat kalana dek; çiftçi yalnızca "Dolu" görür.
+* Dönem kapandıktan sonra girilen kullanım açık döneme yazılır. Aynı makinede hane başına en çok 2 açık iş. Saat ücreti olmayan kaynak onaylanamaz.
+
+### Faz 8 tarayıcı denemesi (henüz YAPILMADI)
+API ve web'i başlat (migration API açılırken uygulanır). Demo Sucu: `40000000464` / `5550000204`.
+1. Sistem sahibi: Demo Sucu'ya ek olarak "Makine operatörü" rolünü ver (demo hesaplarda operatör yok).
+2. YK: Kuyu, makine ve ayarlar'dan havuz, kuyu, makine ekle.
+3. Sucu: takvimde en yakın boş saate Demo Çiftçi 1 adına 1 saatlik talep aç; onay **ücret olmadığı için reddedilmeli**.
+4. Muhasebe: Fiyatlar'dan su ve makine saat ücretini gir.
+5. Sucu: su talebini onayla; aynı haneye ertesi gün aynı kuyu -> 10 gün kuralı gerekçe istemeli; Demo Çiftçi 2'ye 5 saat -> 4 saat sınırı; makine talebi operatörsüz onaylanmamalı.
+6. Rezervasyon başlayınca Kullanım saatleri'nden gerçek başlangıç 1 saat önce, süre yarım saat -> tutar saat ücretinin yarısı olmalı.
+7. Muhasebe: Demo Çiftçi 1 cari dökümünde borcu gör.
+8. Sucu: havuz "Yok" -> yeni talep kapanmalı, onaylı işler listelenmeli.
+9. YK: "sınır aşıldı" süzgeci çalışmalı, işlem düğmesi olmamalı.
 
 ### Açık konular / Sıradaki adımlar
-* Sonraki faz seçildi: **Faz 8, su + makine rezervasyonu** (Faz 7 yem/depo sonraya kaldı). Kararlar üç soru turunda alındı, CLAUDE.md "Rezervasyon" bölümüne işlendi. Dal: `faz-8-rezervasyon`. 1. parça (backend `Modules/Reservations` + web `features/reservations`) yazıldı.
-* Demo hesaplarda makine operatörü yok; denemede sistem sahibiyle Demo Sucu'ya (`40000000464` / `5550000204`) "Makine operatörü" rolü eklenir.
-* Production'da migration kullanıcısının `btree_gist` eklentisini kurma yetkisi gerekir (Faz 10).
+* Tarayıcı denemesi -> PR -> birleştirme -> **2. parça mobil**. Mobil kapsamı (kullanıcı onayladı): çiftçi boş saat seçme, talep, izleme, iptal; sucu/operatör bekleyen talepler, günün işleri, gerçek saat girişi, havuz durumu. Mobil API tipleri üretildi, ekran yok; `notificationTypes` içine `reservation.*` türleri eklenmeli.
+* 10 gün kuralı kuyu bazında: bir hane aynı hafta her kuyudan ayrı ayrı su alabilir (kullanıcıya söylendi; sorun olursa tüm kuyulara genişletilir).
+* Küçük: havuzdan etkilenen rezervasyonlar listesi 500 kayıtta sessizce kesiyor; `ApiProblem` OpenAPI şemasında `canOverride` vb. uzantılar yok (web elle okuyor); YK etkilenenler listesini göremiyor.
+* Backend entegrasyon testleri bazen çok yavaş (15-54 dk); kesin neden bulunmadı, büyük olasılıkla bilgisayar yükü.
+* Faz 10: production'da migration kullanıcısının `btree_gist` eklentisini kurma yetkisi gerekir.
 
 ---
 
