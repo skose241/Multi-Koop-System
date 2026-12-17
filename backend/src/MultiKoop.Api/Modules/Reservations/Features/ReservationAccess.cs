@@ -23,7 +23,7 @@ public sealed record ReservationResourceDto(
     Guid Id, ResourceKind Kind, string Name, bool IsActive, Guid? PoolId, string? PoolName, PoolWaterStatus? PoolWaterStatus,
     decimal? MaxHours, int? MinGapHours, decimal? CurrentHourlyPrice, string? Note);
 
-public sealed record ReservationSettingsDto(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore, DateTimeOffset? UpdatedAt);
+public sealed record ReservationSettingsDto(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore, int MachineMaxOpenRequests, DateTimeOffset? UpdatedAt);
 
 /// <param name="IsExpiredNow">Bekleyen talep başlama saatine kadar onaylanmadı (süre dolumu işi durumu henüz Expired yapmamış olabilir); saati tutmaz, onaylanamaz.</param>
 /// <param name="RequestedResourceName">Onayda kaynak değiştirildiyse ilk istenen kaynağın adı (aksi halde null).</param>
@@ -32,6 +32,8 @@ public sealed record ReservationSettingsDto(decimal WaterMaxHours, int WaterMinG
 /// <param name="SelfApproved">"Kendi talebini onayladı" işareti; yalnızca personele döner.</param>
 /// <param name="ExceededLimit">Üst sınır / ara süresi çalışan tarafından gerekçeyle aşıldı; yalnızca personele döner.</param>
 /// <param name="ExceededForSelf">Aşımı yapan çalışan kendi hanesi için yaptı ("kendi talebi"); yalnızca personele döner.</param>
+/// <param name="LateEntered">Kullanım gününün dönemi kapandığı için borç şimdiki açık döneme "geç girilen kullanım" olarak yazıldı (gerçek tarih ve o günün fiyatı korunur).</param>
+/// <param name="ExceededOpenLimit">Aşılan sınır türleri (yalnızca personele): hane aynı makinede açık iş sınırını aştı.</param>
 /// <param name="UnitPrice">Kullanım gününde geçerli saat ücreti (snapshot); yalnızca tamamlanmış rezervasyonda.</param>
 public sealed record ReservationDto(
     Guid Id, Guid? ClientId, ResourceKind Kind, Guid ResourceId, string ResourceName, Guid? PoolId, string? PoolName,
@@ -41,9 +43,9 @@ public sealed record ReservationDto(
     string? RequestedByName, DateTimeOffset RequestedAt, bool RequestedOnBehalf,
     string? DecidedByName, DateTimeOffset? DecidedAt, string? DecisionNote, bool? SelfApproved,
     Guid? OperatorUserId, string? OperatorName,
-    bool? ExceededLimit, string? ExceedReason, string? ExceededByName, bool? ExceededForSelf,
+    bool? ExceededLimit, string? ExceedReason, string? ExceededByName, bool? ExceededForSelf, bool? ExceededMaxDuration, bool? ExceededMinGap, bool? ExceededOpenLimit,
     DateTimeOffset? ExpiredAt, string? CancelledByName, DateTimeOffset? CancelledAt, string? CancelReason,
-    DateTimeOffset? ActualStartAt, decimal? ActualHours, decimal? UnitPrice, decimal? ChargeAmount, string? CompletedByName, DateTimeOffset? CompletedAt, int CorrectionCount,
+    DateTimeOffset? ActualStartAt, decimal? ActualHours, decimal? UnitPrice, decimal? ChargeAmount, string? CompletedByName, DateTimeOffset? CompletedAt, int CorrectionCount, bool LateEntered,
     string? NotUsedByName, DateTimeOffset? NotUsedAt, string? NotUsedReason,
     bool CanCancel, bool CanApprove, bool CanComplete, bool CanMarkNotUsed, bool CanCorrect, bool CanChangeOperator);
 
@@ -68,8 +70,15 @@ internal static class ReservationAccess
     public static bool HasOwn(ICurrentUser user, ResourceKind k) => user.HasPermission(OwnPerm(k)) && user.HouseholdId is not null;
     public static bool CanApprove(ICurrentUser user, ResourceKind k) => user.HasPermission(ApprovePerm(k));
 
-    /// <summary>Bu türde personel (tüm hanelerin rezervasyonlarını görür): talep alma ya da onay yetkisi.</summary>
-    public static bool IsStaff(ICurrentUser user, ResourceKind k) => user.HasAnyPermission(RequestPerm(k), ApprovePerm(k));
+    /// <summary>
+    /// Bu türde personel (tüm hanelerin rezervasyonlarını ve personele özel alanları görür): talep alma ya da onay yetkisi. <c>Reservations.Rules.Manage</c> (yönetim kurulu) iki türde de
+    /// SALT OKUR görür (takvim, liste, ayrıntı, düzeltme geçmişi, aşım/kendi onayı süzgeçleri); hiçbir işlem yetkisi kazanmaz (Can* bayrakları ve işlem yolları ayrı izinlere bakar).
+    /// </summary>
+    public static bool IsStaff(ICurrentUser user, ResourceKind k) => user.HasAnyPermission(RequestPerm(k), ApprovePerm(k), Perm.Reservations.RulesManage);
+
+    /// <summary>Havuz notu / kaynak iç notu gibi personele özel tanım alanlarını görebilir mi (tür gözetmez).</summary>
+    public static bool IsPersonnel(ICurrentUser user) =>
+        user.HasAnyPermission(Perm.Water.Request, Perm.Water.Approve, Perm.Machine.Request, Perm.Machine.Approve, Perm.Reservations.RulesManage);
 
     public static IReadOnlyList<ResourceKind> StaffKinds(ICurrentUser user) =>
         new[] { ResourceKind.Well, ResourceKind.Machine }.Where(k => IsStaff(user, k)).ToList();
@@ -90,8 +99,8 @@ internal static class ReservationAccess
         var s = await db.ReservationSettings.AsNoTracking().FirstOrDefaultAsync(ct);
         var o = options.Value;
         return s is null
-            ? new ReservationSettingsValues(o.DefaultWaterMaxHours, o.DefaultWaterMinGapHours, o.DefaultHorizonDays, o.DefaultFarmerCancelHoursBefore)
-            : new ReservationSettingsValues(s.WaterMaxHours, s.WaterMinGapHours, s.HorizonDays, s.FarmerCancelHoursBefore);
+            ? new ReservationSettingsValues(o.DefaultWaterMaxHours, o.DefaultWaterMinGapHours, o.DefaultHorizonDays, o.DefaultFarmerCancelHoursBefore, o.DefaultMachineMaxOpenRequests)
+            : new ReservationSettingsValues(s.WaterMaxHours, s.WaterMinGapHours, s.HorizonDays, s.FarmerCancelHoursBefore, s.MachineMaxOpenRequests);
     }
 
     public static ResourceLimits LimitsOf(ReservationResource r, ReservationSettingsValues s) => ReservationRules.LimitsFor(r.Kind, s, r.MaxHours, r.MinGapHours);
@@ -143,6 +152,7 @@ internal static class ReservationAccess
             .OrderBy(r => r.Id).Select(r => r.Id).ToListAsync(ct);
         if (staleIds.Count == 0) return;
         var name = await db.ReservationResources.AsNoTracking().Where(r => r.Id == resourceId).Select(r => r.Name).FirstAsync(ct);
+        var expired = 0;
         foreach (var id in staleIds)
         {
             await AdvisoryLocks.Acquire(db, AdvisoryLocks.Reservation(id), ct);
@@ -153,8 +163,20 @@ internal static class ReservationAccess
             r.ExpiredAt = now;
             var (title, body, sms) = ReservationNotificationText.Expired(name, r.StartAt, r.EndAt);
             await notifier.Notify(r.HouseholdId, Notifications.NotificationTypes.ReservationExpired, title, body, sms, null, ct);
+            db.AuditLogs.Add(ExpiryAudit(r.HouseholdId, now)); // işçideki gibi ayrı sistem kaydı (kim: sistem; hane: talebin sahibi)
+            expired++;
         }
+        if (expired > 0) await db.SaveChangesAsync(ct); // yeni talep eklenmeden ÖNCE düşme yazılsın (exclusion constraint sırası)
     }
+
+    /// <summary>Süresi dolan talep için sistem audit kaydı (işçi ve talep/onay sırasındaki tembel düşürme aynı kaydı yazar).</summary>
+    public static MultiKoop.Api.Common.Auditing.AuditLog ExpiryAudit(Guid householdId, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(), OccurredAt = now, Operation = MultiKoop.Api.Modules.Access.Features.SystemAuditOperations.ReservationExpiry, Success = true,
+        OnBehalfOfHouseholdId = householdId, Note = "sistem: bekleyen rezervasyon talebi başlama saatine kadar onaylanmadı",
+        Details = global::System.Text.Json.JsonSerializer.Serialize(new MultiKoop.Api.Common.Auditing.AuditDetails { Summary = "Onaylanmayan rezervasyon talebi başlama saati geldiği için düştü (Expired)." }, MultiKoop.Api.Common.Auditing.AuditRecorder.Json),
+        Changes = "[]",
+    };
 
     /// <summary>
     /// Kaynak üzerindeki çakışma ön kontrolü (kaynak kilidi altında; DB exclusion constraint son savunmadır): [start,end) ile çakışan, saati fiilen tutan başka rezervasyon var mı?
@@ -167,42 +189,74 @@ internal static class ReservationAccess
         if (overlap) throw new ApiException(ApiErrorCodes.ReservationConflict, "Seçilen saat dolu; başka bir rezervasyonla çakışıyor.", StatusCodes.Status409Conflict);
     }
 
-    /// <summary>İhlal türleri: üst sınır ve/veya ara süresi (ikisi birden olabilir).</summary>
-    public sealed record LimitViolation(bool MaxDuration, bool MinGap, string Message);
+    /// <summary>İhlal türleri (üçü birden olabilir) ve şiddetleri: süre (saat), ara süresi eksiği (saat), açık iş sayısı (bu iş dahil).</summary>
+    public sealed record LimitViolation(bool MaxDuration, bool MinGap, bool OpenLimit, string Message, decimal Hours, decimal GapShortfallHours, int OpenCount, int OpenLimitValue);
 
     /// <summary>
-    /// Üst sınır ve iki yönlü ara süresi denetimi (aynı hane + aynı kaynak; Beklemede/Onaylı/Tamamlandı sayılır; tamamlananda gerçek bitiş/başlangıç esas).
-    /// Kaynak kilidi altında çağrılır. İhlal yoksa null.
+    /// Üst sınır, iki yönlü ara süresi (aynı hane + aynı kaynak; Beklemede/Onaylı/Tamamlandı sayılır; tamamlananda gerçek bitiş/başlangıç esas) ve MAKİNEDE açık iş sınırı
+    /// (aynı hane + aynı makine; geçerli bekleyen ya da onaylı, bitişi gelecekte; <paramref name="exceptReservationId"/> sayılmaz). Kaynak kilidi altında çağrılır. İhlal yoksa null.
     /// </summary>
     public static async Task<LimitViolation?> CheckLimits(
         AppDbContext db, ReservationResource resource, ReservationSettingsValues settings, Guid householdId, DateTimeOffset start, DateTimeOffset end,
         Guid? exceptReservationId, DateTimeOffset now, CancellationToken ct)
     {
         var limits = LimitsOf(resource, settings);
-        var maxViolated = ReservationRules.ExceedsMaxHours(ReservationRules.HoursOf(start, end), limits.MaxHours);
+        var hours = ReservationRules.HoursOf(start, end);
+        var maxViolated = ReservationRules.ExceedsMaxHours(hours, limits.MaxHours);
         var gapViolated = false;
+        var shortfall = 0m;
+        var others = await db.Reservations.AsNoTracking().Where(r => r.HouseholdId == householdId && r.ResourceId == resource.Id && r.Id != exceptReservationId
+            && (r.Status == ReservationStatus.Approved || r.Status == ReservationStatus.Completed || (r.Status == ReservationStatus.Pending && r.StartAt > now)))
+            .Select(r => new { r.Status, r.StartAt, r.EndAt, r.ActualStartAt, r.ActualHours }).ToListAsync(ct);
         if (limits.MinGapHours is { } gap)
         {
-            var others = await db.Reservations.AsNoTracking().Where(r => r.HouseholdId == householdId && r.ResourceId == resource.Id && r.Id != exceptReservationId
-                && (r.Status == ReservationStatus.Approved || r.Status == ReservationStatus.Completed || (r.Status == ReservationStatus.Pending && r.StartAt > now)))
-                .Select(r => new { r.Status, r.StartAt, r.EndAt, r.ActualStartAt, r.ActualHours }).ToListAsync(ct);
             foreach (var o in others)
             {
                 var os = o.Status == ReservationStatus.Completed && o.ActualStartAt is { } a ? a : o.StartAt;
                 var oe = o.Status == ReservationStatus.Completed && o.ActualStartAt is { } a2 && o.ActualHours is { } h ? ReservationRules.ActualEnd(a2, h) : o.EndAt;
-                if (ReservationRules.ViolatesGap(start, end, os, oe, gap)) { gapViolated = true; break; }
+                if (ReservationRules.ViolatesGap(start, end, os, oe, gap))
+                {
+                    gapViolated = true;
+                    shortfall = Math.Max(shortfall, ReservationRules.GapShortfallHours(start, end, os, oe, gap));
+                }
             }
         }
-        if (!maxViolated && !gapViolated) return null;
+        var openViolated = false;
+        var openCount = 0;
+        if (resource.Kind == ResourceKind.Machine)
+        {
+            var otherOpen = others.Count(o => o.Status == ReservationStatus.Approved ? o.EndAt > now : o.Status == ReservationStatus.Pending);
+            openCount = otherOpen + 1;
+            openViolated = ReservationRules.ExceedsOpenLimit(otherOpen, settings.MachineMaxOpenRequests);
+        }
+        if (!maxViolated && !gapViolated && !openViolated) return null;
         var parts = new List<string>();
         if (maxViolated) parts.Add($"tek seferlik üst sınır {limits.MaxHours:0.##} saat");
         if (gapViolated) parts.Add($"aynı hane için iki rezervasyon arası en az {limits.MinGapHours} saat ({(limits.MinGapHours ?? 0) / 24m:0.##} gün)");
-        return new LimitViolation(maxViolated, gapViolated, "Sınır aşılıyor: " + string.Join("; ", parts) + ".");
+        if (openViolated) parts.Add($"aynı hane aynı makinede en çok {settings.MachineMaxOpenRequests} açık iş (bekleyen ya da onaylı) bulundurabilir");
+        return new LimitViolation(maxViolated, gapViolated, openViolated, "Sınır aşılıyor: " + string.Join("; ", parts) + ".", hours, shortfall, openCount, settings.MachineMaxOpenRequests);
     }
 
     public static ApiException ViolationException(LimitViolation v, bool canOverride) =>
-        new(v.MaxDuration ? ApiErrorCodes.ReservationMaxDuration : ApiErrorCodes.ReservationMinGap, v.Message + (canOverride ? " Gerekçe yazarak aşabilirsiniz." : ""), StatusCodes.Status409Conflict)
-        { Extensions = new Dictionary<string, object?> { ["canOverride"] = canOverride, ["maxDuration"] = v.MaxDuration, ["minGap"] = v.MinGap } };
+        new(v.MaxDuration ? ApiErrorCodes.ReservationMaxDuration : v.MinGap ? ApiErrorCodes.ReservationMinGap : ApiErrorCodes.ReservationOpenLimit,
+            v.Message + (canOverride ? " Gerekçe yazarak aşabilirsiniz." : ""), StatusCodes.Status409Conflict)
+        { Extensions = new Dictionary<string, object?> { ["canOverride"] = canOverride, ["maxDuration"] = v.MaxDuration, ["minGap"] = v.MinGap, ["openLimit"] = v.OpenLimit } };
+
+    /// <summary>İhlalin tür ve şiddet bilgisini kayda işler (onayda eski gerekçenin geçerliliğine karar vermek için).</summary>
+    public static void StampViolation(Reservation r, LimitViolation v)
+    {
+        r.ExceedMaxDuration = v.MaxDuration; r.ExceedMinGap = v.MinGap; r.ExceedOpenLimit = v.OpenLimit;
+        r.ExceededHours = v.MaxDuration ? v.Hours : null;
+        r.ExceededGapShortfallHours = v.MinGap ? v.GapShortfallHours : null;
+        r.ExceededOpenCount = v.OpenLimit ? v.OpenCount : null;
+    }
+
+    public static void ClearViolation(Reservation r)
+    {
+        r.ExceededLimit = false; r.ExceedReason = null; r.ExceededByUserId = null; r.ExceededForSelf = false;
+        r.ExceedMaxDuration = r.ExceedMinGap = r.ExceedOpenLimit = false;
+        r.ExceededHours = null; r.ExceededGapShortfallHours = null; r.ExceededOpenCount = null;
+    }
 
     /// <summary>Operatör: aktif ve Machine.Approve iznine sahip kullanıcı olmalı.</summary>
     public static async Task EnsureOperator(AppDbContext db, Guid operatorUserId, CancellationToken ct)
@@ -255,8 +309,9 @@ internal static class ReservationAccess
                 staff ? Name(r.DecidedByUserId) : null, r.DecidedAt, r.DecisionNote, staff ? r.SelfApproved : null,
                 r.OperatorUserId, Name(r.OperatorUserId),
                 staff ? r.ExceededLimit : null, staff ? r.ExceedReason : null, staff ? Name(r.ExceededByUserId) : null, staff ? r.ExceededForSelf : null,
+                staff ? r.ExceedMaxDuration : null, staff ? r.ExceedMinGap : null, staff ? r.ExceedOpenLimit : null,
                 r.ExpiredAt, staff ? Name(r.CancelledByUserId) : null, r.CancelledAt, r.CancelReason,
-                r.ActualStartAt, r.ActualHours, r.UnitPrice, r.ChargeAmount, staff ? Name(r.CompletedByUserId) : null, r.CompletedAt, r.CorrectionCount,
+                r.ActualStartAt, r.ActualHours, r.UnitPrice, r.ChargeAmount, staff ? Name(r.CompletedByUserId) : null, r.CompletedAt, r.CorrectionCount, r.LateEntered,
                 staff ? Name(r.NotUsedByUserId) : null, r.NotUsedAt, staff ? r.NotUsedReason : null,
                 canCancel, canApprovePerm && r.Status == ReservationStatus.Pending && !stale,
                 canApprovePerm && r.Status == ReservationStatus.Approved && started,

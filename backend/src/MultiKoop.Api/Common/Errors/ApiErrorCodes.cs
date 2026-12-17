@@ -92,5 +92,7 @@ public static class ApiErrorCodes
     public const string ReservationNotStarted = "reservation_not_started";
     /// <summary>Gerçekleşen kullanım değeri geçersiz (adım, süre, gelecekte bitiş).</summary>
     public const string ReservationInvalidUsage = "reservation_invalid_usage";
+    /// <summary>Hane aynı makinede izin verilen açık iş sayısını aşıyor (çalışan gerekçeyle aşabilir).</summary>
+    public const string ReservationOpenLimit = "reservation_open_limit";
     public const string InternalError = "internal_error";
 }

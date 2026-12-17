@@ -69,6 +69,8 @@ public sealed class ReservationSettings
     public int WaterMinGapHours { get; set; }
     public int HorizonDays { get; set; }
     public int FarmerCancelHoursBefore { get; set; }
+    /// <summary>Bir hanenin aynı makinede aynı anda sahip olabileceği açık (geçerli bekleyen ya da onaylı, bitişi gelecekte) iş sayısı; çalışan gerekçeyle aşar. Su için yok.</summary>
+    public int MachineMaxOpenRequests { get; set; } = 2;
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid? UpdatedByUserId { get; set; }
 }
@@ -113,6 +115,13 @@ public sealed class Reservation
     public Guid? ExceededByUserId { get; set; }
     /// <summary>Aşımı yapan çalışan kendi hanesi için yaptı ("kendi talebi" işareti).</summary>
     public bool ExceededForSelf { get; set; }
+    /// <summary>Aşılan sınırın türü ve şiddeti (onayda saat/kaynak değişince eski gerekçenin hâlâ geçerli olup olmadığına karar vermek için): süre (saat), ara süresi eksiği (saat), açık iş sayısı.</summary>
+    public bool ExceedMaxDuration { get; set; }
+    public bool ExceedMinGap { get; set; }
+    public bool ExceedOpenLimit { get; set; }
+    public decimal? ExceededHours { get; set; }
+    public decimal? ExceededGapShortfallHours { get; set; }
+    public int? ExceededOpenCount { get; set; }
 
     public DateTimeOffset? ExpiredAt { get; set; }
     public Guid? CancelledByUserId { get; set; }
@@ -131,6 +140,8 @@ public sealed class Reservation
     public Guid? LedgerEntryId { get; set; }
     public int LedgerRevision { get; set; }
     public int CorrectionCount { get; set; }
+    /// <summary>Kullanım gününün dönemi kapandığı için borç şimdiki açık döneme "geç girilen kullanım" olarak yazıldı.</summary>
+    public bool LateEntered { get; set; }
 
     public Guid? NotUsedByUserId { get; set; }
     public DateTimeOffset? NotUsedAt { get; set; }
@@ -216,9 +227,11 @@ internal sealed class ReservationSettingsConfiguration : IEntityTypeConfiguratio
         {
             t.HasCheckConstraint("ck_reservation_settings_values",
                 "water_max_hours >= 1 AND water_max_hours <= 24 AND water_min_gap_hours >= 0 AND horizon_days BETWEEN 1 AND 365 AND farmer_cancel_hours_before BETWEEN 0 AND 720");
+            t.HasCheckConstraint("ck_reservation_settings_machine_open", "machine_max_open_requests BETWEEN 1 AND 50");
         });
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.MachineMaxOpenRequests).HasDefaultValue(2);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.UpdatedByUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -244,6 +257,8 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         b.Property(x => x.CancelReason).HasMaxLength(300);
         b.Property(x => x.NotUsedReason).HasMaxLength(300);
         b.Property(x => x.UnitPrice).HasPrecision(18, 4);
+        b.Property(x => x.ExceededHours).HasPrecision(8, 2);
+        b.Property(x => x.ExceededGapShortfallHours).HasPrecision(10, 2);
         b.HasOne<ReservationResource>().WithMany().HasForeignKey(x => x.ResourceId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ReservationResource>().WithMany().HasForeignKey(x => x.RequestedResourceId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Household>().WithMany().HasForeignKey(x => x.HouseholdId).OnDelete(DeleteBehavior.Restrict);

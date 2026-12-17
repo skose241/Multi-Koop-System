@@ -15038,6 +15038,7 @@
           "operator_required",
           "reservation_not_started",
           "reservation_invalid_usage",
+          "reservation_open_limit",
           "internal_error"
         ],
         "type": "string",
@@ -21094,6 +21095,9 @@
           "exceedReason",
           "exceededByName",
           "exceededForSelf",
+          "exceededMaxDuration",
+          "exceededMinGap",
+          "exceededOpenLimit",
           "expiredAt",
           "cancelledByName",
           "cancelledAt",
@@ -21105,6 +21109,7 @@
           "completedByName",
           "completedAt",
           "correctionCount",
+          "lateEntered",
           "notUsedByName",
           "notUsedAt",
           "notUsedReason",
@@ -21281,6 +21286,24 @@
               "boolean"
             ]
           },
+          "exceededMaxDuration": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "exceededMinGap": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "exceededOpenLimit": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "expiredAt": {
             "type": [
               "null",
@@ -21361,6 +21384,9 @@
               "string"
             ],
             "format": "int32"
+          },
+          "lateEntered": {
+            "type": "boolean"
           },
           "notUsedByName": {
             "type": [
@@ -21494,6 +21520,7 @@
           "waterMinGapHours",
           "horizonDays",
           "farmerCancelHoursBefore",
+          "machineMaxOpenRequests",
           "updatedAt"
         ],
         "type": "object",
@@ -21523,6 +21550,14 @@
             "format": "int32"
           },
           "farmerCancelHoursBefore": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "machineMaxOpenRequests": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -22069,6 +22104,15 @@
               "string"
             ],
             "format": "int32"
+          },
+          "machineMaxOpenRequests": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -22177,7 +22221,8 @@
           "approvedAt",
           "approvedByName",
           "isStale",
-          "totals"
+          "totals",
+          "unenteredUsage"
         ],
         "type": "object",
         "properties": {
@@ -22227,6 +22272,9 @@
           },
           "totals": {
             "$ref": "#/components/schemas/SettlementTotalsDto"
+          },
+          "unenteredUsage": {
+            "$ref": "#/components/schemas/UnenteredUsageWarningDto"
           }
         }
       },
@@ -22369,6 +22417,72 @@
           "Mismatch",
           "Failed"
         ]
+      },
+      "UnenteredReservationDto": {
+        "required": [
+          "reservationId",
+          "kind",
+          "resourceName",
+          "householdId",
+          "memberNo",
+          "householdName",
+          "startAt",
+          "endAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reservationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ResourceKind"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "householdId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memberNo": {
+            "type": "string"
+          },
+          "householdName": {
+            "type": "string"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UnenteredUsageWarningDto": {
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnenteredReservationDto"
+            }
+          }
+        }
       },
       "UpdateAnimalRequest": {
         "required": [

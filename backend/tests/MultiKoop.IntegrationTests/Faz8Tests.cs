@@ -784,33 +784,118 @@ public sealed class ReservationUsageTests : Faz8TestBase
     }
 
     [DbFact]
-    public async Task Closed_periods_block_usage_entry_and_correction_but_a_revert_lands_in_the_current_period()
+    public async Task Late_usage_in_a_closed_period_is_written_to_the_open_period_with_the_real_date_and_the_usage_day_price_and_corrections_follow()
     {
-        var farmer = await Farmer();
-        var hh = farmer.HouseholdId!.Value;
+        var fa = await Farmer(); var fb = await Farmer(); var fc = await Farmer();
         var well = await NewWell();
-        var a = await ApprovedWell(farmer, well, At(1, "10:00"), At(1, "12:00"));
-        var b = await ApprovedWell(await Farmer(), well, At(2, "10:00"), At(2, "12:00"));
-        var c = await ApprovedWell(await Farmer(), well, At(1, "14:00"), At(1, "16:00"));
-        AdvanceTo(At(2, "15:00"));
-        await Ok(await Act(Waterman, a, "complete", new { actualStartAt = At(1, "10:00"), actualHours = 2m }));
-        await Ok(await Act(Waterman, c, "complete", new { actualStartAt = At(1, "14:00"), actualHours = 2m }));
-        Assert.Equal(-200m, await Balance(hh));
+        // Hepsi D0 gününde (dönem sınırında testin kırılmaması için): saat D0 06:00'da
+        var a = await ApprovedWell(fa, well, At(0, "07:00"), At(0, "09:00"));
+        var c = await ApprovedWell(fc, well, At(0, "10:00"), At(0, "12:00"));
+        var b = await ApprovedWell(fb, well, At(0, "13:00"), At(0, "15:00"));
+        await AddPriceFrom("water", D0.AddDays(1), 150m); // sonraki günlerin fiyatı farklı: geç girilen kullanım yine D0 fiyatını (100) taşımalı
+        AdvanceTo(At(0, "16:00"));
+        await Ok(await Act(Waterman, a, "complete", new { actualStartAt = At(0, "07:00"), actualHours = 2m }));
+        await Ok(await Act(Waterman, c, "complete", new { actualStartAt = At(0, "10:00"), actualHours = 2m }));
+        Assert.Equal(-200m, await Balance(fa.HouseholdId!.Value));
 
-        var period = (await Periods()).Single(p => p.StartDate <= Today && Today <= p.EndDate);
+        var period = (await Periods()).Single(p => p.StartDate <= D0 && D0 <= p.EndDate);
         AdvancePast(period);
         await Prepare(period.Id);
         await Ok(await Approve(period.Id, 1)); // dönem kapandı
+        var openPeriod = (await Periods()).Single(p => p.Status == PeriodStatus.Open && p.StartDate <= Today && Today <= p.EndDate);
 
-        Assert.Equal("period_closed", await ErrorCode(await Act(Waterman, b, "complete", new { actualStartAt = At(2, "10:00"), actualHours = 2m })));
-        Assert.Equal(ReservationStatus.Approved, (await Res(b)).Status);
-        Assert.Equal("period_closed", await ErrorCode(await Act(Waterman, a, "correct", new { actualStartAt = At(1, "10:00"), actualHours = 3m, reason = "kapalı dönem" })));
-        Assert.Equal(2m, (await Res(a)).ActualHours); // hiçbir şey değişmedi
-        // geri alma (kullanılmadı) kapalı dönemi bozmaz: ters kayıt güncel döneme yazılır
+        // (1) Kapalı döneme düşen kullanım artık 409 değil: borç açık döneme yazılır
+        var late = await Ok(await Act(Waterman, b, "complete", new { actualStartAt = At(0, "13:00"), actualHours = 2m }));
+        Assert.True(late.GetProperty("lateEntered").GetBoolean());
+        Assert.Equal(At(0, "13:00"), late.GetProperty("actualStartAt").GetDateTimeOffset()); // gerçek tarih korunur
+        Assert.Equal((100m, 200m), (Dec(late, "unitPrice"), Dec(late, "chargeAmount"))); // o günün fiyatı, bugünün (150) değil
+        var entry = Assert.Single(await LedgerOf(b));
+        Assert.Equal(openPeriod.Id, entry.PeriodId);
+        Assert.NotEqual(period.Id, entry.PeriodId);
+        Assert.Contains("geç girilen kullanım", entry.Description);
+        Assert.Contains(TurkeyTime.ToLocalDate(At(0, "13:00")).ToString("dd.MM.yyyy"), entry.Description);
+        Assert.Equal(-200m, await Balance(fb.HouseholdId!.Value));
+        Assert.False((await Ok(await As(Waterman).GetAsync($"/api/reservations/requests/{a}"))).GetProperty("reservation").GetProperty("lateEntered").GetBoolean());
+
+        // (2) Düzeltme: orijinal kapalı dönemde -> ters kayıt güncel döneme; yeni kayıt (kullanım günü kapalı) açık döneme; çift borç yok
+        var fixedIt = await Ok(await Act(Waterman, a, "correct", new { actualStartAt = At(0, "07:00"), actualHours = 3m, reason = "Sayaç 3 saat gösterdi" }));
+        Assert.True(fixedIt.GetProperty("lateEntered").GetBoolean());
+        Assert.Equal((3m, 300m), (Dec(fixedIt, "actualHours"), Dec(fixedIt, "chargeAmount")));
+        var entries = await LedgerOf(a);
+        Assert.Equal(3, entries.Count);
+        Assert.Equal(period.Id, entries[0].PeriodId); // kilitli dönemdeki orijinal değişmedi
+        Assert.Equal(entries[0].Id, entries[1].ReversesEntryId);
+        Assert.Equal((openPeriod.Id, openPeriod.Id), (entries[1].PeriodId, entries[2].PeriodId));
+        Assert.Equal(300m, entries[2].Amount);
+        Assert.Equal(-300m, await Balance(fa.HouseholdId!.Value)); // -200 devir, +200 ters, -300 yeni
+
+        // (3) Kullanılmadı'ya geri alma kapalı dönemi bozmaz: ters kayıt güncel döneme
         var reverted = await Ok(await Act(Waterman, c, "mark-unused", new { reason = "kapanan dönemden sonra fark edildi" }));
         Assert.Equal("NotUsed", reverted.GetProperty("status").GetString());
-        Assert.Equal(2, (await LedgerOf(c)).Count);
+        var cEntries = await LedgerOf(c);
+        Assert.Equal(2, cEntries.Count);
+        Assert.Equal(openPeriod.Id, cEntries[1].PeriodId);
+        Assert.Equal(0m, await Balance(fc.HouseholdId!.Value));
     }
+
+    [DbFact]
+    public async Task Settlement_draft_warns_about_ended_approved_reservations_without_usage_and_does_not_block_approval()
+    {
+        var farmer = await Farmer();
+        var well = await NewWell();
+        var machine = await NewMachine();
+        await SetPrice(await PriceCodeOf(machine), 60m);
+        var unentered = await ApprovedWell(farmer, well, At(0, "07:00"), At(0, "09:00"));
+        var machineJob = await ApprovedMachine(await Farmer(), machine, At(0, "10:00"), At(0, "12:00"));
+        var entered = await ApprovedWell(await Farmer(), well, At(0, "13:00"), At(0, "14:00"));
+        var future = await ApprovedWell(await Farmer(), well, At(0, "20:00"), At(0, "22:00")); // henüz bitmedi: uyarıda yok
+        var cancelled = await ApprovedWell(await Farmer(), well, At(0, "15:00"), At(0, "16:00"));
+        await Ok(await Act(Waterman, cancelled, "cancel", new { reason = "iptal edildi" }));
+        AdvanceTo(At(0, "16:30"));
+        await Ok(await Act(Waterman, entered, "complete", new { actualStartAt = At(0, "13:00"), actualHours = 1m }));
+        await Charge(farmer.HouseholdId!.Value, 1, 1, F.Clock.GetUtcNow()); // dönemi oluştur
+        var period = (await Periods()).Single(p => p.StartDate <= D0 && D0 <= p.EndDate);
+
+        var prepared = await Prepare(period.Id);
+        var warn = prepared.GetProperty("unenteredUsage");
+        var ids = warn.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("reservationId").GetGuid()).ToHashSet();
+        Assert.Contains(unentered, ids);
+        Assert.Contains(machineJob, ids);
+        Assert.DoesNotContain(entered, ids);
+        Assert.DoesNotContain(future, ids);
+        Assert.DoesNotContain(cancelled, ids);
+        var w = warn.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("reservationId").GetGuid() == unentered);
+        Assert.Equal(farmer.HouseholdId, w.GetProperty("householdId").GetGuid());
+        Assert.False(string.IsNullOrEmpty(w.GetProperty("memberNo").GetString()));
+        Assert.False(string.IsNullOrEmpty(w.GetProperty("resourceName").GetString()));
+        Assert.Equal(At(0, "07:00"), w.GetProperty("startAt").GetDateTimeOffset());
+        Assert.Equal(ids.Count, warn.GetProperty("count").GetInt32());
+
+        // hakediş görüntüleme (Ledger.View) da görür; onay engellenmez
+        var viewed = await Ok(await As(Muh).GetAsync($"/api/settlement/periods/{period.Id}/settlement"));
+        Assert.Equal(ids.Count, viewed.GetProperty("run").GetProperty("unenteredUsage").GetProperty("count").GetInt32());
+        AdvancePast(period);
+        await Ok(await Approve(period.Id, 1));
+        // kapanan dönemde uyarı artık yoktur; geç girilen kullanım yine de girilebilir
+        Assert.Equal(0, (await Ok(await As(Muh).GetAsync($"/api/settlement/periods/{period.Id}/settlement"))).GetProperty("run").GetProperty("unenteredUsage").GetProperty("count").GetInt32());
+        var late = await Ok(await Act(Waterman, unentered, "complete", new { actualStartAt = At(0, "07:00"), actualHours = 2m }));
+        Assert.True(late.GetProperty("lateEntered").GetBoolean());
+    }
+
+    [DbFact]
+    public async Task Actual_start_cannot_be_more_than_24_hours_after_the_reservation_end()
+    {
+        var f1 = await Farmer(); var f2 = await Farmer();
+        var well = await NewWell();
+        var a = await ApprovedWell(f1, well, At(0, "07:00"), At(0, "09:00"));
+        var b = await ApprovedWell(f2, well, At(0, "10:00"), At(0, "12:00"));
+        AdvanceTo(At(4, "00:00"));
+        Assert.Equal("reservation_invalid_usage", await ErrorCode(await Act(Waterman, a, "complete", new { actualStartAt = At(1, "09:30"), actualHours = 1m }))); // bitişten 24,5 saat sonra
+        Assert.Equal(HttpStatusCode.OK, (await Act(Waterman, a, "complete", new { actualStartAt = At(1, "09:00"), actualHours = 1m })).StatusCode); // tam 24 saat: serbest
+        Assert.Equal("reservation_invalid_usage", await ErrorCode(await Act(Waterman, a, "correct", new { actualStartAt = At(2, "10:00"), actualHours = 1m, reason = "çok geç bir gün" })));
+        await Ok(await Act(Waterman, b, "complete", new { actualStartAt = At(0, "10:00"), actualHours = 2m }));
+    }
+
 }
 
 /// <summary>DB seviyesi çakışma engelleri: API'yi atlayıp doğrudan yazılsa bile aynı kaynakta saat çakışması ve operatör çifte rezervasyonu reddedilir.</summary>
@@ -860,5 +945,272 @@ public sealed class ReservationDbConstraintTests : Faz8TestBase
         Assert.Equal("ex_reservations_operator_range", await ConstraintOf(() => Row(m2, ResourceKind.Machine, f, At(1, "11:00"), At(1, "13:00"), ReservationStatus.Approved, Operator.UserId)));
         await Row(m2, ResourceKind.Machine, f, At(1, "11:00"), At(1, "13:00"), ReservationStatus.Approved, Operator2.UserId); // başka operatör
         await Row(m2, ResourceKind.Machine, f, At(1, "13:00"), At(1, "15:00"), ReservationStatus.Approved, Operator.UserId); // aynı operatör, çakışmayan saat
+    }
+}
+
+/// <summary>Faz 8 inceleme düzeltmeleri: makinede açık talep sınırı, yönetim kurulu salt okuma, onayda gerekçe, operatör, gizlilik, uç tarihler.</summary>
+public sealed class ReservationReviewTests : Faz8TestBase
+{
+    [DbFact]
+    public async Task A_household_may_hold_at_most_two_open_requests_on_one_machine_and_only_staff_can_exceed_it_with_a_reason()
+    {
+        var farmer = await Farmer();
+        var m1 = await NewMachine(); var m2 = await NewMachine();
+        var first = await Pending(farmer, m1, At(1, "06:00"), At(1, "07:00"));
+        await Pending(farmer, m1, At(2, "06:00"), At(2, "07:00"));
+        var third = await Req(farmer, m1, At(3, "06:00"), At(3, "07:00"));
+        Assert.Equal(HttpStatusCode.Conflict, third.StatusCode);
+        var body = await Body(third);
+        Assert.Equal("reservation_open_limit", body.GetProperty("code").GetString());
+        Assert.False(body.GetProperty("canOverride").GetBoolean());
+        Assert.True(body.GetProperty("openLimit").GetBoolean());
+        Assert.False(body.GetProperty("maxDuration").GetBoolean());
+        Assert.Equal("reservation_open_limit", await ErrorCode(await Req(farmer, m1, At(3, "06:00"), At(3, "07:00"), overrideReason: "çiftçi gerekçe yazsa da aşamaz")));
+
+        await Ok(await Req(farmer, m2, At(3, "06:00"), At(3, "07:00"))); // başka makine bağımsız
+        var well = await NewWell();
+        await Ok(await Req(farmer, well, At(3, "06:00"), At(3, "07:00"))); // su için sınır yok
+
+        // çalışan: gerekçesiz 409 (canOverride), gerekçeyle geçer ve işaretlenir
+        var noReason = await Body(await Req(Operator, m1, At(3, "06:00"), At(3, "07:00"), farmer.HouseholdId));
+        Assert.Equal(("reservation_open_limit", true), (noReason.GetProperty("code").GetString(), noReason.GetProperty("canOverride").GetBoolean()));
+        var forced = (await Ok(await Req(Operator, m1, At(3, "06:00"), At(3, "07:00"), farmer.HouseholdId, "Büyük arazi, üçüncü iş gerekli"))).GetProperty("reservation");
+        Assert.True(forced.GetProperty("exceededLimit").GetBoolean());
+        Assert.True(forced.GetProperty("exceededOpenLimit").GetBoolean());
+        Assert.False(forced.GetProperty("exceededMaxDuration").GetBoolean());
+        Assert.Contains((await Ok(await As(Operator).GetAsync("/api/reservations/requests?exceededOnly=true"))).GetProperty("items").EnumerateArray(), x => x.GetProperty("id").GetGuid() == forced.GetProperty("id").GetGuid());
+
+        // iptal edilen açık sayılmaz
+        await Ok(await Act(farmer, first, "cancel"));
+        var f2 = await Farmer();
+        await Pending(f2, m1, At(5, "06:00"), At(5, "07:00"));
+        await Pending(f2, m1, At(6, "06:00"), At(6, "07:00"));
+        Assert.Equal("reservation_open_limit", await ErrorCode(await Req(f2, m1, At(7, "06:00"), At(7, "07:00"))));
+    }
+
+    [DbFact]
+    public async Task The_open_request_limit_holds_under_parallel_requests_and_is_a_board_setting()
+    {
+        var farmer = await Farmer();
+        var machine = await NewMachine();
+        var results = await Task.WhenAll(Enumerable.Range(1, 6).Select(d => Req(farmer, machine, At(d, "06:00"), At(d, "07:00"))));
+        Assert.Equal(2, results.Count(r => r.IsSuccessStatusCode));
+        foreach (var r in results.Where(x => !x.IsSuccessStatusCode)) Assert.Equal("reservation_open_limit", await ErrorCode(r));
+        Assert.Equal(2, await F.WithDb((db, _) => db.Reservations.CountAsync(x => x.HouseholdId == farmer.HouseholdId && x.ResourceId == machine)));
+
+        Assert.Equal(2, (await Ok(await As(farmer).GetAsync("/api/reservations/settings"))).GetProperty("machineMaxOpenRequests").GetInt32());
+        var put = new { waterMaxHours = 4m, waterMinGapHours = 240, horizonDays = 30, farmerCancelHoursBefore = 12 };
+        Assert.Equal(2, (await Ok(await As(Board).PutAsJsonAsync("/api/reservations/settings", put))).GetProperty("machineMaxOpenRequests").GetInt32()); // verilmezse korunur
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(Operator).PutAsJsonAsync("/api/reservations/settings", new { put.waterMaxHours, put.waterMinGapHours, put.horizonDays, put.farmerCancelHoursBefore, machineMaxOpenRequests = 5 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Board).PutAsJsonAsync("/api/reservations/settings", new { put.waterMaxHours, put.waterMinGapHours, put.horizonDays, put.farmerCancelHoursBefore, machineMaxOpenRequests = 0 })).StatusCode);
+        await Ok(await As(Board).PutAsJsonAsync("/api/reservations/settings", new { put.waterMaxHours, put.waterMinGapHours, put.horizonDays, put.farmerCancelHoursBefore, machineMaxOpenRequests = 1 }));
+        var f2 = await Farmer();
+        var m2 = await NewMachine();
+        await Pending(f2, m2, At(1, "06:00"), At(1, "07:00"));
+        Assert.Equal("reservation_open_limit", await ErrorCode(await Req(f2, m2, At(2, "06:00"), At(2, "07:00"))));
+    }
+
+    [DbFact]
+    public async Task Moving_a_machine_job_to_another_machine_at_approval_checks_the_open_limit_without_counting_itself()
+    {
+        var farmer = await Farmer();
+        var m1 = await NewMachine(); var m2 = await NewMachine();
+        await Pending(farmer, m2, At(2, "06:00"), At(2, "07:00"));
+        await Pending(farmer, m2, At(3, "06:00"), At(3, "07:00"));
+        var moving = await Pending(farmer, m1, At(4, "06:00"), At(4, "07:00"));
+        var denied = await Body(await Act(Operator, moving, "approve", new { resourceId = m2, operatorUserId = Operator2.UserId }));
+        Assert.Equal(("reservation_open_limit", true), (denied.GetProperty("code").GetString(), denied.GetProperty("canOverride").GetBoolean()));
+        var forced = await Ok(await Act(Operator, moving, "approve", new { resourceId = m2, operatorUserId = Operator2.UserId, overrideReason = "Diğer makine boş" }));
+        Assert.Equal(m2, forced.GetProperty("resourceId").GetGuid());
+        Assert.True(forced.GetProperty("exceededOpenLimit").GetBoolean());
+
+        // aynı makinede onay (taşıma yok): kendisi sayılmaz, denetim gerekmez
+        var f2 = await Farmer();
+        var a = await Pending(f2, m1, At(5, "06:00"), At(5, "07:00"));
+        await Pending(f2, m1, At(6, "06:00"), At(6, "07:00"));
+        Assert.Equal("Approved", (await Ok(await Act(Operator, a, "approve", new { operatorUserId = Operator2.UserId, startAt = At(5, "08:00"), endAt = At(5, "09:00") }))).GetProperty("status").GetString());
+    }
+
+    [DbFact]
+    public async Task The_board_reads_calendar_list_detail_and_corrections_for_both_kinds_but_cannot_act()
+    {
+        var farmer = await Farmer();
+        var well = await NewWell(); var machine = await NewMachine();
+        await SetPrice(await PriceCodeOf(machine), 60m);
+        var over = await Ok(await Req(Waterman, well, At(1, "10:00"), At(1, "15:00"), farmer.HouseholdId, "Gerekçe: büyük tarla"));
+        var overId = over.GetProperty("reservation").GetProperty("id").GetGuid();
+        var mJob = await Pending(farmer, machine, At(0, "08:00"), At(0, "10:00"));
+        await Ok(await Act(Operator, mJob, "approve", new { operatorUserId = Operator2.UserId }));
+        AdvanceTo(At(0, "11:00"));
+        await Ok(await Act(Operator, mJob, "complete", new { actualStartAt = At(0, "08:00"), actualHours = 2m }));
+        await Ok(await Act(Operator, mJob, "correct", new { actualStartAt = At(0, "08:00"), actualHours = 2.5m, reason = "yarım saat daha" }));
+
+        // okuma: takvim (iki tür), liste (süzgeçler), ayrıntı + düzeltme geçmişi, personele özel alanlar
+        var calendar = await Ok(await As(Board).GetAsync($"/api/reservations/calendar?from={Q(At(0, "00:00"))}&to={Q(At(3, "00:00"))}"));
+        Assert.Equal(new[] { "Machine", "Well" }, calendar.EnumerateArray().Select(x => x.GetProperty("kind").GetString()).Distinct().OrderBy(x => x));
+        var exceeded = await Ok(await As(Board).GetAsync("/api/reservations/requests?exceededOnly=true"));
+        var item = Assert.Single(exceeded.GetProperty("items").EnumerateArray());
+        Assert.Equal(overId, item.GetProperty("id").GetGuid());
+        Assert.Equal("Gerekçe: büyük tarla", item.GetProperty("exceedReason").GetString());
+        Assert.Equal(0, (await Ok(await As(Board).GetAsync("/api/reservations/requests?selfApprovedOnly=true"))).GetProperty("totalCount").GetInt32());
+        var detail = await Ok(await As(Board).GetAsync($"/api/reservations/requests/{mJob}"));
+        Assert.Equal(1, detail.GetProperty("corrections").GetArrayLength());
+        var dto = detail.GetProperty("reservation");
+        Assert.All(new[] { "canCancel", "canApprove", "canComplete", "canMarkNotUsed", "canCorrect", "canChangeOperator" }, f => Assert.False(dto.GetProperty(f).GetBoolean()));
+        Assert.False((await Ok(await As(Board).GetAsync($"/api/reservations/requests/{overId}"))).GetProperty("reservation").GetProperty("canCancel").GetBoolean());
+
+        // işlem yetkisi yok: iptal (EnsureCanView'den geçse de), onay, red, talep, kullanım, düzeltme, operatör
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Board, overId, "cancel", new { reason = "yönetim kurulu iptal etmeye çalışıyor" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Board, overId, "approve")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Board, overId, "reject", new { reason = "yetkisiz red" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Board, mJob, "correct", new { actualStartAt = At(0, "08:00"), actualHours = 3m, reason = "yetkisiz düzeltme" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Act(Board, mJob, "operator", new { operatorUserId = Operator.UserId })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Req(Board, well, At(2, "10:00"), At(2, "12:00"), farmer.HouseholdId)).StatusCode);
+        Assert.Equal("Pending", (await Res(overId)).Status.ToString());
+        // sıradan çiftçi hâlâ başkasınınkini ve listeyi göremez
+        Assert.Equal(HttpStatusCode.Forbidden, (await As(await Farmer()).GetAsync("/api/reservations/requests?exceededOnly=true")).StatusCode);
+    }
+
+    [DbFact]
+    public async Task Approval_keeps_the_old_override_only_for_the_same_kind_without_greater_severity()
+    {
+        var farmer = await Farmer();
+        var well = await NewWell();
+        var second = await F.CreateUser(["waterman"]);
+        var id = await Pending(Waterman, well, At(10, "10:00"), At(10, "15:00"), farmer.HouseholdId, "İlk gerekçe");
+        var before = await Res(id);
+        Assert.Equal((true, false, 5m), (before.ExceedMaxDuration, before.ExceedMinGap, before.ExceededHours ?? 0m));
+
+        // aynı tür (süre), şiddet aynı: ikinci onaylayan gerekçe yazmadan onaylar; eski gerekçe ve eski aşımı yapan korunur
+        var kept = await Ok(await Act(second, id, "approve", new { startAt = At(11, "10:00"), endAt = At(11, "15:00") }));
+        Assert.Equal("İlk gerekçe", kept.GetProperty("exceedReason").GetString());
+        Assert.Equal((await Res(id)).ExceededByUserId, Waterman.UserId);
+
+        // şiddet artarsa (6 saat) onaylayandan gerekçe istenir; verince aşımı yapan onaylayan olur
+        var f2 = await Farmer();
+        var id2 = await Pending(Waterman, well, At(12, "10:00"), At(12, "15:00"), f2.HouseholdId, "Büyük sulama");
+        var denied = await Body(await Act(second, id2, "approve", new { startAt = At(12, "10:00"), endAt = At(12, "16:00") }));
+        Assert.Equal(("reservation_max_duration", true), (denied.GetProperty("code").GetString(), denied.GetProperty("canOverride").GetBoolean()));
+        var reissued = await Ok(await Act(second, id2, "approve", new { startAt = At(12, "10:00"), endAt = At(12, "16:00"), overrideReason = "Onaylayan gerekçesi" }));
+        Assert.Equal("Onaylayan gerekçesi", reissued.GetProperty("exceedReason").GetString());
+        var row = await Res(id2);
+        Assert.Equal((second.UserId, 6m), (row.ExceededByUserId, row.ExceededHours));
+
+        // yeni tür (ara süresi) doğarsa eski süre gerekçesi geçmez
+        var f3 = await Farmer();
+        await Pending(f3, well, At(20, "08:00"), At(20, "10:00")); // aynı hane, aynı kuyu
+        var id3 = await Pending(Waterman, well, At(26, "08:00"), At(26, "13:00"), f3.HouseholdId, "Süre gerekçesi"); // 5 saat: süre aşımı; ara 6 gün yetersiz de
+        Assert.True((await Res(id3)).ExceedMinGap);
+        var shorter = await Ok(await Act(second, id3, "approve", new { startAt = At(26, "08:00"), endAt = At(26, "11:00") })); // süre uygun, ara süresi hâlâ ihlal: tür alt küme
+        Assert.Equal("Süre gerekçesi", shorter.GetProperty("exceedReason").GetString());
+
+        // ihlal tamamen kalkarsa işaret ve gerekçe temizlenir
+        var f5 = await Farmer();
+        var id5 = await Pending(Waterman, well, At(14, "10:00"), At(14, "15:00"), f5.HouseholdId, "Geçici gerekçe");
+        var cleared = await Ok(await Act(second, id5, "approve", new { startAt = At(14, "10:00"), endAt = At(14, "13:00") }));
+        Assert.True(cleared.GetProperty("status").GetString() == "Approved" && !cleared.GetProperty("exceededLimit").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("exceedReason").ValueKind);
+        var clearedRow = await Res(id5);
+        Assert.False(clearedRow.ExceedMaxDuration || clearedRow.ExceedMinGap || clearedRow.ExceedOpenLimit);
+    }
+
+    [DbFact]
+    public async Task Changing_the_operator_is_rejected_after_the_job_ended_and_flags_self_approval()
+    {
+        var self = await F.CreateUser(["machine-operator"], withHousehold: true);
+        var machine = await NewMachine();
+        var job = await Pending(self, machine, At(0, "07:00"), At(0, "09:00")); // kendi hanesi için
+        await Ok(await Act(self, job, "approve", new { operatorUserId = Operator2.UserId }));
+        var changed = await Ok(await Act(self, job, "operator", new { operatorUserId = Operator.UserId }));
+        Assert.Equal(Operator.UserId, changed.GetProperty("operatorUserId").GetGuid());
+        Assert.True(await F.WithDb((db, _) => db.AuditLogs.AnyAsync(a => a.Operation == "ChangeReservationOperatorCommand" && a.ActorUserId == self.UserId && a.IsSelfApproval)));
+
+        var other = await Farmer();
+        var otherJob = await ApprovedMachine(other, machine, At(0, "10:00"), At(0, "12:00"));
+        await Ok(await Act(Operator, otherJob, "operator", new { operatorUserId = Operator2.UserId }));
+        Assert.False(await F.WithDb((db, _) => db.AuditLogs.AnyAsync(a => a.Operation == "ChangeReservationOperatorCommand" && a.ActorUserId == Operator.UserId && a.IsSelfApproval)));
+        AdvanceTo(At(0, "12:30"));
+        var late = await Act(Operator, otherJob, "operator", new { operatorUserId = Operator.UserId });
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        Assert.Equal("reservation_invalid_state", await ErrorCode(late));
+        Assert.Equal(Operator2.UserId, (await Res(otherJob)).OperatorUserId);
+    }
+
+    [DbFact]
+    public async Task Pool_status_author_and_note_and_resource_notes_are_visible_to_personnel_only()
+    {
+        var farmer = await Farmer();
+        var pool = await NewPool("Havuz Gizli");
+        var well = await NewWell(pool);
+        await Ok(await As(Board).PutAsJsonAsync($"/api/reservations/resources/{well}", new { name = "Kuyu Gizli", isActive = true, poolId = pool, note = "İç not: vana arızalı" }));
+        await Ok(await As(Waterman).PostAsJsonAsync($"/api/reservations/pools/{pool}/status", new { status = "Low", note = "Pompa yavaş, kişisel not" }));
+
+        var asFarmer = (await Ok(await As(farmer).GetAsync("/api/reservations/pools"))).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == pool);
+        Assert.Equal("Low", asFarmer.GetProperty("waterStatus").GetString()); // durum herkese
+        Assert.Equal(JsonValueKind.Null, asFarmer.GetProperty("statusChangedByName").ValueKind);
+        Assert.Equal(JsonValueKind.Null, asFarmer.GetProperty("statusNote").ValueKind);
+        var asStaff = (await Ok(await As(Waterman).GetAsync("/api/reservations/pools"))).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == pool);
+        Assert.False(string.IsNullOrEmpty(asStaff.GetProperty("statusChangedByName").GetString()));
+        Assert.Equal("Pompa yavaş, kişisel not", asStaff.GetProperty("statusNote").GetString());
+        var asBoard = (await Ok(await As(Board).GetAsync("/api/reservations/pools"))).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == pool);
+        Assert.Equal("Pompa yavaş, kişisel not", asBoard.GetProperty("statusNote").GetString());
+
+        var resFarmer = (await Ok(await As(farmer).GetAsync("/api/reservations/resources"))).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == well);
+        Assert.Equal(JsonValueKind.Null, resFarmer.GetProperty("note").ValueKind);
+        var resStaff = (await Ok(await As(Waterman).GetAsync("/api/reservations/resources"))).EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == well);
+        Assert.Equal("İç not: vana arızalı", resStaff.GetProperty("note").GetString());
+        var avail = await Ok(await As(farmer).GetAsync($"/api/reservations/availability?resourceId={well}&from={Q(At(1, "00:00"))}&to={Q(At(2, "00:00"))}"));
+        Assert.Equal(JsonValueKind.Null, avail.GetProperty("resource").GetProperty("note").ValueKind);
+    }
+
+    [DbFact]
+    public async Task Edge_dates_return_400_not_500_and_names_are_limited_so_the_approval_sms_fits()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Waterman).GetAsync("/api/reservations/requests?to=9999-12-31")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Waterman).GetAsync("/api/reservations/requests?from=0001-01-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Waterman).GetAsync($"/api/reservations/calendar?from={Uri.EscapeDataString("0001-01-01T00:00:00+03:00")}&to={Uri.EscapeDataString("0001-01-05T00:00:00+03:00")}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await As(Waterman).GetAsync("/api/reservations/requests?from=2026-01-01&to=2099-12-31")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await As(Board).PostAsJsonAsync("/api/reservations/resources", new { kind = "Machine", name = new string('M', 61) })).StatusCode);
+        await Ok(await As(Board).PostAsJsonAsync("/api/reservations/resources", new { kind = "Machine", name = new string('M', 60) }));
+    }
+
+    [DbFact]
+    public async Task The_calendar_never_truncates_silently()
+    {
+        var farmer = await Farmer();
+        var well = await NewWell();
+        var rows = Enumerable.Range(0, 501).Select(i => new Reservation
+        {
+            Id = Guid.CreateVersion7(), ResourceId = well, RequestedResourceId = well, Kind = ResourceKind.Well, HouseholdId = farmer.HouseholdId!.Value, Status = ReservationStatus.Cancelled,
+            StartAt = At(1, "10:00"), EndAt = At(1, "11:00"), RequestedStartAt = At(1, "10:00"), RequestedEndAt = At(1, "11:00"), RequestedByUserId = farmer.UserId, RequestedAt = F.Clock.GetUtcNow(),
+            CancelledByUserId = farmer.UserId, CancelledAt = F.Clock.GetUtcNow(),
+        }).ToList();
+        await F.WithDb(async (db, _) => { db.Reservations.AddRange(rows); await db.SaveChangesAsync(); });
+        string Url() => $"/api/reservations/calendar?kind=Well&includeClosed=true&from={Q(At(1, "00:00"))}&to={Q(At(2, "00:00"))}";
+        var tooMany = await As(Waterman).GetAsync(Url());
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.Contains("daraltın", (await Body(tooMany)).GetProperty("detail").GetString());
+        var narrowed = await As(Waterman).GetAsync($"/api/reservations/calendar?kind=Well&includeClosed=false&from={Q(At(1, "00:00"))}&to={Q(At(2, "00:00"))}");
+        Assert.Equal(HttpStatusCode.OK, narrowed.StatusCode);
+        await F.WithDb((db, _) => db.Reservations.Where(r => r.Id == rows[0].Id).ExecuteDeleteAsync());
+        Assert.Equal(500, (await Ok(await As(Waterman).GetAsync(Url()))).GetArrayLength());
+    }
+
+    [DbFact]
+    public async Task Lazy_expiry_during_a_request_writes_the_same_system_audit_record_as_the_worker()
+    {
+        var f1 = await Farmer(); var f2 = await Farmer();
+        var well = await NewWell();
+        await Pending(f1, well, At(1, "10:00"), At(1, "14:00"));
+        AdvanceTo(At(1, "11:00"));
+        await Ok(await Req(f2, well, At(1, "12:00"), At(1, "14:00"))); // eskiyi tembelce düşürür
+        var logs = await F.WithDb((db, _) => db.AuditLogs.AsNoTracking().Where(a => a.Operation == "RezervasyonSureDolumu" && a.OnBehalfOfHouseholdId == f1.HouseholdId).ToListAsync());
+        var log = Assert.Single(logs);
+        Assert.Null(log.ActorUserId); // sistem
+        Assert.True(log.Success);
+        Assert.Contains("sistem", log.Note);
+        Assert.Equal(0, await RunExpiry()); // işçi tekrar yazmaz
+        Assert.Single(await F.WithDb((db, _) => db.AuditLogs.AsNoTracking().Where(a => a.Operation == "RezervasyonSureDolumu" && a.OnBehalfOfHouseholdId == f1.HouseholdId).ToListAsync()));
     }
 }

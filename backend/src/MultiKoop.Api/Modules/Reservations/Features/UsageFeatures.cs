@@ -29,15 +29,37 @@ internal static class ReservationCharging
             ?? throw new ApiException(ApiErrorCodes.PriceNotDefined, "Bu kaynağın saat ücreti kullanım gününde tanımlı değil; muhasebe fiyatı girmeden kullanım kaydedilemez.", StatusCodes.Status409Conflict);
     }
 
-    public static string Describe(string resourceName, DateTimeOffset actualStart, decimal hours, bool corrected) =>
-        $"{resourceName} kullanımı {TurkeyTime.ToLocal(actualStart):dd.MM.yyyy HH:mm} ({hours:0.##} saat){(corrected ? " (düzeltilmiş)" : "")}";
+    public static string Describe(string resourceName, DateTimeOffset actualStart, decimal hours, bool corrected, bool late) =>
+        $"{resourceName} kullanımı {TurkeyTime.ToLocal(actualStart):dd.MM.yyyy HH:mm} ({hours:0.##} saat){(corrected ? " (düzeltilmiş)" : "")}"
+        + (late ? $" - geç girilen kullanım (kullanım tarihi {TurkeyTime.ToLocal(actualStart):dd.MM.yyyy}; o günün dönemi kapalı olduğu için açık döneme yazıldı)" : "");
+
+    /// <summary>
+    /// Borcun yazılacağı dönemi belirler. Kullanım gününün dönemi AÇIKSA normal (iş zamanı = gerçek başlangıç, o dönem). KAPALIYSA (ya da gün ilk dönemden önceyse) kullanıcı kararı gereği
+    /// borç ŞİMDİKİ açık döneme "geç girilen kullanım" olarak yazılır (iş zamanı = şimdi); gerçek başlangıç ve o günün fiyatı kayıtta korunur. Defterin kapalı dönem koruması gevşemez:
+    /// defter yalnızca açık dönem iş zamanı görür. Dönem oluşturma kilidi (AdvisoryLocks 3) defter kilitlerinden ÖNCE burada alınır.
+    /// </summary>
+    public static async Task<(bool Late, DateTimeOffset OccurredAt)> ResolveBooking(AppDbContext db, IPeriodService periods, DateTimeOffset actualStart, DateTimeOffset now, CancellationToken ct)
+    {
+        var day = TurkeyTime.ToLocalDate(actualStart);
+        var found = await periods.FindForDate(day, ct);
+        var late = found is not null
+            ? found.Status != PeriodStatus.Open
+            : await db.SettlementPeriods.AnyAsync(ct) && day < await db.SettlementPeriods.MinAsync(p => p.StartDate, ct);
+        if (!late)
+        {
+            await periods.EnsureForDate(day, ct);
+            return (false, actualStart);
+        }
+        await periods.EnsureForDate(TurkeyTime.ToLocalDate(now), ct);
+        return (true, now);
+    }
 
     /// <summary>Tutar sıfırdan büyükse cari borç (ModuleCharge, saat) yazar; ücret 0 ise defter kaydı yazılmaz (null).</summary>
-    public static async Task<Guid?> AppendCharge(ILedger ledger, Reservation r, string resourceName, decimal hours, decimal unitPrice, DateTimeOffset actualStart, int revision, bool corrected, CancellationToken ct)
+    public static async Task<Guid?> AppendCharge(ILedger ledger, Reservation r, string resourceName, decimal hours, decimal unitPrice, DateTimeOffset actualStart, DateTimeOffset occurredAt, bool late, int revision, bool corrected, CancellationToken ct)
     {
         if (Money.LineAmount(hours, unitPrice) <= 0m) return null;
         var entry = await ledger.Append(LedgerAppendRequest.ForQuantity(r.HouseholdId, LedgerDirection.Debit, LedgerCategory.ModuleCharge, LedgerUnit.Hour, hours, unitPrice,
-            SourceOf(r.Kind), r.Id, revision, Describe(resourceName, actualStart, hours, corrected), actualStart), ct);
+            SourceOf(r.Kind), r.Id, revision, Describe(resourceName, actualStart, hours, corrected, late), occurredAt), ct);
         return entry.EntryId;
     }
 }
@@ -46,7 +68,8 @@ internal static class ReservationCharging
 /// <summary>
 /// Onaylı rezervasyonun gerçek kullanımını girer (<c>Water.Approve</c> / <c>Machine.Approve</c>): gerçek başlangıç (yarım saat adımı) + süre (saat). Rezervasyon başlamadan ve bitişi gelecekte
 /// kalacak biçimde girilemez. Aynı transaction'da cari hesaba borç yazılır (kesinti; birim saat, miktar, kullanım gününde geçerli saat ücreti snapshot'ı; işlem zamanı = gerçek başlangıç).
-/// Gerçek süre rezervasyondan uzun olabilir ve başka bir rezervasyonla çakışması engel değildir. Fiyat yoksa 409 <c>price_not_defined</c>; dönem kapalıysa 409 <c>period_closed</c>.
+/// Gerçek süre rezervasyondan uzun olabilir ve başka bir rezervasyonla çakışması engel değildir. Fiyat yoksa 409 <c>price_not_defined</c>. Kullanım gününün dönemi kapandıysa borç şimdiki
+/// açık döneme "geç girilen kullanım" olarak yazılır (gerçek tarih ve o günün fiyatı korunur; <c>lateEntered</c>).
 /// </summary>
 [RequirePermission(Perm.Water.Approve, Perm.Machine.Approve)]
 public sealed record CompleteReservationCommand(Guid ReservationId, DateTimeOffset ActualStartAt, decimal ActualHours) : ICommand<ReservationDto>;
@@ -57,7 +80,7 @@ internal sealed class CompleteReservationValidator : AbstractValidator<CompleteR
 }
 
 internal sealed class CompleteReservationHandler(
-    AppDbContext db, ILedger ledger, IPriceCatalog prices, ICurrentUser user, IAuditContext audit, IOptions<ReservationOptions> options, TimeProvider time)
+    AppDbContext db, ILedger ledger, IPeriodService periods, IPriceCatalog prices, ICurrentUser user, IAuditContext audit, IOptions<ReservationOptions> options, TimeProvider time)
     : ICommandHandler<CompleteReservationCommand, ReservationDto>
 {
     public async Task<ReservationDto> Handle(CompleteReservationCommand c, CancellationToken ct)
@@ -73,12 +96,14 @@ internal sealed class CompleteReservationHandler(
         if (r.Status != ReservationStatus.Approved) throw ReservationAccess.InvalidState("Kullanım girişi", r.Status);
         var now = time.GetUtcNow();
         var actualStart = c.ActualStartAt.ToUniversalTime();
-        if (ReservationRules.ValidateActual(r.StartAt, actualStart, c.ActualHours, now) is { } error) throw ReservationAccess.ToException(error);
+        if (ReservationRules.ValidateActual(r.StartAt, r.EndAt, actualStart, c.ActualHours, now) is { } error) throw ReservationAccess.ToException(error);
 
         var resource = await db.ReservationResources.AsNoTracking().FirstAsync(x => x.Id == r.ResourceId, ct);
         var price = await ReservationCharging.PriceFor(db, prices, resource.PriceItemId, actualStart, ct);
         var amount = Money.LineAmount(c.ActualHours, price);
-        var ledgerId = await ReservationCharging.AppendCharge(ledger, r, resource.Name, c.ActualHours, price, actualStart, 0, false, ct);
+        var (late, occurredAt) = await ReservationCharging.ResolveBooking(db, periods, actualStart, now, ct);
+        var ledgerId = await ReservationCharging.AppendCharge(ledger, r, resource.Name, c.ActualHours, price, actualStart, occurredAt, late, 0, false, ct);
+        r.LateEntered = late && ledgerId is not null;
 
         audit.IsSelfApproval = ReservationRules.IsSelfApproval(me, r.RequestedByUserId, user.HouseholdId, r.HouseholdId);
         r.Status = ReservationStatus.Completed;
@@ -166,8 +191,9 @@ internal sealed class MarkReservationNotUsedHandler(
 
 // ---- Düzeltme ----
 /// <summary>
-/// Tamamlanmış kaydın gerçek başlangıç/süresini düzeltir (<c>Water.Approve</c> / <c>Machine.Approve</c>); gerekçe zorunludur. Eski cari kayıt orijinalin DÖNEMİNE ters kayıtla kapatılır, yeni değerle
-/// yeni kayıt (revizyon+1) yazılır; eski değerler ve düzelten kişi düzeltme geçmişinde kalır. Orijinal dönem kilitliyse (ya da yeni gün kilitli bir döneme düşüyorsa) 409 <c>period_closed</c>.
+/// Tamamlanmış kaydın gerçek başlangıç/süresini düzeltir (<c>Water.Approve</c> / <c>Machine.Approve</c>); gerekçe zorunludur. Eski cari kayıt ters kayıtla kapatılır: orijinal dönem AÇIKSA o döneme,
+/// KAPALIYSA güncel açık döneme (veresiye iptali ile aynı kural). Yeni değerle yeni kayıt (revizyon+1) yazılır; yeni kullanım gününün dönemi kapalıysa o da açık döneme "geç girilen kullanım"
+/// olarak yazılır. Eski değerler ve düzelten kişi düzeltme geçmişinde kalır.
 /// Fiyat: gün değişmediyse ilk kaydın fiyatı korunur, gün değiştiyse yeni günün fiyatı alınır.
 /// </summary>
 [RequirePermission(Perm.Water.Approve, Perm.Machine.Approve)]
@@ -200,7 +226,7 @@ internal sealed class CorrectReservationUsageHandler(
         var now = time.GetUtcNow();
         var newStart = c.ActualStartAt.ToUniversalTime();
         if (newStart == r.ActualStartAt && c.ActualHours == r.ActualHours) throw new ApiException(ApiErrorCodes.BadRequest, "Yeni değerler mevcut değerlerle aynı; düzeltme gerekmiyor.");
-        if (ReservationRules.ValidateActual(r.StartAt, newStart, c.ActualHours, now) is { } error) throw ReservationAccess.ToException(error);
+        if (ReservationRules.ValidateActual(r.StartAt, r.EndAt, newStart, c.ActualHours, now) is { } error) throw ReservationAccess.ToException(error);
         audit.IsSelfApproval = ReservationRules.IsSelfApproval(me, r.RequestedByUserId, user.HouseholdId, r.HouseholdId);
 
         var resource = await db.ReservationResources.AsNoTracking().FirstAsync(x => x.Id == r.ResourceId, ct);
@@ -208,12 +234,14 @@ internal sealed class CorrectReservationUsageHandler(
         var price = sameDay ? r.UnitPrice!.Value : await ReservationCharging.PriceFor(db, prices, resource.PriceItemId, newStart, ct);
         var newAmount = Money.LineAmount(c.ActualHours, price);
 
-        // Kilit sırası: yeni kullanım gününün dönemi (varsa oluşturma kilidi) defter kilitlerinden ÖNCE hazırlanır.
-        await periods.EnsureForDate(TurkeyTime.ToLocalDate(newStart), ct);
+        // Kilit sırası: dönem hazırlama (yeni kullanım günü ve şimdiki dönem; oluşturma kilidi) defter kilitlerinden ÖNCE.
+        var (late, occurredAt) = await ReservationCharging.ResolveBooking(db, periods, newStart, now, ct);
+        await periods.EnsureForDate(TurkeyTime.ToLocalDate(now), ct);
         if (r.LedgerEntryId is { } oldEntry)
-            await ledger.ReverseInSamePeriod(oldEntry, $"Kullanım düzeltmesi ({r.ActualHours:0.##} saat → {c.ActualHours:0.##} saat): {c.Reason.Trim()}", ct);
+            await LedgerReversal.ReverseFollowingPeriodRule(db, ledger, oldEntry, $"Kullanım düzeltmesi ({r.ActualHours:0.##} saat → {c.ActualHours:0.##} saat): {c.Reason.Trim()}", ct);
         var revision = r.LedgerRevision + 1;
-        var newEntry = await ReservationCharging.AppendCharge(ledger, r, resource.Name, c.ActualHours, price, newStart, revision, true, ct);
+        var newEntry = await ReservationCharging.AppendCharge(ledger, r, resource.Name, c.ActualHours, price, newStart, occurredAt, late, revision, true, ct);
+        r.LateEntered = late && newEntry is not null;
 
         db.ReservationCorrections.Add(new ReservationCorrection
         {

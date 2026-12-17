@@ -1982,6 +1982,18 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("end_at");
 
+                    b.Property<bool>("ExceedMaxDuration")
+                        .HasColumnType("boolean")
+                        .HasColumnName("exceed_max_duration");
+
+                    b.Property<bool>("ExceedMinGap")
+                        .HasColumnType("boolean")
+                        .HasColumnName("exceed_min_gap");
+
+                    b.Property<bool>("ExceedOpenLimit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("exceed_open_limit");
+
                     b.Property<string>("ExceedReason")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
@@ -1995,9 +2007,23 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("exceeded_for_self");
 
+                    b.Property<decimal?>("ExceededGapShortfallHours")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("exceeded_gap_shortfall_hours");
+
+                    b.Property<decimal?>("ExceededHours")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)")
+                        .HasColumnName("exceeded_hours");
+
                     b.Property<bool>("ExceededLimit")
                         .HasColumnType("boolean")
                         .HasColumnName("exceeded_limit");
+
+                    b.Property<int?>("ExceededOpenCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("exceeded_open_count");
 
                     b.Property<DateTimeOffset?>("ExpiredAt")
                         .HasColumnType("timestamp with time zone")
@@ -2012,6 +2038,10 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("kind");
+
+                    b.Property<bool>("LateEntered")
+                        .HasColumnType("boolean")
+                        .HasColumnName("late_entered");
 
                     b.Property<Guid?>("LedgerEntryId")
                         .HasColumnType("uuid")
@@ -2325,6 +2355,12 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("horizon_days");
 
+                    b.Property<int>("MachineMaxOpenRequests")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2)
+                        .HasColumnName("machine_max_open_requests");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -2350,6 +2386,8 @@ namespace MultiKoop.Api.Common.Persistence.Migrations
 
                     b.ToTable("reservation_settings", null, t =>
                         {
+                            t.HasCheckConstraint("ck_reservation_settings_machine_open", "machine_max_open_requests BETWEEN 1 AND 50");
+
                             t.HasCheckConstraint("ck_reservation_settings_values", "water_max_hours >= 1 AND water_max_hours <= 24 AND water_min_gap_hours >= 0 AND horizon_days BETWEEN 1 AND 365 AND farmer_cancel_hours_before BETWEEN 0 AND 720");
                         });
                 });

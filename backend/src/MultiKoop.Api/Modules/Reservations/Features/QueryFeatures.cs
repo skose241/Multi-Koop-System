@@ -21,8 +21,15 @@ internal static class ReservationQueryRules
 {
     public const int MaxWindowDays = 62;
 
+    /// <summary>Tarih süzgeci makul aralıkta olmalı (uç tarihlerde sınır taşması 500 değil 400 döner).</summary>
+    public static void EnsureDate(DateOnly date, string name)
+    {
+        if (date.Year is < 2000 or > 2200) throw new ApiException(ApiErrorCodes.BadRequest, $"{name} tarihi 2000 ile 2200 yılları arasında olmalı.");
+    }
+
     public static void EnsureWindow(DateTimeOffset from, DateTimeOffset to)
     {
+        if (from.Year is < 2000 or > 2200 || to.Year is < 2000 or > 2200) throw new ApiException(ApiErrorCodes.BadRequest, "Tarihler 2000 ile 2200 yılları arasında olmalı.");
         if (to <= from) throw new ApiException(ApiErrorCodes.BadRequest, "Bitiş, başlangıçtan sonra olmalı.");
         if (to - from > TimeSpan.FromDays(MaxWindowDays)) throw new ApiException(ApiErrorCodes.BadRequest, $"Tarih aralığı en fazla {MaxWindowDays} gün olabilir.");
     }
@@ -49,7 +56,7 @@ internal sealed class GetAvailabilityHandler(AppDbContext db, ICurrentUser user,
         var rows = await db.Reservations.AsNoTracking().Where(r => r.ResourceId == resource.Id && r.StartAt < q.To && q.From < r.EndAt
                 && (r.Status == ReservationStatus.Approved || (r.Status == ReservationStatus.Pending && r.StartAt > now)))
             .OrderBy(r => r.StartAt).ThenBy(r => r.Id).Select(r => new BusyRangeDto(r.StartAt, r.EndAt, mine != null && r.HouseholdId == mine)).ToListAsync(ct);
-        var dto = (await ReservationDefinitions.ToDtos(db, [resource], await ReservationAccess.LoadSettings(db, options, ct), now, ct))[0];
+        var dto = (await ReservationDefinitions.ToDtos(db, [resource], await ReservationAccess.LoadSettings(db, options, ct), now, ReservationAccess.IsPersonnel(user), ct))[0];
         return new AvailabilityDto(dto, q.From, q.To, rows);
     }
 }
@@ -59,11 +66,13 @@ internal sealed class GetAvailabilityHandler(AppDbContext db, ICurrentUser user,
 /// Personel takvimi (hane bilgisiyle): verilen pencerede (en çok 62 gün) kuyu/makine rezervasyonları. Varsayılan olarak Beklemede/Onaylı/Tamamlandı; <c>includeClosed</c> ile
 /// reddedilen, iptal, süresi düşen ve kullanılmadı da gelir. Kullanıcı yalnızca personel olduğu türleri görür.
 /// </summary>
-[RequirePermission(Perm.Water.Request, Perm.Water.Approve, Perm.Machine.Request, Perm.Machine.Approve)]
+[RequirePermission(Perm.Water.Request, Perm.Water.Approve, Perm.Machine.Request, Perm.Machine.Approve, Perm.Reservations.RulesManage)]
 public sealed record GetReservationCalendarQuery(ResourceKind? Kind, Guid? ResourceId, DateTimeOffset From, DateTimeOffset To, bool IncludeClosed = false) : IQuery<IReadOnlyList<ReservationDto>>;
 
 internal sealed class GetReservationCalendarHandler(AppDbContext db, ICurrentUser user, IOptions<ReservationOptions> options, TimeProvider time) : IQueryHandler<GetReservationCalendarQuery, IReadOnlyList<ReservationDto>>
 {
+    public const int MaxRows = 500;
+
     public async Task<IReadOnlyList<ReservationDto>> Handle(GetReservationCalendarQuery q, CancellationToken ct)
     {
         ReservationQueryRules.EnsureWindow(q.From, q.To);
@@ -72,7 +81,9 @@ internal sealed class GetReservationCalendarHandler(AppDbContext db, ICurrentUse
         var query = db.Reservations.AsNoTracking().Where(r => kinds.Contains(r.Kind) && r.StartAt < q.To && q.From < r.EndAt);
         if (q.ResourceId is { } rid) query = query.Where(r => r.ResourceId == rid);
         if (!q.IncludeClosed) query = query.Where(r => r.Status == ReservationStatus.Approved || r.Status == ReservationStatus.Completed || (r.Status == ReservationStatus.Pending && r.StartAt > now));
-        var rows = await query.OrderBy(r => r.StartAt).ThenBy(r => r.Id).Take(500).ToListAsync(ct);
+        var rows = await query.OrderBy(r => r.StartAt).ThenBy(r => r.Id).Take(MaxRows + 1).ToListAsync(ct);
+        // Sessizce kesmek yanlış "boş" izlenimi verir: sınır aşılırsa aralığı daraltması istenir.
+        if (rows.Count > MaxRows) throw new ApiException(ApiErrorCodes.BadRequest, $"Bu aralıkta {MaxRows} kayıttan fazla rezervasyon var; tarih aralığını (ya da kaynağı) daraltın.");
         return await ReservationAccess.ToDtos(db, user, rows, await ReservationAccess.LoadSettings(db, options, ct), now, ct);
     }
 }
@@ -81,7 +92,7 @@ internal sealed class GetReservationCalendarHandler(AppDbContext db, ICurrentUse
 /// <summary>
 /// Personel listesi: durum, tür, kaynak, hane, tarih (başlangıç günü, Türkiye), "sınır aşıldı" ve "kendi talebini onayladı" süzgeçleriyle; en yeni başlangıç önce. Kullanıcı yalnızca personel olduğu türleri görür.
 /// </summary>
-[RequirePermission(Perm.Water.Request, Perm.Water.Approve, Perm.Machine.Request, Perm.Machine.Approve)]
+[RequirePermission(Perm.Water.Request, Perm.Water.Approve, Perm.Machine.Request, Perm.Machine.Approve, Perm.Reservations.RulesManage)]
 public sealed record ListReservationsQuery(
     ReservationStatus? Status, ResourceKind? Kind, Guid? ResourceId, Guid? HouseholdId, DateOnly? From, DateOnly? To, bool? ExceededOnly, bool? SelfApprovedOnly, bool? PendingOnly,
     int Page = 1, int PageSize = 50) : IQuery<PagedResult<ReservationDto>>;
@@ -97,6 +108,8 @@ internal sealed class ListReservationsHandler(AppDbContext db, ICurrentUser user
         if (q.PendingOnly == true) query = query.Where(r => r.Status == ReservationStatus.Pending && r.StartAt > now); // onay bekleyenler (süresi geçenler hariç)
         if (q.ResourceId is { } rid) query = query.Where(r => r.ResourceId == rid);
         if (q.HouseholdId is { } hid) query = query.Where(r => r.HouseholdId == hid);
+        if (q.From is { } fromDate) ReservationQueryRules.EnsureDate(fromDate, "Başlangıç");
+        if (q.To is { } toDate) ReservationQueryRules.EnsureDate(toDate, "Bitiş");
         if (q.From is { } from) { var f = TurkeyTime.StartOfDay(from); query = query.Where(r => r.StartAt >= f); }
         if (q.To is { } to) { var t = TurkeyTime.StartOfDay(to.AddDays(1)); query = query.Where(r => r.StartAt < t); }
         if (q.ExceededOnly == true) query = query.Where(r => r.ExceededLimit);
@@ -134,7 +147,7 @@ internal sealed class ListMyReservationsHandler(AppDbContext db, ICurrentUser us
 
 // ---- Ayrıntı ----
 /// <summary>Rezervasyon ayrıntısı: personel her rezervasyonu, çiftçi yalnızca kendi hanesininkini görür (başkasınınki 404). Personele kullanım düzeltme geçmişi de döner.</summary>
-[RequirePermission(Perm.Water.RequestOwn, Perm.Water.Request, Perm.Water.Approve, Perm.Machine.RequestOwn, Perm.Machine.Request, Perm.Machine.Approve)]
+[RequirePermission(Perm.Water.RequestOwn, Perm.Water.Request, Perm.Water.Approve, Perm.Machine.RequestOwn, Perm.Machine.Request, Perm.Machine.Approve, Perm.Reservations.RulesManage)]
 public sealed record GetReservationQuery(Guid ReservationId) : IQuery<ReservationDetailDto>;
 
 internal sealed class GetReservationHandler(AppDbContext db, ICurrentUser user, IOptions<ReservationOptions> options, TimeProvider time) : IQueryHandler<GetReservationQuery, ReservationDetailDto>

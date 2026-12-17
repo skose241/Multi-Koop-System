@@ -101,11 +101,13 @@ internal sealed class CreateReservationHandler(
         var exceeded = false;
         var forSelf = false;
         string? exceedReason = null;
+        ReservationAccess.LimitViolation? exceedViolation = null;
         if (await ReservationAccess.CheckLimits(db, resource, settings, householdId, start, end, null, now, ct) is { } violation)
         {
             if (!staffPath) throw ReservationAccess.ViolationException(violation, canOverride: false);
             if (!ReservationText.ValidReason(c.OverrideReason)) throw ReservationAccess.ViolationException(violation, canOverride: true);
             exceeded = true;
+            exceedViolation = violation;
             exceedReason = c.OverrideReason!.Trim();
             forSelf = householdId == user.HouseholdId;
             if (forSelf) audit.IsSelfApproval = true; // çalışan kendi hanesi için sınırı aştı: "kendi talebi" işareti
@@ -118,6 +120,7 @@ internal sealed class CreateReservationHandler(
             StartAt = start, EndAt = end, RequestedStartAt = start, RequestedEndAt = end, RequestedResourceId = resource.Id, Note = ReservationText.Clean(c.Note),
             RequestedByUserId = me, RequestedAt = now, ExceededLimit = exceeded, ExceedReason = exceedReason, ExceededByUserId = exceeded ? me : null, ExceededForSelf = forSelf,
         };
+        if (exceedViolation is not null) ReservationAccess.StampViolation(reservation, exceedViolation);
         db.Reservations.Add(reservation);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
@@ -188,18 +191,23 @@ internal sealed class ApproveReservationHandler(
         {
             if (await ReservationAccess.CheckLimits(db, target, settings, r.HouseholdId, newStart, newEnd, r.Id, now, ct) is { } violation)
             {
-                var reason = ReservationText.ValidReason(c.OverrideReason) ? c.OverrideReason!.Trim() : r.ExceededLimit && ReservationText.ValidReason(r.ExceedReason) ? r.ExceedReason : null;
-                if (reason is null) throw ReservationAccess.ViolationException(violation, canOverride: true);
+                // Eski gerekçe yalnızca ihlal TÜRÜ değişmediyse ve şiddeti artmadıysa korunur (eski gerekçe + eski aşımı yapan kişi); aksi halde ONAYLAYANDAN gerekçe istenir
+                // ve aşımı yapan onaylayan olur (başkasının gerekçesi onun adına yeni bir ihlale uygulanmaz).
+                var keepOld = r.ExceededLimit && ReservationText.ValidReason(r.ExceedReason) && ReservationRules.CanKeepOldOverride(
+                    r.ExceedMaxDuration, r.ExceedMinGap, r.ExceedOpenLimit, r.ExceededHours, r.ExceededGapShortfallHours, r.ExceededOpenCount,
+                    violation.MaxDuration, violation.MinGap, violation.OpenLimit, violation.Hours, violation.GapShortfallHours, violation.OpenCount);
+                if (!keepOld)
+                {
+                    if (!ReservationText.ValidReason(c.OverrideReason)) throw ReservationAccess.ViolationException(violation, canOverride: true);
+                    r.ExceedReason = c.OverrideReason!.Trim();
+                    r.ExceededByUserId = me;
+                    r.ExceededForSelf = r.HouseholdId == user.HouseholdId;
+                    audit.Note = r.ExceedReason;
+                }
                 r.ExceededLimit = true;
-                r.ExceedReason = reason;
-                r.ExceededByUserId = me;
-                r.ExceededForSelf = r.HouseholdId == user.HouseholdId;
-                audit.Note = reason;
+                ReservationAccess.StampViolation(r, violation);
             }
-            else
-            {
-                r.ExceededLimit = false; r.ExceedReason = null; r.ExceededByUserId = null; r.ExceededForSelf = false; // işaret güncel saatin durumunu yansıtır (geçmiş audit'te)
-            }
+            else ReservationAccess.ClearViolation(r); // işaret güncel saatin durumunu yansıtır (geçmiş audit'te)
         }
 
         Guid? operatorId = null;
@@ -316,6 +324,9 @@ internal sealed class CancelReservationHandler(AppDbContext db, ICurrentUser use
         var me = user.UserId!.Value;
         var head = await db.Reservations.AsNoTracking().Where(r => r.Id == c.ReservationId).Select(r => new { r.HouseholdId, r.Kind }).FirstOrDefaultAsync(ct) ?? throw ReservationAccess.NotFound();
         ReservationAccess.EnsureCanView(user, head.Kind, head.HouseholdId); // başkasının rezervasyonu "yok" gibi
+        // Salt okur görüntüleyici (yönetim kurulu: Reservations.Rules.Manage) görür ama iptal edemez: hiçbir iptal yetkisi yoksa durum ne olursa olsun 403.
+        if (!(ReservationAccess.HasOwn(user, head.Kind) && user.HouseholdId == head.HouseholdId) && !user.HasPermission(ReservationAccess.RequestPerm(head.Kind)) && !ReservationAccess.CanApprove(user, head.Kind))
+            throw ReservationAccess.Forbidden("Bu rezervasyonu iptal etme yetkiniz yok.");
         audit.OnBehalfOfHouseholdId = head.HouseholdId;
         await AdvisoryLocks.Acquire(db, AdvisoryLocks.Reservation(c.ReservationId), ct);
         var r = await db.Reservations.FirstAsync(x => x.Id == c.ReservationId, ct);
@@ -388,6 +399,9 @@ internal sealed class ChangeReservationOperatorHandler(AppDbContext db, ICurrent
         var r = await db.Reservations.FirstAsync(x => x.Id == c.ReservationId, ct);
         if (r.Status != ReservationStatus.Approved) throw ReservationAccess.InvalidState("Operatör değişikliği", r.Status);
         var now = time.GetUtcNow();
+        if (r.EndAt <= now)
+            throw new ApiException(ApiErrorCodes.ReservationInvalidState, "İşin bitişi geçmiş; operatör değiştirilemez (kullanım girişi ve düzeltme ayrı yapılır).", StatusCodes.Status409Conflict);
+        audit.IsSelfApproval = ReservationRules.IsSelfApproval(me, r.RequestedByUserId, user.HouseholdId, r.HouseholdId);
         var resourceName = await db.ReservationResources.AsNoTracking().Where(x => x.Id == r.ResourceId).Select(x => x.Name).FirstAsync(ct);
         if (r.OperatorUserId != c.OperatorUserId)
         {

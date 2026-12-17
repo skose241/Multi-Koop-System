@@ -11,7 +11,7 @@ public sealed record UpdateWaterPoolRequest(string Name, bool IsActive);
 public sealed record SetPoolWaterStatusRequest(PoolWaterStatus Status, string? Note);
 public sealed record CreateReservationResourceRequest(ResourceKind Kind, string Name, Guid? PoolId, decimal? MaxHours, int? MinGapHours, string? Note);
 public sealed record UpdateReservationResourceRequest(string Name, bool IsActive, Guid? PoolId, decimal? MaxHours, int? MinGapHours, string? Note);
-public sealed record SetReservationSettingsRequest(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore);
+public sealed record SetReservationSettingsRequest(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore, int? MachineMaxOpenRequests = null);
 public sealed record CreateReservationRequest(Guid? ClientId, Guid ResourceId, DateTimeOffset StartAt, DateTimeOffset EndAt, Guid? HouseholdId, string? OverrideReason, string? Note);
 public sealed record ApproveReservationRequest(DateTimeOffset? StartAt, DateTimeOffset? EndAt, Guid? ResourceId, Guid? OperatorUserId, string? OverrideReason, string? Note);
 public sealed record RejectReservationRequest(string Reason);
@@ -81,7 +81,7 @@ public static class ReservationsModule
             .WithName("GetReservationSettings").WithSummary("Su üst sınırı, iki rezervasyon arası süre, ileri tarih penceresi ve çiftçi iptal süresi ayarları.").Produces<ReservationSettingsDto>();
 
         g.MapPut("settings", (IDispatcher d, SetReservationSettingsRequest r, CancellationToken ct) =>
-                d.Send(new SetReservationSettingsCommand(r.WaterMaxHours, r.WaterMinGapHours, r.HorizonDays, r.FarmerCancelHoursBefore), ct))
+                d.Send(new SetReservationSettingsCommand(r.WaterMaxHours, r.WaterMinGapHours, r.HorizonDays, r.FarmerCancelHoursBefore, r.MachineMaxOpenRequests), ct))
             .WithName("SetReservationSettings")
             .WithSummary("Su sınırlarını ve rezervasyon penceresini belirler (yönetim kurulu). waterMinGapHours saat cinsindendir (10 gün = 240).").Produces<ReservationSettingsDto>();
 

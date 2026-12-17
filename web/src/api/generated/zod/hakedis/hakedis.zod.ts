@@ -116,6 +116,7 @@ export const getSettlementResponseRunTotalsPayoutsRegExpTwo = new RegExp('^-?(?:
 export const getSettlementResponseRunTotalsClosingBalanceRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const getSettlementResponseRunTotalsTotalPayableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const getSettlementResponseRunTotalsTotalReceivableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const getSettlementResponseRunUnenteredUsageCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const getSettlementResponseLinesItemsItemCarryInRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const getSettlementResponseLinesItemsItemMilkEarningsRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const getSettlementResponseLinesItemsItemDeductionsRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
@@ -152,6 +153,19 @@ export const GetSettlementResponse = zod.object({
   "closingBalance": zod.union([zod.number(),zod.stringFormat('double', getSettlementResponseRunTotalsClosingBalanceRegExpTwo)]),
   "totalPayable": zod.union([zod.number(),zod.stringFormat('double', getSettlementResponseRunTotalsTotalPayableRegExpTwo)]),
   "totalReceivable": zod.union([zod.number(),zod.stringFormat('double', getSettlementResponseRunTotalsTotalReceivableRegExpTwo)])
+}),
+  "unenteredUsage": zod.object({
+  "count": zod.union([zod.int(),zod.stringFormat('int32', getSettlementResponseRunUnenteredUsageCountRegExpTwo)]),
+  "items": zod.array(zod.object({
+  "reservationId": zod.uuid(),
+  "kind": zod.enum(['Well', 'Machine']),
+  "resourceName": zod.string(),
+  "householdId": zod.uuid(),
+  "memberNo": zod.string(),
+  "householdName": zod.string(),
+  "startAt": zod.iso.datetime({"offset":true}),
+  "endAt": zod.iso.datetime({"offset":true})
+}))
 })
 }),
   "lines": zod.object({
@@ -187,6 +201,7 @@ export const prepareSettlementResponseTotalsPayoutsRegExpTwo = new RegExp('^-?(?
 export const prepareSettlementResponseTotalsClosingBalanceRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const prepareSettlementResponseTotalsTotalPayableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const prepareSettlementResponseTotalsTotalReceivableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const prepareSettlementResponseUnenteredUsageCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 
 
 export const PrepareSettlementResponse = zod.object({
@@ -214,6 +229,19 @@ export const PrepareSettlementResponse = zod.object({
   "closingBalance": zod.union([zod.number(),zod.stringFormat('double', prepareSettlementResponseTotalsClosingBalanceRegExpTwo)]),
   "totalPayable": zod.union([zod.number(),zod.stringFormat('double', prepareSettlementResponseTotalsTotalPayableRegExpTwo)]),
   "totalReceivable": zod.union([zod.number(),zod.stringFormat('double', prepareSettlementResponseTotalsTotalReceivableRegExpTwo)])
+}),
+  "unenteredUsage": zod.object({
+  "count": zod.union([zod.int(),zod.stringFormat('int32', prepareSettlementResponseUnenteredUsageCountRegExpTwo)]),
+  "items": zod.array(zod.object({
+  "reservationId": zod.uuid(),
+  "kind": zod.enum(['Well', 'Machine']),
+  "resourceName": zod.string(),
+  "householdId": zod.uuid(),
+  "memberNo": zod.string(),
+  "householdName": zod.string(),
+  "startAt": zod.iso.datetime({"offset":true}),
+  "endAt": zod.iso.datetime({"offset":true})
+}))
 })
 })
 
@@ -240,6 +268,7 @@ export const approveSettlementResponseTotalsPayoutsRegExpTwo = new RegExp('^-?(?
 export const approveSettlementResponseTotalsClosingBalanceRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const approveSettlementResponseTotalsTotalPayableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
 export const approveSettlementResponseTotalsTotalReceivableRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$');
+export const approveSettlementResponseUnenteredUsageCountRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 
 
 export const ApproveSettlementResponse = zod.object({
@@ -267,6 +296,19 @@ export const ApproveSettlementResponse = zod.object({
   "closingBalance": zod.union([zod.number(),zod.stringFormat('double', approveSettlementResponseTotalsClosingBalanceRegExpTwo)]),
   "totalPayable": zod.union([zod.number(),zod.stringFormat('double', approveSettlementResponseTotalsTotalPayableRegExpTwo)]),
   "totalReceivable": zod.union([zod.number(),zod.stringFormat('double', approveSettlementResponseTotalsTotalReceivableRegExpTwo)])
+}),
+  "unenteredUsage": zod.object({
+  "count": zod.union([zod.int(),zod.stringFormat('int32', approveSettlementResponseUnenteredUsageCountRegExpTwo)]),
+  "items": zod.array(zod.object({
+  "reservationId": zod.uuid(),
+  "kind": zod.enum(['Well', 'Machine']),
+  "resourceName": zod.string(),
+  "householdId": zod.uuid(),
+  "memberNo": zod.string(),
+  "householdName": zod.string(),
+  "startAt": zod.iso.datetime({"offset":true}),
+  "endAt": zod.iso.datetime({"offset":true})
+}))
 })
 })
 

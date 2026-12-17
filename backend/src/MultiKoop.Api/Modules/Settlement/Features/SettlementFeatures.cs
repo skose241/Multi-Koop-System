@@ -10,6 +10,7 @@ using MultiKoop.Api.Modules.Access.Permissions;
 using MultiKoop.Api.Modules.Ledger.Domain;
 using MultiKoop.Api.Modules.Ledger.Features;
 using MultiKoop.Api.Modules.Ledger.Services;
+using MultiKoop.Api.Modules.Reservations.Domain;
 using MultiKoop.Api.Modules.Settlement.Domain;
 
 namespace MultiKoop.Api.Modules.Settlement.Features;
@@ -27,10 +28,18 @@ public sealed record SettlementTotalsDto(
     int HouseholdCount, decimal CarryIn, decimal MilkEarnings, decimal Deductions, decimal Payouts, decimal ClosingBalance,
     decimal TotalPayable, decimal TotalReceivable);
 
+/// <summary>Dönem içinde başlamış, bitişi geçmiş ama kullanım saati hâlâ girilmemiş (Onaylı) su/makine rezervasyonu.</summary>
+public sealed record UnenteredReservationDto(
+    Guid ReservationId, ResourceKind Kind, string ResourceName, Guid HouseholdId, string MemberNo, string HouseholdName, DateTimeOffset StartAt, DateTimeOffset EndAt);
+
+/// <param name="Count">Toplam sayı; <paramref name="Items"/> en çok 200 kayıt içerir.</param>
+public sealed record UnenteredUsageWarningDto(int Count, IReadOnlyList<UnenteredReservationDto> Items);
+
+/// <param name="UnenteredUsage">UYARI (engellemez): taslakta, dönemde bitmiş ama kullanım saati girilmemiş su/makine rezervasyonları; dönem kapandıktan sonra girilenler "geç girilen kullanım" olarak sonraki döneme yazılır.</param>
 /// <param name="IsStale">Yalnızca taslakta: taslak hazırlandıktan sonra defterde değişiklik olmuş (onay öncesi yeniden hazırlayın).</param>
 public sealed record SettlementRunDto(
     Guid Id, PeriodDto Period, SettlementRunStatus Status, int Revision, DateTimeOffset PreparedAt, string? PreparedByName,
-    DateTimeOffset? ApprovedAt, string? ApprovedByName, bool IsStale, SettlementTotalsDto Totals);
+    DateTimeOffset? ApprovedAt, string? ApprovedByName, bool IsStale, SettlementTotalsDto Totals, UnenteredUsageWarningDto UnenteredUsage);
 
 public sealed record SettlementLineDto(
     Guid HouseholdId, string MemberNo, string DisplayName, decimal CarryIn, decimal MilkEarnings, decimal Deductions, decimal Payouts, decimal ClosingBalance);
@@ -54,13 +63,27 @@ internal static class SettlementMapping
         return lines.Any(l => !byId.TryGetValue(l.HouseholdId, out var f) || !SettlementCalculator.SameFigures(ToCalc(l), f));
     }
 
-    public static async Task<SettlementRunDto> RunDto(AppDbContext db, SettlementRun run, SettlementPeriod period, bool isStale, CancellationToken ct)
+    public static async Task<SettlementRunDto> RunDto(AppDbContext db, SettlementRun run, SettlementPeriod period, bool isStale, DateTimeOffset now, CancellationToken ct)
     {
         var ids = new[] { run.PreparedByUserId, run.ApprovedByUserId }.Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
         return new SettlementRunDto(run.Id, LedgerAccess.ToDto(period), run.Status, run.Revision, run.PreparedAt,
             run.PreparedByUserId is { } p ? names.GetValueOrDefault(p) : null, run.ApprovedAt, run.ApprovedByUserId is { } a ? names.GetValueOrDefault(a) : null,
-            isStale, Totals(run.Lines));
+            isStale, Totals(run.Lines), run.Status == SettlementRunStatus.Draft ? await UnenteredUsage(db, period, now, ct) : new UnenteredUsageWarningDto(0, []));
+    }
+
+    /// <summary>Dönemde başlayıp bitişi geçmiş, hâlâ Onaylı (kullanımı girilmemiş) rezervasyonlar. Hakediş hazırlamayı/onayı engellemez; yalnızca uyarıdır.</summary>
+    public static async Task<UnenteredUsageWarningDto> UnenteredUsage(AppDbContext db, SettlementPeriod period, DateTimeOffset now, CancellationToken ct)
+    {
+        var from = TurkeyTime.StartOfDay(period.StartDate);
+        var to = TurkeyTime.StartOfDay(period.EndDate.AddDays(1));
+        var query = db.Reservations.AsNoTracking().Where(r => r.Status == ReservationStatus.Approved && r.StartAt >= from && r.StartAt < to && r.EndAt <= now);
+        var count = await query.CountAsync(ct);
+        var rows = await query.OrderBy(r => r.StartAt).ThenBy(r => r.Id).Take(200)
+            .Join(db.Households, r => r.HouseholdId, h => h.Id, (r, h) => new { r.Id, r.Kind, r.ResourceId, r.HouseholdId, h.MemberNo, h.DisplayName, r.StartAt, r.EndAt }).ToListAsync(ct);
+        var rIds = rows.Select(r => r.ResourceId).Distinct().ToList();
+        var names = await db.ReservationResources.AsNoTracking().Where(x => rIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        return new UnenteredUsageWarningDto(count, rows.Select(r => new UnenteredReservationDto(r.Id, r.Kind, names.GetValueOrDefault(r.ResourceId) ?? "", r.HouseholdId, r.MemberNo, r.DisplayName, r.StartAt, r.EndAt)).ToList());
     }
 
     public static ApiException PeriodClosed() =>
@@ -189,7 +212,7 @@ internal sealed class PrepareSettlementHandler(AppDbContext db, ICurrentUser use
             db.SettlementLines.Add(line); // ilişki düzeltmesi satırı run.Lines'a kendisi ekler
         }
         await db.SaveChangesAsync(ct);
-        return await SettlementMapping.RunDto(db, run, period, isStale: false, ct);
+        return await SettlementMapping.RunDto(db, run, period, isStale: false, time.GetUtcNow(), ct);
     }
 }
 
@@ -198,7 +221,7 @@ internal sealed class PrepareSettlementHandler(AppDbContext db, ICurrentUser use
 [RequirePermission(Perm.Ledger.View, Perm.Settlement.Prepare, Perm.Settlement.Approve)]
 public sealed record GetSettlementQuery(Guid PeriodId, string? Search, int Page = 1, int PageSize = 50) : IQuery<SettlementDetailDto>;
 
-internal sealed class GetSettlementHandler(AppDbContext db) : IQueryHandler<GetSettlementQuery, SettlementDetailDto>
+internal sealed class GetSettlementHandler(AppDbContext db, TimeProvider time) : IQueryHandler<GetSettlementQuery, SettlementDetailDto>
 {
     public async Task<SettlementDetailDto> Handle(GetSettlementQuery q, CancellationToken ct)
     {
@@ -209,7 +232,7 @@ internal sealed class GetSettlementHandler(AppDbContext db) : IQueryHandler<GetS
         var stale = false;
         if (run.Status == SettlementRunStatus.Draft)
             stale = SettlementMapping.IsStale(run.Lines, SettlementCalculator.Calculate(await LedgerAggregates.ForPeriod(db, period.Id, null, ct)));
-        var dto = await SettlementMapping.RunDto(db, run, period, stale, ct);
+        var dto = await SettlementMapping.RunDto(db, run, period, stale, time.GetUtcNow(), ct);
 
         var ids = run.Lines.Select(l => l.HouseholdId).ToList();
         var households = db.Households.AsNoTracking().Where(h => ids.Contains(h.Id));
@@ -302,6 +325,6 @@ internal sealed class ApproveSettlementHandler(AppDbContext db, ILedger ledger, 
         await db.SaveChangesAsync(ct);
 
         audit.Details = new AuditDetails { Summary = $"{label.Replace(" devri", "")} kapatıldı; {requests.Count} devir kaydı yazıldı." };
-        return await SettlementMapping.RunDto(db, run, period, isStale: false, ct);
+        return await SettlementMapping.RunDto(db, run, period, isStale: false, time.GetUtcNow(), ct);
     }
 }

@@ -59,13 +59,7 @@ internal sealed class ReservationExpiryProcessor(IServiceScopeFactory scopes, Ti
                 var resourceName = await db.ReservationResources.AsNoTracking().Where(x => x.Id == r.ResourceId).Select(x => x.Name).FirstAsync(ct);
                 var (title, body, sms) = ReservationNotificationText.Expired(resourceName, r.StartAt, r.EndAt);
                 await scope.ServiceProvider.GetRequiredService<IHouseholdNotifier>().Notify(r.HouseholdId, NotificationTypes.ReservationExpired, title, body, sms, null, ct);
-                db.AuditLogs.Add(new AuditLog
-                {
-                    Id = Guid.CreateVersion7(), OccurredAt = now, Operation = SystemAuditOperations.ReservationExpiry, Success = true,
-                    OnBehalfOfHouseholdId = r.HouseholdId, Note = "sistem: bekleyen rezervasyon talebi başlama saatine kadar onaylanmadı",
-                    Details = JsonSerializer.Serialize(new AuditDetails { Summary = "Onaylanmayan rezervasyon talebi başlama saati geldiği için düştü (Expired)." }, AuditRecorder.Json),
-                    Changes = "[]",
-                });
+                db.AuditLogs.Add(MultiKoop.Api.Modules.Reservations.Features.ReservationAccess.ExpiryAudit(r.HouseholdId, now));
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
                 done++;

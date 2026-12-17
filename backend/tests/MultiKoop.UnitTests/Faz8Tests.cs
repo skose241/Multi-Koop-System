@@ -184,12 +184,12 @@ public class ReservationRulesTests
     [InlineData("2027-01-10 21:00", 1.0, "reservation_invalid_usage")] // başlangıç gelecekte
     [InlineData("2027-01-08 14:00", 1.0, "reservation_invalid_usage")] // rezervasyondan 24 saatten fazla önce
     public void Actual_usage_rules(string actualStart, double hours, string? code) =>
-        Assert.Equal(code, ReservationRules.ValidateActual(Tr("2027-01-10 14:00"), Tr(actualStart), (decimal)hours, Tr("2027-01-10 20:00"))?.Code);
+        Assert.Equal(code, ReservationRules.ValidateActual(Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), Tr(actualStart), (decimal)hours, Tr("2027-01-10 20:00"))?.Code);
 
     [Fact]
     public void Usage_cannot_be_entered_before_the_reservation_starts()
     {
-        var error = ReservationRules.ValidateActual(Tr("2027-01-10 14:00"), Tr("2027-01-10 13:00"), 1m, Tr("2027-01-10 13:59"));
+        var error = ReservationRules.ValidateActual(Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), Tr("2027-01-10 13:00"), 1m, Tr("2027-01-10 13:59"));
         Assert.Equal(ApiErrorCodes.ReservationNotStarted, error?.Code);
         Assert.True(ReservationRules.CanMarkNotUsed(Tr("2027-01-10 14:00"), Tr("2027-01-10 14:00")));
         Assert.False(ReservationRules.CanMarkNotUsed(Tr("2027-01-10 14:00"), Tr("2027-01-10 13:59")));
@@ -283,5 +283,78 @@ public class ReservationRulesTests
         Assert.True(LedgerReversibility.CanReverseGenerally(LedgerCategory.ModuleCharge, LedgerSources.Feed, false, false, false));
         Assert.Equal("Su kullanımı", LedgerLabels.EntryLabel(LedgerCategory.ModuleCharge, LedgerSources.Water));
         Assert.Equal("Makine hizmeti", LedgerLabels.EntryLabel(LedgerCategory.ModuleCharge, LedgerSources.Machine));
+    }
+
+    [Theory]
+    // rezervasyon 14:00-18:00; "şimdi" 20 gün sonra: bitişten 24 saat sonrası sınırdır
+    [InlineData("2027-01-11 18:00", 1.0, null)] // tam 24 saat sonra serbest
+    [InlineData("2027-01-11 18:30", 1.0, "reservation_invalid_usage")]
+    [InlineData("2027-01-15 10:00", 1.0, "reservation_invalid_usage")]
+    public void Actual_start_has_an_upper_bound_relative_to_the_reservation_end(string actualStart, double hours, string? code) =>
+        Assert.Equal(code, ReservationRules.ValidateActual(Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), Tr(actualStart), (decimal)hours, Tr("2027-01-30 20:00"))?.Code);
+
+    [Theory]
+    // eski aşım: süre 6 saat, ara eksiği 48 saat, açık iş 3; yeni ihlal -> eski gerekçe korunur mu
+    [InlineData(true, false, false, 6.0, 0.0, 0, true, false, false, 6.0, 0.0, 0, true)] // aynı tür, aynı şiddet
+    [InlineData(true, false, false, 6.0, 0.0, 0, true, false, false, 5.0, 0.0, 0, true)] // süre kısaldı
+    [InlineData(true, false, false, 6.0, 0.0, 0, true, false, false, 6.5, 0.0, 0, false)] // süre uzadı
+    [InlineData(true, false, false, 6.0, 0.0, 0, false, true, false, 3.0, 24.0, 0, false)] // yeni tür (ara süresi)
+    [InlineData(true, true, false, 6.0, 48.0, 0, true, false, false, 6.0, 0.0, 0, true)] // eski ikisi, yeni biri: alt küme
+    [InlineData(true, true, false, 6.0, 48.0, 0, true, true, false, 6.0, 49.0, 0, false)] // ara eksiği büyüdü
+    [InlineData(false, false, true, 0.0, 0.0, 3, false, false, true, 0.0, 0.0, 4, false)] // açık iş sayısı arttı
+    [InlineData(false, false, true, 0.0, 0.0, 3, false, false, true, 0.0, 0.0, 3, true)]
+    public void An_old_override_reason_is_kept_only_for_the_same_or_smaller_violation(
+        bool oMax, bool oGap, bool oOpen, double oHours, double oShort, int oCount, bool nMax, bool nGap, bool nOpen, double nHours, double nShort, int nCount, bool kept) =>
+        Assert.Equal(kept, ReservationRules.CanKeepOldOverride(oMax, oGap, oOpen, (decimal)oHours, (decimal)oShort, oCount, nMax, nGap, nOpen, (decimal)nHours, (decimal)nShort, nCount));
+
+    [Fact]
+    public void Gap_shortfall_measures_how_far_below_the_required_gap_the_new_range_is()
+    {
+        // mevcut 14:00-18:00, ara süresi 240 saat
+        Assert.Equal(0m, ReservationRules.GapShortfallHours(Tr("2027-01-20 18:00"), Tr("2027-01-20 20:00"), Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), 240));
+        Assert.Equal(0.5m, ReservationRules.GapShortfallHours(Tr("2027-01-20 17:30"), Tr("2027-01-20 20:00"), Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), 240));
+        Assert.Equal(240m, ReservationRules.GapShortfallHours(Tr("2027-01-10 18:00"), Tr("2027-01-10 19:00"), Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), 240));
+        Assert.Equal(242m, ReservationRules.GapShortfallHours(Tr("2027-01-10 16:00"), Tr("2027-01-10 19:00"), Tr("2027-01-10 14:00"), Tr("2027-01-10 18:00"), 240)); // 2 saat çakışma
+        // ileri yönde: yeni bitiş + 240 saat, mevcut başlangıçtan 1 saat sonra
+        Assert.Equal(1m, ReservationRules.GapShortfallHours(Tr("2027-01-20 06:00"), Tr("2027-01-20 09:00"), Tr("2027-01-30 08:00"), Tr("2027-01-30 10:00"), 240));
+    }
+
+    [Theory]
+    [InlineData(0, 2, false)]
+    [InlineData(1, 2, false)] // bu iş ikinci: serbest
+    [InlineData(2, 2, true)] // bu iş üçüncü: aşım
+    [InlineData(5, 2, true)]
+    [InlineData(1, 1, true)]
+    public void Open_request_limit_counts_this_request_too(int others, int max, bool exceeds) =>
+        Assert.Equal(exceeds, ReservationRules.ExceedsOpenLimit(others, max));
+
+    [Fact]
+    public void Settings_validate_the_machine_open_limit()
+    {
+        Assert.Null(ReservationRules.ValidateSettings(4m, 240, 30, 12, 2));
+        Assert.NotNull(ReservationRules.ValidateSettings(4m, 240, 30, 12, 0));
+        Assert.NotNull(ReservationRules.ValidateSettings(4m, 240, 30, 12, 51));
+    }
+
+    [Fact]
+    public void Approval_sms_with_the_longest_names_still_fits_in_300_characters_and_never_cuts_the_time()
+    {
+        var longName = new string('K', 100); // eski kayıtlarda sınırı aşan ad bile kırpılır
+        var worst = ReservationNotificationText.Approved(longName, Tr("2027-01-12 22:00"), Tr("2027-01-13 02:00"), Tr("2027-01-12 10:00"), Tr("2027-01-12 20:00"), longName);
+        Assert.True(worst.Sms.Length <= 300, worst.Sms.Length.ToString());
+        Assert.Contains("12.01.2027 22:00 - 13.01.2027 02:00", worst.Sms);
+        Assert.Contains("12.01.2027 10:00-20:00", worst.Sms);
+        Assert.Equal(60, ReservationNotificationText.SmsNameMax);
+        var sixty = new string('K', 60);
+        var atLimit = ReservationNotificationText.Approved(sixty, Tr("2027-01-12 22:00"), Tr("2027-01-13 02:00"), Tr("2027-01-12 10:00"), Tr("2027-01-12 20:00"), sixty);
+        Assert.Contains(sixty, atLimit.Sms);
+        Assert.True(atLimit.Sms.Length <= 300);
+        foreach (var other in new[]
+                 {
+                     ReservationNotificationText.Rejected(longName, Tr("2027-01-12 22:00"), Tr("2027-01-13 02:00"), "r").Sms,
+                     ReservationNotificationText.CancelledByStaff(longName, Tr("2027-01-12 22:00"), Tr("2027-01-13 02:00"), "r").Sms,
+                     ReservationNotificationText.Expired(longName, Tr("2027-01-12 22:00"), Tr("2027-01-13 02:00")).Sms,
+                 })
+            Assert.True(other.Length <= 300 && other.Contains("13.01.2027 02:00"));
     }
 }

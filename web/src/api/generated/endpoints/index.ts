@@ -10,6 +10,7 @@ export * from './hakedis/hakedis';
 export * from './haneler/haneler';
 export * from './kasa/kasa';
 export * from './kimlik-ve-yetki/kimlik-ve-yetki';
+export * from './rezervasyon/rezervasyon';
 export * from './sistem/sistem';
 export * from './süt-takip/süt-takip';
 export * from './veteriner/veteriner';

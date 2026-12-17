@@ -15,6 +15,8 @@ public sealed class ReservationOptions
     public int DefaultWaterMinGapHours { get; set; } = 240;
     public int DefaultHorizonDays { get; set; } = 30;
     public int DefaultFarmerCancelHoursBefore { get; set; } = 12;
+    /// <summary>Bir hanenin aynı makinede en çok kaç açık işi olabileceğinin varsayılanı (kullanıcı kararı: 2).</summary>
+    public int DefaultMachineMaxOpenRequests { get; set; } = 2;
 
     public ReservationExpiryWorkerOptions Expiry { get; set; } = new();
 }
@@ -32,7 +34,7 @@ public sealed record RuleError(string Code, string Message);
 public sealed record ResourceLimits(decimal? MaxHours, int? MinGapHours);
 
 /// <summary>Kuyu ve makine ortak ayar görünümü (saf kurallara geçirilir).</summary>
-public sealed record ReservationSettingsValues(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore);
+public sealed record ReservationSettingsValues(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore, int MachineMaxOpenRequests = 2);
 
 public enum ReservationCancelDecision { Allowed, AllowedAsStaff, InvalidState, TooLate, NotAllowed }
 
@@ -51,6 +53,10 @@ public static class ReservationRules
     public const decimal MaxActualHours = 24m;
     /// <summary>Gerçek başlangıç, rezervasyon başlangıcından en çok bu kadar önce olabilir.</summary>
     public const int ActualStartEarlySlackHours = 24;
+
+    /// <summary>Gerçek başlangıç, rezervasyonun (güncel) BİTİŞİNDEN en çok bu kadar sonra olabilir.</summary>
+    public const int ActualStartLateSlackHours = 24;
+    public const int MaxMachineOpenRequests = 50;
 
     public const decimal MinWaterMaxHours = 1m;
     public const int MaxHorizonDays = 365;
@@ -92,6 +98,38 @@ public static class ReservationRules
     /// </summary>
     public static bool ViolatesGap(DateTimeOffset start, DateTimeOffset end, DateTimeOffset otherStart, DateTimeOffset otherEnd, int gapHours) =>
         start < otherEnd.AddHours(gapHours) && otherStart < end.AddHours(gapHours);
+
+    /// <summary>
+    /// Ara süresi eksiği (saat): yeni aralık ile mevcut aralık arasındaki gerçek boşluk <paramref name="gapHours"/>'tan ne kadar kısa (çakışma = tam gap + çakışma kadar). İhlal yoksa 0.
+    /// Aynı ihlalin şiddeti: onayda saat/kaynak değişince eski gerekçenin hâlâ yettiğine karar vermek için kullanılır.
+    /// </summary>
+    public static decimal GapShortfallHours(DateTimeOffset start, DateTimeOffset end, DateTimeOffset otherStart, DateTimeOffset otherEnd, int gapHours)
+    {
+        if (!ViolatesGap(start, end, otherStart, otherEnd, gapHours)) return 0m;
+        // otherEnd <= start ise boşluk start - otherEnd; end <= otherStart ise otherStart - end; çakışıyorsa boşluk negatif (çakışma kadar)
+        var gap = start >= otherEnd ? start - otherEnd : end <= otherStart ? otherStart - end : -(Min(end, otherEnd) - Max(start, otherStart));
+        return gapHours - (decimal)gap.Ticks / TimeSpan.TicksPerHour;
+    }
+
+    private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+    private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+
+    /// <summary>
+    /// Onayda saat/kaynak değişip yeni ihlal doğduğunda ESKİ gerekçe ve eski aşımı yapan kişi korunabilir mi? Yalnızca ihlal TÜRLERİ eskisinin alt kümesiyse
+    /// VE her türün şiddeti artmadıysa (süre uzamadı, ara süresi eksiği büyümedi, açık iş sayısı artmadı). Aksi halde onaylayandan gerekçe istenir.
+    /// </summary>
+    public static bool CanKeepOldOverride(
+        bool oldMax, bool oldGap, bool oldOpen, decimal? oldHours, decimal? oldGapShortfall, int? oldOpenCount,
+        bool newMax, bool newGap, bool newOpen, decimal newHours, decimal newGapShortfall, int newOpenCount)
+    {
+        if (newMax && (!oldMax || oldHours is not { } h || newHours > h)) return false;
+        if (newGap && (!oldGap || oldGapShortfall is not { } g || newGapShortfall > g)) return false;
+        if (newOpen && (!oldOpen || oldOpenCount is not { } c || newOpenCount > c)) return false;
+        return true;
+    }
+
+    /// <summary>Açık iş sınırı ihlali: bu iş sayılarak hanenin aynı makinedeki açık iş sayısı sınırı aşıyor mu.</summary>
+    public static bool ExceedsOpenLimit(int otherOpenCount, int maxOpen) => otherOpenCount + 1 > maxOpen;
 
     /// <summary>Ara süresi denetiminde sayılan durumlar (Beklemede/Onaylı/Tamamlandı); iptal, red, süresi düştü, kullanılmadı sayılmaz.</summary>
     public static bool CountsForGap(ReservationStatus status) => status is ReservationStatus.Pending or ReservationStatus.Approved or ReservationStatus.Completed;
@@ -139,14 +177,15 @@ public static class ReservationRules
 
     /// <summary>
     /// Gerçekleşen kullanım: rezervasyon başladıktan sonra girilir; yarım saat adımlı başlangıç, 0,5-24 saat süre; bitiş şimdiden sonra olamaz;
-    /// gerçek başlangıç rezervasyon başlangıcından en çok 24 saat önce olabilir. Rezervasyonla (ya da başka rezervasyonla) çakışması engel DEĞİLDİR.
+    /// gerçek başlangıç rezervasyon başlangıcından en çok 24 saat önce, rezervasyon bitişinden en çok 24 saat sonra olabilir. Rezervasyonla (ya da başka rezervasyonla) çakışması engel DEĞİLDİR.
     /// </summary>
-    public static RuleError? ValidateActual(DateTimeOffset reservationStart, DateTimeOffset actualStart, decimal hours, DateTimeOffset now)
+    public static RuleError? ValidateActual(DateTimeOffset reservationStart, DateTimeOffset reservationEnd, DateTimeOffset actualStart, decimal hours, DateTimeOffset now)
     {
         if (now < reservationStart) return new(ApiErrorCodes.ReservationNotStarted, "Rezervasyon henüz başlamadı; kullanım saati girilemez.");
         if (!IsOnStep(actualStart)) return Usage("Gerçek başlangıç yarım saat adımıyla (örn. 14:00 ya da 14:30) girilmelidir.");
         if (hours < MinActualHours || hours > MaxActualHours || hours % 0.5m != 0m) return Usage("Kullanım süresi 0,5 ile 24 saat arasında, yarım saat adımıyla olmalı.");
         if (actualStart < reservationStart.AddHours(-ActualStartEarlySlackHours)) return Usage("Gerçek başlangıç, rezervasyon başlangıcından 24 saatten fazla önce olamaz.");
+        if (actualStart > reservationEnd.AddHours(ActualStartLateSlackHours)) return Usage("Gerçek başlangıç, rezervasyon bitişinden 24 saatten fazla sonra olamaz.");
         if (actualStart > now) return Usage("Gerçek başlangıç gelecekte olamaz.");
         if (ActualEnd(actualStart, hours) > now) return Usage("Kullanımın bitişi gelecekte olamaz; iş bittikten sonra girilmelidir.");
         return null;
@@ -160,8 +199,9 @@ public static class ReservationRules
     public static bool CanMarkNotUsed(DateTimeOffset startAt, DateTimeOffset now) => now >= startAt;
 
     /// <summary>Su sınır ayarlarının geçerliliği (yönetim kurulu).</summary>
-    public static string? ValidateSettings(decimal waterMaxHours, int waterMinGapHours, int horizonDays, int farmerCancelHoursBefore)
+    public static string? ValidateSettings(decimal waterMaxHours, int waterMinGapHours, int horizonDays, int farmerCancelHoursBefore, int machineMaxOpenRequests = 2)
     {
+        if (machineMaxOpenRequests is < 1 or > MaxMachineOpenRequests) return $"Makinede açık talep sınırı 1 ile {MaxMachineOpenRequests} arasında olmalı.";
         if (waterMaxHours < MinWaterMaxHours || waterMaxHours > TechnicalMaxHours || waterMaxHours % 0.5m != 0m) return "Su üst sınırı 1 ile 24 saat arasında, yarım saat adımıyla olmalı.";
         if (waterMinGapHours is < 0 or > 24 * 365) return "İki rezervasyon arası süre 0 ile 8760 saat arasında olmalı.";
         if (horizonDays is < 1 or > MaxHorizonDays) return "En fazla kaç gün ilerisine rezervasyon yapılacağı 1 ile 365 arasında olmalı.";
@@ -189,30 +229,39 @@ public static class ReservationNotificationText
         return s.Date == e.Date ? $"{s:dd.MM.yyyy HH:mm}-{e:HH:mm}" : $"{s:dd.MM.yyyy HH:mm} - {e:dd.MM.yyyy HH:mm}";
     }
 
+    /// <summary>SMS'te kaynak adı en çok bu kadar yazılır (tanımlarda da sınır 60); böylece saat bilgisi 300 karaktere sığar ve asla kesilmez.</summary>
+    public const int SmsNameMax = 60;
+
+    private static string Clip(string name) => name.Length <= SmsNameMax ? name : name[..(SmsNameMax - 1)] + "…";
+
     /// <summary>Onay: SMS'te kaynak adı, tarih ve saat yazar; saat (ya da kaynak) talepten farklıysa eski ve yeni saat birlikte.</summary>
     public static (string Title, string Body, string Sms) Approved(string resourceName, DateTimeOffset start, DateTimeOffset end, DateTimeOffset requestedStart, DateTimeOffset requestedEnd, string? requestedResourceName)
     {
+        var smsName = Clip(resourceName);
+        var smsWasName = requestedResourceName is null ? null : Clip(requestedResourceName);
         var now = FormatRange(start, end);
         var changed = start != requestedStart || end != requestedEnd || requestedResourceName is not null;
         var was = requestedResourceName is not null ? $"{requestedResourceName}, {FormatRange(requestedStart, requestedEnd)}" : FormatRange(requestedStart, requestedEnd);
         return ("Rezervasyon onaylandı",
             changed ? $"Rezervasyonunuz onaylandı: {resourceName}, {now}. (Talep ettiğiniz: {was}; değiştirilerek onaylandı.)" : $"Rezervasyonunuz onaylandı: {resourceName}, {now}.",
-            changed ? $"Multi-Koop: Rezervasyonunuz onaylandı: {resourceName}, {now} (talep: {was})." : $"Multi-Koop: Rezervasyonunuz onaylandı: {resourceName}, {now}.");
+            changed
+                ? $"Multi-Koop: Rezervasyonunuz onaylandı: {smsName}, {now} (talep: {(smsWasName is not null ? $"{smsWasName}, " : "")}{FormatRange(requestedStart, requestedEnd)})."
+                : $"Multi-Koop: Rezervasyonunuz onaylandı: {smsName}, {now}.");
     }
 
     /// <summary>Red: gerekçe yalnızca uygulama içi metindedir; SMS'te yazmaz.</summary>
     public static (string Title, string Body, string Sms) Rejected(string resourceName, DateTimeOffset start, DateTimeOffset end, string reason) =>
         ("Rezervasyon reddedildi", $"{resourceName}, {FormatRange(start, end)} talebiniz reddedildi. Gerekçe: {reason}",
-         $"Multi-Koop: {resourceName}, {FormatRange(start, end)} rezervasyon talebiniz reddedildi. Ayrıntı için kooperatifi arayın.");
+         $"Multi-Koop: {Clip(resourceName)}, {FormatRange(start, end)} rezervasyon talebiniz reddedildi. Ayrıntı için kooperatifi arayın.");
 
     /// <summary>Personel iptali: gerekçe yalnızca uygulama içi metindedir.</summary>
     public static (string Title, string Body, string Sms) CancelledByStaff(string resourceName, DateTimeOffset start, DateTimeOffset end, string? reason) =>
         ("Rezervasyon iptal edildi", $"{resourceName}, {FormatRange(start, end)} rezervasyonunuz kooperatif tarafından iptal edildi." + (string.IsNullOrWhiteSpace(reason) ? "" : $" Gerekçe: {reason}"),
-         $"Multi-Koop: {resourceName}, {FormatRange(start, end)} rezervasyonunuz kooperatif tarafından iptal edildi.");
+         $"Multi-Koop: {Clip(resourceName)}, {FormatRange(start, end)} rezervasyonunuz kooperatif tarafından iptal edildi.");
 
     public static (string Title, string Body, string Sms) Expired(string resourceName, DateTimeOffset start, DateTimeOffset end) =>
         ("Rezervasyon talebi düştü", $"{resourceName}, {FormatRange(start, end)} talebiniz başlama saatine kadar onaylanmadığı için düştü. Gerekirse yeniden talep edebilirsiniz.",
-         $"Multi-Koop: {resourceName}, {FormatRange(start, end)} rezervasyon talebiniz onaylanmadığı için düştü.");
+         $"Multi-Koop: {Clip(resourceName)}, {FormatRange(start, end)} rezervasyon talebiniz onaylanmadığı için düştü.");
 
     /// <summary>Atanan operatöre (uygulama içi; kişisel veri yok: hane adı yazılmaz).</summary>
     public static (string Title, string Body) OperatorAssigned(string resourceName, DateTimeOffset start, DateTimeOffset end) =>

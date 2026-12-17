@@ -10,6 +10,7 @@ export * from './hakedis/hakedis.zod';
 export * from './haneler/haneler.zod';
 export * from './kasa/kasa.zod';
 export * from './kimlik-ve-yetki/kimlik-ve-yetki.zod';
+export * from './rezervasyon/rezervasyon.zod';
 export * from './sistem/sistem.zod';
 export * from './süt-takip/süt-takip.zod';
 export * from './veteriner/veteriner.zod';

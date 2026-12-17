@@ -37,7 +37,8 @@ internal static class ReservationDefinitions
         return itemIds.ToDictionary(id => id, id => versions.Where(v => v.PriceItemId == id).OrderByDescending(v => v.ValidFrom).Select(v => (decimal?)v.Price).FirstOrDefault());
     }
 
-    public static async Task<List<ReservationResourceDto>> ToDtos(AppDbContext db, IReadOnlyList<ReservationResource> rows, ReservationSettingsValues settings, DateTimeOffset now, CancellationToken ct)
+    /// <param name="personnel">Personel iç notunu (Note) görebilir; çiftçiye dönmez.</param>
+    public static async Task<List<ReservationResourceDto>> ToDtos(AppDbContext db, IReadOnlyList<ReservationResource> rows, ReservationSettingsValues settings, DateTimeOffset now, bool personnel, CancellationToken ct)
     {
         var poolIds = rows.Where(r => r.PoolId != null).Select(r => r.PoolId!.Value).Distinct().ToList();
         var pools = await db.WaterPools.AsNoTracking().Where(p => poolIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
@@ -47,7 +48,7 @@ internal static class ReservationDefinitions
             var limits = ReservationRules.LimitsFor(r.Kind, settings, r.MaxHours, r.MinGapHours);
             var pool = r.PoolId is { } pid ? pools.GetValueOrDefault(pid) : null;
             return new ReservationResourceDto(r.Id, r.Kind, r.Name, r.IsActive && (pool?.IsActive ?? true), r.PoolId, pool?.Name, pool?.WaterStatus,
-                limits.MaxHours, limits.MinGapHours, prices.GetValueOrDefault(r.PriceItemId), r.Note);
+                limits.MaxHours, limits.MinGapHours, prices.GetValueOrDefault(r.PriceItemId), personnel ? r.Note : null);
         }).ToList();
     }
 }
@@ -62,10 +63,11 @@ internal sealed class ListWaterPoolsHandler(AppDbContext db, ICurrentUser user) 
     {
         var includeInactive = q.IncludeInactive && user.HasAnyPermission(Perm.Reservations.RulesManage, Perm.Water.Approve);
         var pools = await db.WaterPools.AsNoTracking().Where(p => includeInactive || p.IsActive).OrderBy(p => p.Name).ToListAsync(ct);
-        return await Map(db, pools, ct);
+        // Durumu kimin değiştirdiği ve not yalnızca personele (sucu/talep alan/yönetim kurulu); çiftçi yalnızca durumu görür.
+        return await Map(db, pools, user.HasAnyPermission(Perm.Water.Request, Perm.Water.Approve, Perm.Reservations.RulesManage), ct);
     }
 
-    public static async Task<List<WaterPoolDto>> Map(AppDbContext db, IReadOnlyList<WaterPool> pools, CancellationToken ct)
+    public static async Task<List<WaterPoolDto>> Map(AppDbContext db, IReadOnlyList<WaterPool> pools, bool staff, CancellationToken ct)
     {
         var ids = pools.Select(p => p.Id).ToList();
         var counts = await db.ReservationResources.AsNoTracking().Where(r => r.PoolId != null && ids.Contains(r.PoolId.Value) && r.IsActive)
@@ -73,7 +75,7 @@ internal sealed class ListWaterPoolsHandler(AppDbContext db, ICurrentUser user) 
         var uIds = pools.Where(p => p.StatusChangedByUserId != null).Select(p => p.StatusChangedByUserId!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => uIds.Contains(u.Id)).Select(u => new { u.Id, u.Person.FullName }).ToDictionaryAsync(x => x.Id, x => x.FullName, ct);
         return pools.Select(p => new WaterPoolDto(p.Id, p.Name, p.IsActive, p.WaterStatus, p.StatusChangedAt,
-            p.StatusChangedByUserId is { } u ? names.GetValueOrDefault(u) : null, p.StatusNote, counts.GetValueOrDefault(p.Id))).ToList();
+            staff && p.StatusChangedByUserId is { } u ? names.GetValueOrDefault(u) : null, staff ? p.StatusNote : null, counts.GetValueOrDefault(p.Id))).ToList();
     }
 }
 
@@ -96,7 +98,7 @@ internal sealed class CreateWaterPoolHandler(AppDbContext db, TimeProvider time)
         db.WaterPools.Add(pool);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
-        return (await ListWaterPoolsHandler.Map(db, [pool], ct))[0];
+        return (await ListWaterPoolsHandler.Map(db, [pool], true, ct))[0];
     }
 }
 
@@ -123,7 +125,7 @@ internal sealed class UpdateWaterPoolHandler(AppDbContext db) : ICommandHandler<
         pool.IsActive = c.IsActive;
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
-        return (await ListWaterPoolsHandler.Map(db, [pool], ct))[0];
+        return (await ListWaterPoolsHandler.Map(db, [pool], true, ct))[0];
     }
 }
 
@@ -157,7 +159,7 @@ internal sealed class SetPoolWaterStatusHandler(AppDbContext db, ICurrentUser us
         pool.StatusNote = note;
         db.PoolStatusChanges.Add(new PoolStatusChange { Id = Guid.CreateVersion7(), PoolId = pool.Id, Status = c.Status, Note = note, ChangedByUserId = user.UserId!.Value, ChangedAt = now });
         await db.SaveChangesAsync(ct);
-        return (await ListWaterPoolsHandler.Map(db, [pool], ct))[0];
+        return (await ListWaterPoolsHandler.Map(db, [pool], true, ct))[0];
     }
 }
 
@@ -218,7 +220,7 @@ internal sealed class ListReservationResourcesHandler(AppDbContext db, ICurrentU
         var kinds = new[] { ResourceKind.Well, ResourceKind.Machine }.Where(k => ReservationAccess.CanUseKind(user, k) && (q.Kind is null || q.Kind == k)).ToList();
         var includeInactive = q.IncludeInactive && (user.HasPermission(Perm.Reservations.RulesManage) || kinds.Any(k => ReservationAccess.CanApprove(user, k)));
         var rows = await db.ReservationResources.AsNoTracking().Where(r => kinds.Contains(r.Kind) && (includeInactive || r.IsActive)).OrderBy(r => r.Kind).ThenBy(r => r.Name).ToListAsync(ct);
-        var dtos = await ReservationDefinitions.ToDtos(db, rows, await ReservationAccess.LoadSettings(db, options, ct), time.GetUtcNow(), ct);
+        var dtos = await ReservationDefinitions.ToDtos(db, rows, await ReservationAccess.LoadSettings(db, options, ct), time.GetUtcNow(), ReservationAccess.IsPersonnel(user), ct);
         return includeInactive ? dtos : dtos.Where(d => d.IsActive).ToList();
     }
 }
@@ -235,7 +237,7 @@ internal sealed class CreateReservationResourceValidator : AbstractValidator<Cre
     public CreateReservationResourceValidator()
     {
         RuleFor(x => x.Kind).IsInEnum();
-        RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(ReservationNotificationText.SmsNameMax); // SMS'e sığsın
         RuleFor(x => x.Note).MaximumLength(300);
         RuleFor(x => x).Must(x => x.Kind != ResourceKind.Well || x.PoolId is not null).WithMessage("Kuyu için havuz seçilmelidir.").OverridePropertyName("PoolId");
         RuleFor(x => x).Must(x => x.Kind != ResourceKind.Machine || x.PoolId is null).WithMessage("Makineye havuz bağlanmaz.").OverridePropertyName("PoolId");
@@ -274,7 +276,7 @@ internal sealed class CreateReservationResourceHandler(AppDbContext db, IOptions
         db.ReservationResources.Add(resource);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
-        return (await ReservationDefinitions.ToDtos(db, [resource], await ReservationAccess.LoadSettings(db, options, ct), now, ct))[0];
+        return (await ReservationDefinitions.ToDtos(db, [resource], await ReservationAccess.LoadSettings(db, options, ct), now, true, ct))[0];
     }
 }
 
@@ -287,7 +289,7 @@ internal sealed class UpdateReservationResourceValidator : AbstractValidator<Upd
     public UpdateReservationResourceValidator()
     {
         RuleFor(x => x.ResourceId).NotEmpty();
-        RuleFor(x => x.Name).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(ReservationNotificationText.SmsNameMax);
         RuleFor(x => x.Note).MaximumLength(300);
         RuleFor(x => x).Must(x => ReservationRules.ValidateMachineLimits(x.MaxHours, x.MinGapHours) is null)
             .WithMessage(x => ReservationRules.ValidateMachineLimits(x.MaxHours, x.MinGapHours) ?? "").OverridePropertyName("MaxHours");
@@ -323,7 +325,7 @@ internal sealed class UpdateReservationResourceHandler(AppDbContext db, IOptions
         r.Note = string.IsNullOrWhiteSpace(c.Note) ? null : c.Note.Trim();
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (DatabaseErrors.ToConflict(ex) is { } mapped) { throw mapped; }
-        return (await ReservationDefinitions.ToDtos(db, [r], await ReservationAccess.LoadSettings(db, options, ct), time.GetUtcNow(), ct))[0];
+        return (await ReservationDefinitions.ToDtos(db, [r], await ReservationAccess.LoadSettings(db, options, ct), time.GetUtcNow(), true, ct))[0];
     }
 }
 
@@ -337,7 +339,7 @@ internal sealed class GetReservationSettingsHandler(AppDbContext db, IOptions<Re
     {
         var v = await ReservationAccess.LoadSettings(db, options, ct);
         var updated = await db.ReservationSettings.AsNoTracking().Select(s => (DateTimeOffset?)s.UpdatedAt).FirstOrDefaultAsync(ct);
-        return new ReservationSettingsDto(v.WaterMaxHours, v.WaterMinGapHours, v.HorizonDays, v.FarmerCancelHoursBefore, updated);
+        return new ReservationSettingsDto(v.WaterMaxHours, v.WaterMinGapHours, v.HorizonDays, v.FarmerCancelHoursBefore, v.MachineMaxOpenRequests, updated);
     }
 }
 
@@ -346,13 +348,13 @@ internal sealed class GetReservationSettingsHandler(AppDbContext db, IOptions<Re
 /// en fazla kaç gün ileri rezervasyon, çiftçinin onaylı rezervasyonunu gerekçesiz iptal edebileceği son süre (başlangıca kaç saat kala). Yalnızca sonraki kararları etkiler.
 /// </summary>
 [RequirePermission(Perm.Reservations.RulesManage)]
-public sealed record SetReservationSettingsCommand(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore) : ICommand<ReservationSettingsDto>;
+public sealed record SetReservationSettingsCommand(decimal WaterMaxHours, int WaterMinGapHours, int HorizonDays, int FarmerCancelHoursBefore, int? MachineMaxOpenRequests = null) : ICommand<ReservationSettingsDto>;
 
 internal sealed class SetReservationSettingsValidator : AbstractValidator<SetReservationSettingsCommand>
 {
     public SetReservationSettingsValidator() =>
-        RuleFor(x => x).Must(x => ReservationRules.ValidateSettings(x.WaterMaxHours, x.WaterMinGapHours, x.HorizonDays, x.FarmerCancelHoursBefore) is null)
-            .WithMessage(x => ReservationRules.ValidateSettings(x.WaterMaxHours, x.WaterMinGapHours, x.HorizonDays, x.FarmerCancelHoursBefore) ?? "").OverridePropertyName("Ayarlar");
+        RuleFor(x => x).Must(x => ReservationRules.ValidateSettings(x.WaterMaxHours, x.WaterMinGapHours, x.HorizonDays, x.FarmerCancelHoursBefore, x.MachineMaxOpenRequests ?? 2) is null)
+            .WithMessage(x => ReservationRules.ValidateSettings(x.WaterMaxHours, x.WaterMinGapHours, x.HorizonDays, x.FarmerCancelHoursBefore, x.MachineMaxOpenRequests ?? 2) ?? "").OverridePropertyName("Ayarlar");
 }
 
 internal sealed class SetReservationSettingsHandler(AppDbContext db, ICurrentUser user, TimeProvider time) : ICommandHandler<SetReservationSettingsCommand, ReservationSettingsDto>
@@ -365,9 +367,10 @@ internal sealed class SetReservationSettingsHandler(AppDbContext db, ICurrentUse
         s.WaterMinGapHours = c.WaterMinGapHours;
         s.HorizonDays = c.HorizonDays;
         s.FarmerCancelHoursBefore = c.FarmerCancelHoursBefore;
+        if (c.MachineMaxOpenRequests is { } open) s.MachineMaxOpenRequests = open; // verilmezse mevcut değer korunur (eski istemciler)
         s.UpdatedAt = time.GetUtcNow();
         s.UpdatedByUserId = user.UserId;
         await db.SaveChangesAsync(ct); // tek satır migration ile açılır; yoksa eklenir
-        return new ReservationSettingsDto(c.WaterMaxHours, c.WaterMinGapHours, c.HorizonDays, c.FarmerCancelHoursBefore, s.UpdatedAt);
+        return new ReservationSettingsDto(c.WaterMaxHours, c.WaterMinGapHours, c.HorizonDays, c.FarmerCancelHoursBefore, s.MachineMaxOpenRequests, s.UpdatedAt);
     }
 }

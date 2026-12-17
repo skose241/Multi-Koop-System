@@ -29,7 +29,7 @@ DELETE FROM reservations;
 DELETE FROM pool_status_changes;
 DELETE FROM reservation_resources;
 DELETE FROM water_pools;
-UPDATE reservation_settings SET water_max_hours = 4, water_min_gap_hours = 240, horizon_days = 30, farmer_cancel_hours_before = 12;
+UPDATE reservation_settings SET water_max_hours = 4, water_min_gap_hours = 240, horizon_days = 30, farmer_cancel_hours_before = 12, machine_max_open_requests = 2;
 DELETE FROM sms_outbox;"));
         var target = TurkeyTime.StartOfDay(TurkeyTime.ToLocalDate(F.Clock.GetUtcNow()).AddDays(1)).AddHours(6);
         F.Clock.Advance(target - F.Clock.GetUtcNow());

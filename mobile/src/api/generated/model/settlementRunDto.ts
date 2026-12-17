@@ -9,6 +9,7 @@
 import type { PeriodDto } from './periodDto';
 import type { SettlementRunStatus } from './settlementRunStatus';
 import type { SettlementTotalsDto } from './settlementTotalsDto';
+import type { UnenteredUsageWarningDto } from './unenteredUsageWarningDto';
 
 export interface SettlementRunDto {
   id: string;
@@ -25,4 +26,5 @@ export interface SettlementRunDto {
   approvedByName: string | null;
   isStale: boolean;
   totals: SettlementTotalsDto;
+  unenteredUsage: UnenteredUsageWarningDto;
 }
