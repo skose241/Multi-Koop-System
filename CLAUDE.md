@@ -268,6 +268,14 @@ Projede 2 farklı bildirim türü olacaktır:
 * Çakışmalar PostgreSQL `tstzrange` + exclusion constraint ile veritabanı seviyesinde engellenir.
 * Kaynağa özel kurallar: su için havuz durumu, makine için operatör müsaitliği.
 * **Su için sınırlar:** Tek seferlik **üst sınır** vardır (bir rezervasyonda en fazla kaç saat, aralıksız kullanım). **Aylık toplam sınır yoktur**; kullanım sıklığını iki rezervasyon arasındaki minimum süre sınırlar. Bu değerler sabit kodlanmaz, kooperatif tarafından ayarlanır.
+* *(2026-12-17, kullanıcı kararları)* **Talep:** Çiftçi kuyuyu/makineyi ve boş bir saati kendisi seçer; çalışan onaylar, reddeder ya da saati değiştirerek onaylar.
+* **Bekleyen talep saati tutar** (ilk isteyen); red/iptalde saat açılır, başlama saatine kadar onaylanmayan talep kendiliğinden düşer.
+* **Ücret gerçekleşen saate göredir:** iş bitince çalışan gerçek kullanım saatini girer, borç o anda cari hesaba yazılır. Su saat ücreti tüm kuyularda tektir; her makinenin kendi saat ücreti vardır.
+* **Su sınırlarının başlangıç değerleri:** tek seferde en fazla **4 saat**; aynı hanenin **aynı kuyudaki** iki rezervasyonu arasında en az **10 gün** (başka kuyudan alabilir). Eski belgedeki "15 saat" aylık sınırdı, kullanılmaz.
+* **Makine:** üst sınır ve ara süresi makine başına isteğe bağlıdır, başlangıçta boştur (sınır yok). Operatör **onay sırasında atanır**; aynı operatör aynı saatte iki işe atanamaz.
+* **Havuz durumu** sucu tarafından elle girilir: Yeterli / Az / Yok. "Az"da uyarı görünür; "Yok"ta o havuzun kuyularına yeni talep ve onay kapanır.
+* **İptal:** Çiftçi onaylı rezervasyonunu başlangıca ayarlanabilir bir süre kalana dek (başlangıç değeri 12 saat) iptal edebilir; sonrasında yalnızca çalışan iptal eder.
+* **Gizlilik:** Çiftçi dolu saatleri yalnızca "Dolu" görür; hane adını yalnızca çalışanlar görür.
 
 ### Diğer Modüller
 

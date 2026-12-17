@@ -10,7 +10,7 @@ En yeni oturum en üstte yer alır.
 ## ▶ Bir sonraki sohbette İLK İŞ
 
 1. **Durum (2026-12-16):** Faz 6 tamamlandı. 2. parça (mobil: çiftçi avans, kasiyer veresiye + avans ödeme) `faz-6-mobil` dalından PR ile `main`'e birleştirildi (birleştiğini `git log` ile doğrula).
-2. **Sıradaki: sonraki fazın konusu kullanıcıyla seçilecek.** Henüz yapılmayan modüller: su + makine rezervasyonu (ortak rezervasyon motoru), yem siparişi (sipariş dönemi), depo/gübre/ilaç stok. Kod yazmadan önce kapsam ve kararlar sorulur.
+2. **Sıradaki: Faz 8, su + makine rezervasyonu** (`faz-8-rezervasyon` dalı). Kararlar CLAUDE.md "Rezervasyon" bölümünde. Sıra: 1. parça backend + web, 2. parça mobil. Faz 7 (yem, gübre/ilaç, depo) sonra.
 3. Testler (2026-12-17): backend birim 493, entegrasyon 331 (yaklaşık 20 dk sürer, arka planda çalıştır), web vitest 401, mobil 456.
 
 **Telefonda çalıştırma:** artık Expo Go değil, telefonda kurulu kendi uygulamamız (EAS `development` derlemesi; proje `@skose241/multikoop-mobile`). Terminaller: API `dotnet run --project src/MultiKoop.Api --launch-profile http` (backend), `npm run telefon` (mobile), `npm run dev` (web). Yeni native paket eklenince yeniden derlemek gerekir: `npx eas-cli build --profile development --platform android`. `google-services.json` yalnızca bilgisayarda (`mobile/`) ve EAS değişkeninde; depo herkese açık olduğu için repoya konmaz. Firebase gizli anahtarı yalnızca Expo hesabında.
@@ -34,7 +34,7 @@ En yeni oturum en üstte yer alır.
 * Veresiye formu gece yarısından önce açık bırakılınca tarihin eski günde kalması sorun değil; konu kapandı.
 
 ### Açık konular / Sıradaki adımlar
-* Sonraki fazın konusu seçilmedi (Claude'un önerisi: su + makine rezervasyonu).
+* Sonraki faz seçildi: **Faz 8, su + makine rezervasyonu** (Faz 7 yem/depo sonraya kaldı). Kararlar üç soru turunda alındı, CLAUDE.md "Rezervasyon" bölümüne işlendi. Dal: `faz-8-rezervasyon`. Kod henüz yazılmadı.
 
 ---
 
@@ -242,7 +242,7 @@ Kritik yok. Build/test temiz (5 koşunun 5'i 105/105; bir koşuda 1 test Npgsql 
 
 ### Açık konular / ileriki fazlar
 - **Faz 10 (2026-12-08):** DB kullanıcılarını ayır (migration/tablo sahibi ≠ uygulama kullanıcısı, uygulamada TRIGGER yetkisi yok) — yoksa defter/audit/dönem kilidi tetikleyicileri kapatılabilir. Production'da `Auth__AllowedOrigins__0` + `Proxy__KnownNetworks` + gerçek SMS sağlayıcısı + duman testi. `docs/yol-haritasi.md` Faz 10'a eklendi.
-- Su: örnek dosyadaki "maks 15 saat" büyük ihtimalle tek seferlik üst sınırın değeri — Faz 8'de netleştir.
+- Su: örnek dosyadaki "maks 15 saat" aylık sınırdı, kullanılmıyor (2026-12-17 netleşti; tek seferde 4 saat).
 - Faz 6: market ürün açıklamasının ertesi ay silinmesi (depolama şişmesi için düşünülmüştü; önerim: silmeyelim, itirazlarda gerekli; gerekirse arşiv).
 - Eski projedeki diğer kurallar (havuz kapasitesi/dolum süresi, bölge kısıtları, "çiftçi başvurur, çalışan yerleştirir", telefon değişikliğinde 72 saat bekleme) **ilerledikçe** değerlendirilecek.
 - Pasif hanenin sorumlusu kendi hanesini görmeye devam ediyor (bilinçli değil; ileride karar).
