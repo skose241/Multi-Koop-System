@@ -88,7 +88,7 @@ export default function ReservationCalendarPage() {
             <Button
               type="primary"
               icon={<PlusOutlined />}
-              onClick={() => setBooking({ date: day })}
+              onClick={() => setBooking({ date: day < today ? today : day })}
             >
               Çiftçi adına talep aç
             </Button>

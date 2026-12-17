@@ -82,8 +82,13 @@ DELETE FROM sms_outbox;"));
     protected async Task<Guid> NewWell(Guid? pool = null, string? name = null) =>
         (await Ok(await As(Board).PostAsJsonAsync("/api/reservations/resources", new { kind = "Well", name = name ?? $"Kuyu {Guid.NewGuid():N}"[..20], poolId = pool ?? await NewPool() }))).GetProperty("id").GetGuid();
 
-    protected async Task<Guid> NewMachine(decimal? maxHours = null, int? minGapHours = null, string? name = null) =>
-        (await Ok(await As(Board).PostAsJsonAsync("/api/reservations/resources", new { kind = "Machine", name = name ?? $"Makine {Guid.NewGuid():N}"[..20], maxHours, minGapHours }))).GetProperty("id").GetGuid();
+    /// <summary>Makine + saat ücreti (ücretsiz makine onaylanamaz); ücretsiz denemek için <c>SetPrice(code, null)</c>.</summary>
+    protected async Task<Guid> NewMachine(decimal? maxHours = null, int? minGapHours = null, string? name = null)
+    {
+        var id = (await Ok(await As(Board).PostAsJsonAsync("/api/reservations/resources", new { kind = "Machine", name = name ?? $"Makine {Guid.NewGuid():N}"[..20], maxHours, minGapHours }))).GetProperty("id").GetGuid();
+        await SetPrice(await PriceCodeOf(id), 50m);
+        return id;
+    }
 
     // ---- talepler ----
     protected Task<HttpResponseMessage> Req(ApiFactory.TestUser who, Guid resource, DateTimeOffset start, DateTimeOffset end, Guid? household = null, string? overrideReason = null, Guid? clientId = null) =>

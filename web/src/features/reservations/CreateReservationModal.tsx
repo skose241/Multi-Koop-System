@@ -15,6 +15,8 @@ import {
   PoolWarning,
   describeReservationError,
   isOverridable,
+  reasonError,
+  violatedLimitNames,
 } from './labels';
 import { TimePickerFields } from './TimePickerFields';
 import { endIso, gapToField, wallToIso } from './time';
@@ -78,6 +80,7 @@ function CreateForm({
   const [time, setTime] = useState(initial?.time ?? '');
   const [minutes, setMinutes] = useState(60);
   const [note, setNote] = useState('');
+  const [reasonFor, setReasonFor] = useState<string | null>(null);
   const [overrideError, setOverrideError] = useState<ApiError | null>(null);
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<{ household?: string; resource?: string; time?: string }>(
@@ -100,9 +103,8 @@ function CreateForm({
     };
     setErrors(next);
     if (next.household || next.resource || next.time) return;
-    if (overrideError && reason.trim() === '') {
-      setServerError(new Error('empty-reason'));
-      return;
+    if (overrideError && reasonError(reason)) {
+      return; // eksik gerekçe uyarısı alanın altında yazıyor
     }
     try {
       const result = await submit.run((clientId) =>
@@ -129,6 +131,10 @@ function CreateForm({
       onClose();
     } catch (e) {
       if (isOverridable(e)) {
+        // Önceki gerekçe başka bir sınır için yazılmışsa yeni ihlale taşınmaz.
+        const limits = violatedLimitNames(e).join('|');
+        if (reasonFor !== null && reasonFor !== limits) setReason('');
+        setReasonFor(limits);
         setOverrideError(e);
         setServerError(null);
       } else {
@@ -140,7 +146,7 @@ function CreateForm({
   // Saat/kaynak değişirse sunucunun önceki sınır bildirimi bayatlar; gerekçe metni korunur.
   const edited = () => setOverrideError(null);
 
-  const mustWriteReason = overrideError !== null && reason.trim() === '';
+  const mustWriteReason = overrideError !== null ? reasonError(reason) : undefined;
 
   return (
     <Form layout="vertical" requiredMark={false} onFinish={() => void onFinish()}>
@@ -187,7 +193,7 @@ function CreateForm({
           showIcon
           style={{ marginTop: 8 }}
           title="Bu kaynak için saat ücreti girilmemiş"
-          description='Talep açılabilir ama kullanım saati kaydedilirken ücret gerekir. Muhasebe, "Fiyatlar" ekranından saat ücretini girmelidir.'
+          description='Talep açılabilir ama ücret girilmeden onaylanamaz. Muhasebe, "Fiyatlar" ekranından saat ücretini girmelidir.'
         />
       )}
       {selected && (
@@ -240,7 +246,7 @@ function CreateForm({
             label="Sınırı aşma gerekçesi"
             style={{ marginBottom: 0 }}
             validateStatus={mustWriteReason ? 'error' : undefined}
-            help={mustWriteReason ? 'Gerekçe yazın.' : undefined}
+            help={mustWriteReason}
           >
             <Input.TextArea
               aria-label="Sınırı aşma gerekçesi"
@@ -258,11 +264,7 @@ function CreateForm({
           type="error"
           showIcon
           style={{ marginBottom: 16 }}
-          title={
-            serverError instanceof Error && serverError.message === 'empty-reason'
-              ? 'Sınırı aşmak için gerekçe yazın.'
-              : describeReservationError(serverError)
-          }
+          title={describeReservationError(serverError)}
         />
       )}
       <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>

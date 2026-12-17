@@ -13425,7 +13425,7 @@
         "tags": [
           "Rezervasyon"
         ],
-        "summary": "Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı).",
+        "summary": "Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı).",
         "operationId": "ListReservations",
         "parameters": [
           {
@@ -13490,6 +13490,13 @@
           },
           {
             "name": "pendingOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "usageDueOnly",
             "in": "query",
             "schema": {
               "type": "boolean"

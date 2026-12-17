@@ -111,10 +111,10 @@ export default function ReservationDetailPage() {
           )}
           {r.notUsedAt && (
             <Descriptions.Item label="Kullanılmadı" span={2}>
-              {`${r.notUsedByName ?? '-'} · ${formatDateTime(r.notUsedAt)}${r.notUsedReason ? ` · ${r.notUsedReason}` : ''}`}
+              {`${r.completedAt ? 'Girilen kullanım geri alındı, borç yok · ' : 'Borç yazılmadı · '}${r.notUsedByName ?? '-'} · ${formatDateTime(r.notUsedAt)}${r.notUsedReason ? ` · ${r.notUsedReason}` : ''}`}
             </Descriptions.Item>
           )}
-          {r.completedAt && (
+          {r.status === 'Completed' && (
             <>
               <Descriptions.Item label="Gerçek kullanım" span={2}>
                 {usageText(r.actualStartAt, r.actualHours, r.chargeAmount)}

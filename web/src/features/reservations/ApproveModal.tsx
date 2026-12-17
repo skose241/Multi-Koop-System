@@ -7,6 +7,7 @@ import {
   useListReservationResources,
 } from '../../api/generated/endpoints/rezervasyon/rezervasyon';
 import type { ReservationDto } from '../../api/generated/model';
+import { keepPreviousData } from '@tanstack/react-query';
 import { useSingleFlight } from '../vet/useSingleFlight';
 import { useRefreshReservations } from './access';
 import {
@@ -15,6 +16,8 @@ import {
   describeReservationError,
   exceededLimitNames,
   isOverridable,
+  reasonError,
+  violatedLimitNames,
 } from './labels';
 import { TimePickerFields } from './TimePickerFields';
 import { endIso, formatRange, minutesBetween, splitIso, wallToIso } from './time';
@@ -69,6 +72,7 @@ function ApproveForm({
   const [operatorId, setOperatorId] = useState<string | undefined>(r.operatorUserId ?? undefined);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [reasonFor, setReasonFor] = useState<string | null>(null);
   const [overrideError, setOverrideError] = useState<ApiError | null>(null);
   const [operatorError, setOperatorError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<unknown>(null);
@@ -83,8 +87,12 @@ function ApproveForm({
   const endAt = endIso(date, time, minutes);
   const operators = useListMachineOperators(
     { startAt, endAt, exceptReservationId: r.id },
-    { query: { enabled: machine } },
+    { query: { enabled: machine, placeholderData: keepPreviousData } },
   );
+  // Saat değişince seçili operatör meşgul çıkabilir; seçim görünür biçimde uyarılır ve gönderilmez.
+  const operatorBusy =
+    !operators.isPlaceholderData &&
+    (operators.data?.data ?? []).some((o) => o.userId === operatorId && o.isBusy);
 
   const changedTime =
     startAt !== new Date(r.startAt).toISOString() || endAt !== new Date(r.endAt).toISOString();
@@ -97,8 +105,9 @@ function ApproveForm({
       setOperatorError('Makine talebini onaylamak için operatör seçin.');
       return;
     }
+    if (machine && operatorBusy) return; // uyarı alanda zaten yazıyor
     setOperatorError(null);
-    if (overrideError && reason.trim() === '') return;
+    if (overrideError && reasonError(reason)) return;
     setPending(true);
     try {
       await approve.mutateAsync({
@@ -117,6 +126,10 @@ function ApproveForm({
       onClose();
     } catch (e) {
       if (isOverridable(e)) {
+        // Önceki gerekçe başka bir sınır için yazılmışsa yeni ihlale taşınmaz.
+        const limits = violatedLimitNames(e).join('|');
+        if (reasonFor !== null && reasonFor !== limits) setReason('');
+        setReasonFor(limits);
         setOverrideError(e);
       } else {
         setServerError(e);
@@ -127,7 +140,7 @@ function ApproveForm({
   };
 
   const exceeded = exceededLimitNames(r);
-  const mustWriteReason = overrideError !== null && reason.trim() === '';
+  const mustWriteReason = overrideError !== null ? reasonError(reason) : undefined;
 
   return (
     <Form layout="vertical" requiredMark={false} onFinish={() => void guard(submit)}>
@@ -158,6 +171,15 @@ function ApproveForm({
         />
       </Form.Item>
       <PoolWarning resource={selected} />
+      {selected && selected.currentHourlyPrice === null && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginTop: 8 }}
+          title="Bu kaynak için saat ücreti girilmemiş"
+          description='Ücret girilmeden talep onaylanamaz. Muhasebe, "Fiyatlar" ekranından saat ücretini girmelidir.'
+        />
+      )}
       <Form.Item label="Saat (isterseniz değiştirin)" style={{ marginTop: 12 }}>
         <TimePickerFields
           date={date}
@@ -175,8 +197,12 @@ function ApproveForm({
       {machine && (
         <Form.Item
           label="Operatör"
-          validateStatus={operatorError ? 'error' : undefined}
-          help={operatorError ?? 'Zorunlu. O saatte başka işi olan operatör seçilemez.'}
+          validateStatus={operatorError || operatorBusy ? 'error' : undefined}
+          help={
+            operatorBusy
+              ? 'Seçili operatörün bu saatte başka işi var. Başka operatör ya da saat seçin.'
+              : (operatorError ?? 'Zorunlu. O saatte başka işi olan operatör seçilemez.')
+          }
         >
           <Select
             aria-label="Operatör"
@@ -186,7 +212,7 @@ function ApproveForm({
             value={operatorId}
             options={(operators.data?.data ?? []).map((o) => ({
               value: o.userId,
-              disabled: o.isBusy && o.userId !== r.operatorUserId,
+              disabled: o.isBusy,
               label: o.isBusy ? `${o.fullName} (meşgul)` : o.fullName,
             }))}
             onChange={(v: string) => {
@@ -213,7 +239,7 @@ function ApproveForm({
             label="Sınırı aşma gerekçesi"
             style={{ marginBottom: 0 }}
             validateStatus={mustWriteReason ? 'error' : undefined}
-            help={mustWriteReason ? 'Gerekçe yazın.' : undefined}
+            help={mustWriteReason}
           >
             <Input.TextArea
               aria-label="Sınırı aşma gerekçesi"

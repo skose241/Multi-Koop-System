@@ -4,12 +4,11 @@ import {
   useListReservationResources,
   useListReservations,
 } from '../../api/generated/endpoints/rezervasyon/rezervasyon';
-import type { ReservationStatus, ResourceKind } from '../../api/generated/model';
+import type { ResourceKind } from '../../api/generated/model';
 import { describeError } from '../../lib/errorMessages';
 import { toNumber } from '../../lib/format';
 import { KIND_OPTIONS } from './labels';
 import { ReservationTable } from './ReservationTable';
-import { useTurkeyToday } from './useTurkeyToday';
 
 const PAGE_SIZE = 20;
 
@@ -21,17 +20,22 @@ export default function ReservationUsagePage() {
   const [tab, setTab] = useState<'pending' | 'done'>('pending');
   const [kind, setKind] = useState<ResourceKind | undefined>(undefined);
   const [page, setPage] = useState(1);
-  const today = useTurkeyToday();
-  const status: ReservationStatus = tab === 'pending' ? 'Approved' : 'Completed';
   const resources = useListReservationResources({ includeInactive: true });
   const list = useListReservations({
     page,
     pageSize: PAGE_SIZE,
-    status,
     ...(kind ? { kind } : {}),
-    // Saati girilecek işler: bugüne (Türkiye günü) kadar başlamış olanlar.
-    ...(tab === 'pending' ? { to: today } : {}),
+    // Saati girilecek işler: başlamış onaylı işler, en eski (unutulmaya en yakın) önce; sıralama sunucuda.
+    ...(tab === 'pending' ? { usageDueOnly: true } : { status: 'Completed' as const }),
   });
+  // Sekme başlığındaki sayı: öbür sekmedeyken de görünsün diye ayrı (tek kayıtlık) sorgu.
+  const due = useListReservations({
+    page: 1,
+    pageSize: 1,
+    usageDueOnly: true,
+    ...(kind ? { kind } : {}),
+  });
+  const dueCount = due.data ? toNumber(due.data.data.totalCount) : null;
 
   return (
     <Card title="Kullanım saatleri">
@@ -49,7 +53,11 @@ export default function ReservationUsagePage() {
             setPage(1);
           }}
           items={[
-            { key: 'pending', label: 'Saati girilecek işler' },
+            {
+              key: 'pending',
+              label:
+                dueCount === null ? 'Saati girilecek işler' : `Saati girilecek işler (${dueCount})`,
+            },
             { key: 'done', label: 'Girilmiş kullanımlar' },
           ]}
         />

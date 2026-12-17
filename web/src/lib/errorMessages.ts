@@ -46,7 +46,7 @@ function describeByCode(error: ApiError): string | undefined {
     case 'milk_record_exists':
       return 'Bu hane için bu günün bu sağımında zaten bir süt kaydı var. Mevcut kaydı açıp gerekirse düzeltin.';
     case 'client_id_conflict':
-      return 'Bu gönderim kimliği başka bir kayıtla kullanılmış (önceki deneme kaydedilmiş olabilir). Listeyi kontrol edin; gerekiyorsa sayfayı yenileyip baştan girin.';
+      return 'Bu gönderim kimliği başka bir kayıtla kullanılmış (önceki deneme kaydedilmiş olabilir). Listeyi kontrol edin; kayıt yoksa yeniden gönderebilirsiniz.';
     case 'price_not_defined':
       return 'Süt fiyatı tanımlı olmadığı için kayıt yapılamadı. Muhasebeye bildirin; fiyat girildikten sonra aynı kaydı tekrar gönderebilirsiniz.';
     case 'device_unavailable':

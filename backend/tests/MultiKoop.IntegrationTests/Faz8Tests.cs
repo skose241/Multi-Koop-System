@@ -40,7 +40,7 @@ public sealed class ReservationDefinitionTests : Faz8TestBase
         Assert.Equal(240, w.GetProperty("minGapHours").GetInt32());
         var m = list.EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == machine);
         Assert.Equal(JsonValueKind.Null, m.GetProperty("maxHours").ValueKind); // makinede sınır isteğe bağlı: yok
-        Assert.Equal(JsonValueKind.Null, m.GetProperty("currentHourlyPrice").ValueKind); // fiyat henüz girilmedi
+        Assert.Equal(50m, m.GetProperty("currentHourlyPrice").GetDecimal()); // her makinenin kendi ücreti (yardımcı 50 girer)
 
         // makineye kendi fiyat kalemi açıldı (saat; Machine); kuyular ortak "water" kalemini kullanır
         var item = await F.WithDb((db, _) => db.ReservationResources.Where(r => r.Id == machine).Join(db.PriceItems, r => r.PriceItemId, i => i.Id, (_, i) => i).SingleAsync());
@@ -652,12 +652,44 @@ public sealed class ReservationUsageTests : Faz8TestBase
     }
 
     [DbFact]
+    public async Task Unpriced_resource_can_be_requested_but_not_approved_until_a_price_covers_the_day()
+    {
+        var machine = await NewMachine();
+        var code = await PriceCodeOf(machine);
+        await SetPrice(code, null);
+        var id = await Pending(await Farmer(), machine, At(1, "10:00"), At(1, "12:00"));
+        Assert.Equal("price_not_defined", await ErrorCode(await Act(Operator, id, "approve", new { operatorUserId = Operator2.UserId })));
+        await AddPriceFrom(code, D0.AddDays(2), 80m); // ücret rezervasyondan SONRAKİ günden geçerli: yine onaylanamaz
+        Assert.Equal("price_not_defined", await ErrorCode(await Act(Operator, id, "approve", new { operatorUserId = Operator2.UserId })));
+        Assert.Equal(ReservationStatus.Pending, (await Res(id)).Status);
+        await SetPrice(code, 80m);
+        await Ok(await Act(Operator, id, "approve", new { operatorUserId = Operator2.UserId }));
+    }
+
+    [DbFact]
+    public async Task Usage_due_list_has_started_approved_jobs_oldest_first()
+    {
+        var well = await NewWell();
+        var oldest = await ApprovedWell(await Farmer(), well, At(0, "08:00"), At(0, "10:00"));
+        var newer = await ApprovedWell(await Farmer(), well, At(1, "08:00"), At(1, "10:00"));
+        await ApprovedWell(await Farmer(), well, At(3, "08:00"), At(3, "10:00")); // henüz başlamadı
+        await Pending(await Farmer(), well, At(4, "08:00"), At(4, "10:00"));
+        AdvanceTo(At(1, "12:00"));
+        async Task<List<Guid>> Due() => (await Ok(await As(Waterman).GetAsync($"/api/reservations/requests?usageDueOnly=true&resourceId={well}")))
+            .GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Equal([oldest, newer], await Due());
+        await Ok(await Act(Waterman, oldest, "complete", new { actualStartAt = At(0, "08:00"), actualHours = 2m }));
+        Assert.Equal([newer], await Due());
+    }
+
+    [DbFact]
     public async Task Price_is_the_one_valid_on_the_usage_day_and_missing_or_zero_prices_are_handled()
     {
         var f1 = await Farmer(); var f2 = await Farmer(); var f0 = await Farmer();
         var machine = await NewMachine();
         var code = await PriceCodeOf(machine);
         var noPrice = await ApprovedMachine(f0, machine, At(1, "10:00"), At(1, "12:00"));
+        await SetPrice(code, null);
         AdvanceTo(At(1, "13:00"));
         Assert.Equal("price_not_defined", await ErrorCode(await Act(Operator, noPrice, "complete", new { actualStartAt = At(1, "10:00"), actualHours = 2m }))); // fiyat yok
         Assert.Equal(ReservationStatus.Approved, (await Res(noPrice)).Status);
@@ -676,10 +708,10 @@ public sealed class ReservationUsageTests : Faz8TestBase
         Assert.Equal((LedgerSources.Machine, 80m, 160m), (e.SourceModule, e.UnitPrice, e.Amount));
 
         // fiyatı olmayan kuyu: 409 ve hiçbir şey yazılmaz
-        await SetPrice("water", null);
         var farmer = await Farmer();
         var well = await NewWell();
         var id = await ApprovedWell(farmer, well, At(3, "10:00"), At(3, "12:00"));
+        await SetPrice("water", null);
         AdvanceTo(At(3, "14:00"));
         Assert.Equal("price_not_defined", await ErrorCode(await Act(Waterman, id, "complete", new { actualStartAt = At(3, "10:00"), actualHours = 2m })));
         Assert.Equal(ReservationStatus.Approved, (await Res(id)).Status);

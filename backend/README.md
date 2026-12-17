@@ -135,6 +135,7 @@ Modül: `Modules/Milk` (`Domain`, `Services`, `Features`, `MilkRules.cs`). Belge
   * *Yönetim kurulu salt okur:* `Reservations.Rules.Manage` iki türde takvim/liste/ayrıntı/düzeltme geçmişi ve aşım/kendi-onayı süzgeçlerini görür; işlem yetkisi kazanmaz (iptal dahil 403).
   * *Onayda gerekçe:* saat/kaynak değişip ihlal doğarsa eski gerekçe ve eski aşımı yapan yalnızca ihlal TÜRÜ eskinin alt kümesiyse ve şiddeti artmadıysa korunur (süre, ara eksiği, açık iş sayısı; `reservations.exceed_*` alanları); aksi halde onaylayandan gerekçe istenir ve aşımı yapan onaylayan olur.
   * Gerçek başlangıç rezervasyon bitişinden en çok 24 saat sonra olabilir; operatör değişikliği iş bittikten sonra 409 `reservation_invalid_state` ve audit'e kendi-onayı işareti düşer; havuz durum yazarı/notu ve kaynak iç notu yalnızca personele; kaynak adı en çok 60 karakter (onay SMS'i 300 karaktere sığar, saat kesilmez); uç tarihler (`to=9999-12-31`) 400; takvim 500 kaydı aşarsa 400 (sessizce kesilmez); talep/onay sırasında tembelce düşürülen talep için işçideki gibi `RezervasyonSureDolumu` sistem audit kaydı yazılır.
+  * *Ücretsiz onay yok:* rezervasyon gününde geçerli saat ücreti yoksa onay 409 `price_not_defined` (talep açılabilir). Saati girilecek işler: `GET requests?usageDueOnly=true` (onaylı ve başlamış; en eski önce).
 * Fiyat kalemleri: ortak `water` (başlangıçta tohumlanır), her makineye kendi `machine-{guid}` kalemi. Yeni izin eklenmedi.
 
 ## Entegrasyon testleri ve test veritabanı

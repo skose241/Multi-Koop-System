@@ -19,6 +19,7 @@ export type ListReservationsParams = {
   exceededOnly?: boolean;
   selfApprovedOnly?: boolean;
   pendingOnly?: boolean;
+  usageDueOnly?: boolean;
   /** @pattern ^-?(?:0|[1-9]\d*)$ */
   page?: number | string;
   /** @pattern ^-?(?:0|[1-9]\d*)$ */

@@ -106,6 +106,14 @@ export function isOverridable(e: unknown): e is ApiError {
   );
 }
 
+/** Sunucu gerekçeyi en az 3 karakter ister. */
+export const MIN_REASON = 3;
+export function reasonError(reason: string): string | undefined {
+  const n = reason.trim().length;
+  if (n === 0) return 'Gerekçe yazın.';
+  return n < MIN_REASON ? `Gerekçe en az ${MIN_REASON} karakter olmalı.` : undefined;
+}
+
 /** İhlal edilen sınırların adları (yanıttaki işaretlerden; işaret yoksa hata kodundan). */
 export function violatedLimitNames(e: ApiError): string[] {
   const names = exceededLimitNames({
@@ -122,7 +130,7 @@ export function violatedLimitNames(e: ApiError): string[] {
 /** Rezervasyon ekranlarında hata metni; fiyat yokluğu süt değil su/makine ücreti olarak anlatılır. */
 export function describeReservationError(error: unknown): string {
   if (error instanceof ApiError && error.code === 'price_not_defined') {
-    return 'Bu kuyu/makine için saat ücreti tanımlı değil. Muhasebe "Fiyatlar" ekranından saat ücretini girdikten sonra kullanım saati kaydedilebilir.';
+    return 'Bu kuyu/makine için saat ücreti tanımlı değil. Muhasebe "Fiyatlar" ekranından saat ücretini girmeden talep onaylanamaz; ücretin geçerli olmadığı bir gün için kullanım saati de kaydedilemez.';
   }
   return describeError(error);
 }

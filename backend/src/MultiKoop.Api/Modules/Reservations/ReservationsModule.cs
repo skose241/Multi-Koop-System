@@ -106,10 +106,10 @@ public static class ReservationsModule
             .WithSummary("Rezervasyon talebi açar. householdId yok: çiftçi yolu (kendi hanesi; sınır aşılamaz). householdId var: personel yolu (aktif hane adına; sınır yalnızca overrideReason ile aşılır ve işaretlenir). Çakışma 409 reservation_conflict; sınır 409 reservation_max_duration/reservation_min_gap (canOverride); saat 400 reservation_invalid_time; havuzda su yok 409 water_unavailable. clientId ile idempotent.")
             .Produces<CreateReservationResultDto>();
 
-        g.MapGet("requests", (IDispatcher d, ReservationStatus? status, ResourceKind? kind, Guid? resourceId, Guid? householdId, DateOnly? from, DateOnly? to, bool? exceededOnly, bool? selfApprovedOnly, bool? pendingOnly, int? page, int? pageSize, CancellationToken ct) =>
-                d.Query(new ListReservationsQuery(status, kind, resourceId, householdId, from, to, exceededOnly, selfApprovedOnly, pendingOnly, page ?? 1, pageSize ?? 50), ct))
+        g.MapGet("requests", (IDispatcher d, ReservationStatus? status, ResourceKind? kind, Guid? resourceId, Guid? householdId, DateOnly? from, DateOnly? to, bool? exceededOnly, bool? selfApprovedOnly, bool? pendingOnly, bool? usageDueOnly, int? page, int? pageSize, CancellationToken ct) =>
+                d.Query(new ListReservationsQuery(status, kind, resourceId, householdId, from, to, exceededOnly, selfApprovedOnly, pendingOnly, usageDueOnly, page ?? 1, pageSize ?? 50), ct))
             .WithName("ListReservations")
-            .WithSummary("Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı).").Produces<PagedResult<ReservationDto>>();
+            .WithSummary("Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı).").Produces<PagedResult<ReservationDto>>();
 
         g.MapGet("requests/mine", (IDispatcher d, ResourceKind? kind, ReservationStatus? status, bool? upcomingOnly, int? page, int? pageSize, CancellationToken ct) =>
                 d.Query(new ListMyReservationsQuery(kind, status, upcomingOnly, page ?? 1, pageSize ?? 50), ct))

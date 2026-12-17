@@ -93,13 +93,7 @@ function SettingsForm({ settings }: { settings: ReservationSettingsDto }) {
         extra="Bir rezervasyonda aralıksız en çok kaç saat su kullanılabilir."
         rules={[{ required: true, message: 'Değer girin.' }]}
       >
-        <InputNumber
-          min={0.5}
-          max={24}
-          step={0.5}
-          precision={1}
-          aria-label="Su üst sınırı (saat)"
-        />
+        <InputNumber min={1} max={24} step={0.5} precision={1} aria-label="Su üst sınırı (saat)" />
       </Form.Item>
       <Form.Item
         label="Su: aynı hane ve aynı kuyuda iki rezervasyon arası en az süre"

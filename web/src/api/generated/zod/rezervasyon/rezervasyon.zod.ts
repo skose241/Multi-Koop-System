@@ -584,7 +584,7 @@ export const CreateReservationResponse = zod.object({
 })
 
 /**
- * @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı).
+ * @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı).
  */
 export const listReservationsQueryPageRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
 export const listReservationsQueryPageSizeRegExpTwo = new RegExp('^-?(?:0|[1-9]\\d*)$');
@@ -600,6 +600,7 @@ export const ListReservationsQueryParams = zod.object({
   "exceededOnly": zod.boolean().optional(),
   "selfApprovedOnly": zod.boolean().optional(),
   "pendingOnly": zod.boolean().optional(),
+  "usageDueOnly": zod.boolean().optional(),
   "page": zod.union([zod.int(),zod.stringFormat('int32', listReservationsQueryPageRegExpTwo)]).optional(),
   "pageSize": zod.union([zod.int(),zod.stringFormat('int32', listReservationsQueryPageSizeRegExpTwo)]).optional()
 })

@@ -2062,7 +2062,7 @@ export const getListReservationsUrl = (params?: ListReservationsParams,) => {
 }
 
 /**
- * @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı).
+ * @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı).
  */
 export const listReservations = async (params?: ListReservationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<listReservationsResponseSuccess> => {
 
@@ -2108,7 +2108,7 @@ export type ListReservationsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type ListReservationsQueryError = ErrorType<ApiProblem>
 
 
-/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı). */
+/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı). */
 export function useListReservations<TData = Awaited<ReturnType<typeof listReservations>>, TError = ErrorType<ApiProblem>>(
  params: undefined |  ListReservationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReservations>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -2119,7 +2119,7 @@ export function useListReservations<TData = Awaited<ReturnType<typeof listReserv
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı). */
+/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı). */
 export function useListReservations<TData = Awaited<ReturnType<typeof listReservations>>, TError = ErrorType<ApiProblem>>(
  params?: ListReservationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReservations>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -2130,12 +2130,12 @@ export function useListReservations<TData = Awaited<ReturnType<typeof listReserv
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı). */
+/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı). */
 export function useListReservations<TData = Awaited<ReturnType<typeof listReservations>>, TError = ErrorType<ApiProblem>>(
  params?: ListReservationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReservations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler süzgeçleri; sayfalı). */
+/** @summary Personel listesi (durum, tür, kaynak, hane, tarih, sınır aşıldı, kendi talebini onayladı, onay bekleyenler, usageDueOnly = saati girilecek işler (en eski önce) süzgeçleri; sayfalı). */
 export function useListReservations<TData = Awaited<ReturnType<typeof listReservations>>, TError = ErrorType<ApiProblem>>(
  params?: ListReservationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReservations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient

@@ -9,6 +9,7 @@ using MultiKoop.Api.Common.Persistence;
 using MultiKoop.Api.Common.Security;
 using MultiKoop.Api.Modules.Access.Permissions;
 using MultiKoop.Api.Modules.Notifications;
+using MultiKoop.Api.Modules.Prices.Services;
 using MultiKoop.Api.Modules.Reservations.Domain;
 
 namespace MultiKoop.Api.Modules.Reservations.Features;
@@ -132,7 +133,7 @@ internal sealed class CreateReservationHandler(
 /// <summary>
 /// Talebi onaylar (<c>Water.Approve</c> / <c>Machine.Approve</c>). İstenirse saati (ve aynı türdeki kaynağı) değiştirerek onaylar; ilk istenen saat ve kaynak saklanır, çiftçiye eski ve yeni saat bildirilir.
 /// Makinede operatör atama zorunludur (operatör: makine onay izinli aktif kullanıcı; aynı saatte başka onaylı işi olamaz). Değişen saat/kaynakta üst sınır ve ara süresi yeniden denetlenir;
-/// aşım yalnızca <c>overrideReason</c> ile yapılır (işaretlenir). Çakışma aşılamaz. Başlama saati geçmiş talep (süre düştü) ve havuzunda su olmayan kuyu onaylanamaz.
+/// aşım yalnızca <c>overrideReason</c> ile yapılır (işaretlenir). Çakışma aşılamaz. Başlama saati geçmiş talep (süre düştü) ve havuzunda su olmayan kuyu onaylanamaz. Rezervasyon gününde saat ücreti yoksa 409 <c>price_not_defined</c>.
 /// Onaylayan talebi açan kişiyse ya da talep kendi hanesine aitse "kendi talebini onayladı" işaretlenir.
 /// </summary>
 [RequirePermission(Perm.Water.Approve, Perm.Machine.Approve)]
@@ -151,7 +152,7 @@ internal sealed class ApproveReservationValidator : AbstractValidator<ApproveRes
 }
 
 internal sealed class ApproveReservationHandler(
-    AppDbContext db, ICurrentUser user, IAuditContext audit, IHouseholdNotifier notifier, IOptions<ReservationOptions> options, TimeProvider time)
+    AppDbContext db, IPriceCatalog prices, ICurrentUser user, IAuditContext audit, IHouseholdNotifier notifier, IOptions<ReservationOptions> options, TimeProvider time)
     : ICommandHandler<ApproveReservationCommand, ReservationDto>
 {
     public async Task<ReservationDto> Handle(ApproveReservationCommand c, CancellationToken ct)
@@ -185,6 +186,9 @@ internal sealed class ApproveReservationHandler(
 
         await ReservationAccess.EnsureHouseholdActive(db, r.HouseholdId, "rezervasyon onaylanamaz", ct);
         await ReservationAccess.EnsureBookable(db, target, ct);
+        // Ücretsiz onay yok: fiyat geriye dönük girilemediği için ücreti olmayan günde yapılan işin borcu sonradan yazılamazdı.
+        if (await ReservationCharging.FindPrice(db, prices, target.PriceItemId, newStart, ct) is null)
+            throw new ApiException(ApiErrorCodes.PriceNotDefined, $"{target.Name} için rezervasyon gününde geçerli saat ücreti yok; muhasebe ücreti girmeden onaylanamaz.", StatusCodes.Status409Conflict);
         await ReservationAccess.EnsureNoOverlap(db, targetId, newStart, newEnd, r.Id, now, ct);
 
         if (timeChanged || resourceChanged)

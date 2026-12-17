@@ -91,10 +91,11 @@ internal sealed class GetReservationCalendarHandler(AppDbContext db, ICurrentUse
 // ---- Liste (personel) ----
 /// <summary>
 /// Personel listesi: durum, tür, kaynak, hane, tarih (başlangıç günü, Türkiye), "sınır aşıldı" ve "kendi talebini onayladı" süzgeçleriyle; en yeni başlangıç önce. Kullanıcı yalnızca personel olduğu türleri görür.
+/// <c>UsageDueOnly</c>: kullanım saati girilecek işler (onaylı ve başlamış); unutulan eski işler üstte olsun diye EN ESKİ önce sıralanır.
 /// </summary>
 [RequirePermission(Perm.Water.Request, Perm.Water.Approve, Perm.Machine.Request, Perm.Machine.Approve, Perm.Reservations.RulesManage)]
 public sealed record ListReservationsQuery(
-    ReservationStatus? Status, ResourceKind? Kind, Guid? ResourceId, Guid? HouseholdId, DateOnly? From, DateOnly? To, bool? ExceededOnly, bool? SelfApprovedOnly, bool? PendingOnly,
+    ReservationStatus? Status, ResourceKind? Kind, Guid? ResourceId, Guid? HouseholdId, DateOnly? From, DateOnly? To, bool? ExceededOnly, bool? SelfApprovedOnly, bool? PendingOnly, bool? UsageDueOnly,
     int Page = 1, int PageSize = 50) : IQuery<PagedResult<ReservationDto>>;
 
 internal sealed class ListReservationsHandler(AppDbContext db, ICurrentUser user, IOptions<ReservationOptions> options, TimeProvider time) : IQueryHandler<ListReservationsQuery, PagedResult<ReservationDto>>
@@ -106,6 +107,7 @@ internal sealed class ListReservationsHandler(AppDbContext db, ICurrentUser user
         var query = db.Reservations.AsNoTracking().Where(r => kinds.Contains(r.Kind));
         if (q.Status is { } s) query = query.Where(r => r.Status == s);
         if (q.PendingOnly == true) query = query.Where(r => r.Status == ReservationStatus.Pending && r.StartAt > now); // onay bekleyenler (süresi geçenler hariç)
+        if (q.UsageDueOnly == true) query = query.Where(r => r.Status == ReservationStatus.Approved && r.StartAt <= now);
         if (q.ResourceId is { } rid) query = query.Where(r => r.ResourceId == rid);
         if (q.HouseholdId is { } hid) query = query.Where(r => r.HouseholdId == hid);
         if (q.From is { } fromDate) ReservationQueryRules.EnsureDate(fromDate, "Başlangıç");
@@ -117,7 +119,8 @@ internal sealed class ListReservationsHandler(AppDbContext db, ICurrentUser user
         var page = Paging.NormalizePage(q.Page);
         var size = Paging.NormalizePageSize(q.PageSize);
         var total = await query.CountAsync(ct);
-        var rows = await query.OrderByDescending(r => r.StartAt).ThenByDescending(r => r.Id).Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        var ordered = q.UsageDueOnly == true ? query.OrderBy(r => r.StartAt).ThenBy(r => r.Id) : query.OrderByDescending(r => r.StartAt).ThenByDescending(r => r.Id);
+        var rows = await ordered.Skip((page - 1) * size).Take(size).ToListAsync(ct);
         return new PagedResult<ReservationDto>(await ReservationAccess.ToDtos(db, user, rows, await ReservationAccess.LoadSettings(db, options, ct), now, ct), page, size, total);
     }
 }

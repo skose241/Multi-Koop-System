@@ -426,6 +426,61 @@ describe('Liste ve onay', () => {
     expect(bodies[1]!.overrideReason).toBe('Su kıtlığı');
   });
 
+  it('kısa gerekçe gönderilmez; başka bir sınır aşılınca önceki gerekçe taşınmaz', async () => {
+    loginAs(SUCU);
+    mockBase();
+    mockList([reservation({ canApprove: true })]);
+    let posts = 0;
+    server.use(
+      http.post(`${API_URL}/api/reservations/requests/rez-1/approve`, () => {
+        posts++;
+        return posts === 1
+          ? problem(409, 'reservation_max_duration', { canOverride: true, maxDuration: true })
+          : problem(409, 'reservation_min_gap', { canOverride: true, minGap: true });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/rezervasyonlar');
+    await user.click(await screen.findByRole('button', { name: 'Onayla' }, T));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('button', { name: /Olduğu gibi onayla/ }, T));
+    const box = await within(dialog).findByLabelText('Sınırı aşma gerekçesi', {}, T);
+    await user.type(box, 'ok');
+    await user.click(within(dialog).getByRole('button', { name: /Gerekçeyle onayla/ }));
+    expect(within(dialog).getByText('Gerekçe en az 3 karakter olmalı.')).toBeInTheDocument();
+    expect(posts).toBe(1);
+    await user.type(box, ' tarla büyük');
+    await user.click(within(dialog).getByRole('button', { name: /Gerekçeyle onayla/ }));
+    expect(
+      await within(dialog).findByText('Aşılan sınır: iki rezervasyon arası en az süre', {}, T),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Sınırı aşma gerekçesi')).toHaveValue('');
+  });
+
+  it('geri alınan kullanımda eski tutar yazmaz, borç olmadığı yazar', async () => {
+    loginAs(SUCU);
+    mockBase();
+    server.use(
+      http.get(`${API_URL}/api/reservations/requests/rez-1`, () =>
+        HttpResponse.json({
+          reservation: reservation({
+            status: 'NotUsed',
+            completedAt: '2026-12-16T10:00:00Z',
+            actualStartAt: '2026-12-16T07:00:00Z',
+            actualHours: '3',
+            chargeAmount: '0',
+            notUsedAt: '2026-12-17T09:00:00Z',
+            notUsedByName: 'Sucu Ali',
+          }),
+          corrections: [],
+        }),
+      ),
+    );
+    renderApp('/rezervasyonlar/rez-1');
+    expect(await screen.findByText(/Girilen kullanım geri alındı, borç yok/, {}, T)).toBeVisible();
+    expect(screen.queryByText('Gerçek kullanım')).toBeNull();
+  });
+
   it('red gerekçesi zorunludur ve gönderilir', async () => {
     loginAs(SUCU);
     mockBase();

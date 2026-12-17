@@ -21,12 +21,15 @@ internal static class ReservationCharging
     public static string SourceOf(ResourceKind kind) => kind == ResourceKind.Well ? LedgerSources.Water : LedgerSources.Machine;
 
     /// <summary>Kullanım gününde (Türkiye günü, gerçek başlangıç) geçerli saat ücreti; yoksa 409 <c>price_not_defined</c>.</summary>
-    public static async Task<decimal> PriceFor(AppDbContext db, IPriceCatalog prices, Guid priceItemId, DateTimeOffset actualStart, CancellationToken ct)
+    public static async Task<decimal> PriceFor(AppDbContext db, IPriceCatalog prices, Guid priceItemId, DateTimeOffset actualStart, CancellationToken ct) =>
+        await FindPrice(db, prices, priceItemId, actualStart, ct)
+            ?? throw new ApiException(ApiErrorCodes.PriceNotDefined, "Bu kaynağın saat ücreti kullanım gününde tanımlı değil; muhasebe fiyatı girmeden kullanım kaydedilemez.", StatusCodes.Status409Conflict);
+
+    /// <summary>Verilen anın Türkiye gününde geçerli saat ücreti; yoksa null.</summary>
+    public static async Task<decimal?> FindPrice(AppDbContext db, IPriceCatalog prices, Guid priceItemId, DateTimeOffset at, CancellationToken ct)
     {
         var code = await db.PriceItems.AsNoTracking().Where(i => i.Id == priceItemId).Select(i => i.Code).FirstAsync(ct);
-        var day = TurkeyTime.StartOfDay(TurkeyTime.ToLocalDate(actualStart));
-        return await prices.GetPriceAt(code, day, ct)
-            ?? throw new ApiException(ApiErrorCodes.PriceNotDefined, "Bu kaynağın saat ücreti kullanım gününde tanımlı değil; muhasebe fiyatı girmeden kullanım kaydedilemez.", StatusCodes.Status409Conflict);
+        return await prices.GetPriceAt(code, TurkeyTime.StartOfDay(TurkeyTime.ToLocalDate(at)), ct);
     }
 
     public static string Describe(string resourceName, DateTimeOffset actualStart, decimal hours, bool corrected, bool late) =>

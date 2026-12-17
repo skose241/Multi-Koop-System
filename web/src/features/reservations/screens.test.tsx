@@ -72,8 +72,8 @@ describe('Kullanım saatleri', () => {
     const user = userEvent.setup();
     renderApp('/rezervasyonlar/kullanim');
     await user.click(await screen.findByRole('button', { name: 'Kullanım saatini gir' }, T));
-    expect(urls[0]!.searchParams.get('status')).toBe('Approved');
-    expect(urls[0]!.searchParams.get('to')).toBe('2026-12-17');
+    expect(urls[0]!.searchParams.get('usageDueOnly')).toBe('true');
+    expect(urls[0]!.searchParams.get('status')).toBeNull();
     const dialog = await screen.findByRole('dialog');
     // Tutar hesabı istemcide yapılmaz: yalnızca açıklama ve sunucunun güncel saat ücreti görünür.
     expect(

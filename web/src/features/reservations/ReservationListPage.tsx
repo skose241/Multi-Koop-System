@@ -36,7 +36,7 @@ export default function ReservationListPage() {
 
   const resources = useListReservationResources({ includeInactive: true });
   const resourceList = resources.data?.data ?? [];
-  const list = useListReservations({
+  const params = {
     page,
     pageSize: PAGE_SIZE,
     ...(kind ? { kind } : {}),
@@ -47,7 +47,9 @@ export default function ReservationListPage() {
     ...(pendingOnly ? { pendingOnly: true } : {}),
     ...(exceededOnly ? { exceededOnly: true } : {}),
     ...(selfOnly ? { selfApprovedOnly: true } : {}),
-  });
+  };
+  // Ekran açık kalırsa yeni talepler görünsün, süresi düşenlerin "Onayla" düğmesi kalmasın.
+  const list = useListReservations(params, { query: { refetchInterval: 60_000 } });
   const reset = () => setPage(1);
 
   return (
