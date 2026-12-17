@@ -276,6 +276,11 @@ Projede 2 farklı bildirim türü olacaktır:
 * **Havuz durumu** sucu tarafından elle girilir: Yeterli / Az / Yok. "Az"da uyarı görünür; "Yok"ta o havuzun kuyularına yeni talep ve onay kapanır.
 * **İptal:** Çiftçi onaylı rezervasyonunu başlangıca ayarlanabilir bir süre kalana dek (başlangıç değeri 12 saat) iptal edebilir; sonrasında yalnızca çalışan iptal eder.
 * **Gizlilik:** Çiftçi dolu saatleri yalnızca "Dolu" görür; hane adını yalnızca çalışanlar görür.
+* *(2026-12-17, Claude'un önerileri, kullanıcı onayladı)* Rezervasyon ve gerçek kullanım **yarım saatlik adımlarla**; rezervasyon en az 1 saat. 24 saat açıktır, en çok **30 gün** ilerisi için talep açılır (ayarlanabilir).
+* 10 günlük ara önceki kullanımın bitişinden sayılır; iptal, red, süresi düşen ve "kullanılmadı" kayıtları sayılmaz.
+* Çalışan üst sınırı ve ara süresini **gerekçe yazarak aşabilir** (kayıt işaretlenir); çiftçi aşamaz. Çakışma hiçbir zaman aşılamaz.
+* Havuz "Yok" olunca önceden onaylanmış rezervasyonlar kendiliğinden iptal olmaz; sucuya listelenir.
+* Çiftçi gelmezse çalışan "kullanılmadı" işaretler, borç yazılmaz. Saat ücreti **kullanım günündeki** fiyattır. Yanlış saat girişi ters kayıtla düzeltilir.
 
 ### Diğer Modüller
 
