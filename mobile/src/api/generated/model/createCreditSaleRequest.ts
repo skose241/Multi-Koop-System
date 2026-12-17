@@ -12,8 +12,7 @@ export interface CreateCreditSaleRequest {
   householdId: string;
   /** @pattern ^-?(?:0|[1-9]\d*)(?:\.\d+)?$ */
   amount: number | string;
-  /** @nullable */
-  receiptNo: string | null;
+  receiptNo: string;
   /** @nullable */
   description: string | null;
   /** @nullable */

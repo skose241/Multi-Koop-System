@@ -42,7 +42,7 @@ public static class DatabaseErrors
         ("ux_vet_record_revisions_revision", "İşlem aynı anda başka biri tarafından düzeltildi; yenileyip tekrar deneyin."),
         ("ux_vet_reminders_record", "Hatırlatma zaten kayıtlı; yenileyip tekrar deneyin."),
         ("ux_credit_sales_client", "Bu istemci kimliğiyle başka bir veresiye satış zaten var."),
-        ("ux_credit_sales_receipt", "Bu hanede aynı fiş numarasıyla bir veresiye satış zaten var."),
+        ("ux_credit_sales_receipt", "Bu hanede bu yıl aynı fiş numarasıyla bir veresiye satış zaten var."),
         ("ux_advance_requests_open", "Bu hanenin zaten açık (beklemede ya da onaylı) bir avans talebi var."),
         ("ux_advance_requests_client", "Bu istemci kimliğiyle başka bir avans talebi zaten var."),
         ("ux_cash_days_open", "Zaten açık bir kasa günü var; önce onu kapatın."),

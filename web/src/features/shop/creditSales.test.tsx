@@ -155,7 +155,7 @@ describe('Veresiye satış', () => {
     expect(posts).toBe(1);
   });
 
-  it('boş tutar ve hane alan hatası verir, istek atmaz', async () => {
+  it('boş tutar, hane ve fiş no alan hatası verir, istek atmaz', async () => {
     loginAs(CASHIER);
     mockList();
     let posts = 0;
@@ -170,6 +170,7 @@ describe('Veresiye satış', () => {
     await user.click(await screen.findByRole('button', { name: /Kaydet/ }, T));
     expect(await screen.findByText('Hane seçin.', {}, T)).toBeInTheDocument();
     expect(screen.getByText('Tutar girin.')).toBeInTheDocument();
+    expect(screen.getByText('Fiş no girin.')).toBeInTheDocument();
     expect(posts).toBe(0);
   });
 

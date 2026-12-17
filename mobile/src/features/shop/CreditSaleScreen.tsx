@@ -41,7 +41,11 @@ const formSchema = z.object({
     const parsed = parseMoneyInput(value, SALE_LIMITS);
     if (!parsed.ok) ctx.addIssue({ code: 'custom', message: parsed.error });
   }),
-  receiptNo: z.string().max(50, 'Fiş no en fazla 50 karakter olabilir.'),
+  receiptNo: z
+    .string()
+    .trim()
+    .min(1, 'Fiş no girin.')
+    .max(50, 'Fiş no en fazla 50 karakter olabilir.'),
   description: z.string().max(300, 'Açıklama en fazla 300 karakter olabilir.'),
 });
 type FormValues = z.infer<typeof formSchema>;
@@ -99,14 +103,12 @@ function SaleFlow({ navigation }: { navigation: Props['navigation'] }) {
         setStage('form');
         return;
       }
-      const receiptNo = values.receiptNo.trim() === '' ? null : values.receiptNo.trim();
+      const receiptNo = values.receiptNo.trim();
       const day = pinnedDay ?? selectedDay;
       const description = values.description.trim() === '' ? null : values.description.trim();
       // Parmak izi sunucunun "aynı veri" karşılaştırmasıyla aynıdır: hane + kuruş + (normalleştirilmiş) fiş no.
       // Tarih ve açıklama dahil değil: yalnızca onlar değişince AYNI kimlik gider, sunucu ikinci satış yazmaz.
-      const fingerprint = [household.id, parsed.cents, normalizeReceiptNo(receiptNo ?? '')].join(
-        '|',
-      );
+      const fingerprint = [household.id, parsed.cents, normalizeReceiptNo(receiptNo)].join('|');
       // Sonucu belirsiz kalmış önceki gönderimin kimliği (ekrandan çıkıp dönülse de) varsa o kullanılır.
       const clientId = pendingIds.getOrCreate(userId, SCOPE, fingerprint);
       try {
@@ -224,7 +226,12 @@ function SaleFlow({ navigation }: { navigation: Props['navigation'] }) {
             keyboardType="decimal-pad"
             maxLength={12}
           />
-          <FormTextField control={control} name="receiptNo" label="Fiş no (varsa)" maxLength={50} />
+          <FormTextField
+            control={control}
+            name="receiptNo"
+            label="Fiş no (örnek: 1712-01)"
+            maxLength={50}
+          />
           <FormTextField
             control={control}
             name="description"

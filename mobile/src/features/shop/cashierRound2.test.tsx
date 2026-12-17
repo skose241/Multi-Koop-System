@@ -74,7 +74,7 @@ async function fill(amount = '320,50', receipt = 'F-1', description = '') {
   await typeInto('Hane ara', 'Komşu');
   await press('Seç: Komşu Hane, üye no 2002');
   await typeInto('Fiş toplamı (₺)', amount);
-  await typeInto('Fiş no (varsa)', receipt);
+  await typeInto('Fiş no (örnek: 1712-01)', receipt);
   if (description) await typeInto('Açıklama (isteğe bağlı)', description);
 }
 const toSummary = async () => {
@@ -135,7 +135,7 @@ describe('Veresiye: sonucu belirsiz gönderimde çift borç koruması', () => {
     expect(bodyOf(api, 1)).toMatchObject({ saleDate: '2026-12-09', description: 'Yem' });
     // Fiş no yazımı sunucudaki normalleştirmeyle aynı sayılır (büyük/küçük harf, fazla boşluk).
     await press('Düzelt');
-    await typeInto('Fiş no (varsa)', '  f-1 ');
+    await typeInto('Fiş no (örnek: 1712-01)', '  f-1 ');
     await toSummary();
     await press('Kaydet');
     await waitFor(() => expect(api.count(CREATE)).toBe(3));
@@ -187,7 +187,7 @@ describe('Veresiye: sonucu belirsiz gönderimde çift borç koruması', () => {
       [CREATE]: () =>
         ++calls === 1 ? down() : calls === 2 ? problem(429, 'rate_limited', 'Bekleyin') : ok(true),
     });
-    await fill('320,50', '');
+    await fill();
     await toSummary();
     for (let i = 1; i <= 3; i++) {
       await press('Kaydet');

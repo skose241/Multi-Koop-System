@@ -10073,7 +10073,7 @@
         "tags": [
           "Alışveriş"
         ],
-        "summary": "Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; aynı hanede aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.",
+        "summary": "Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; fiş no zorunlu, aynı hanede aynı yıl içinde aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.",
         "operationId": "CreateCreditSale",
         "requestBody": {
           "content": {
@@ -13582,10 +13582,7 @@
             "format": "double"
           },
           "receiptNo": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           },
           "description": {
             "type": [

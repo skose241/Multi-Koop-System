@@ -124,7 +124,7 @@ export const getCreateCreditSaleUrl = () => {
 }
 
 /**
- * @summary Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; aynı hanede aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.
+ * @summary Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; fiş no zorunlu, aynı hanede aynı yıl içinde aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır.
  */
 export const createCreditSale = async (createCreditSaleRequest: CreateCreditSaleRequest, options?: Parameters<typeof apiFetch>[1]): Promise<createCreditSaleResponseSuccess> => {
 
@@ -175,7 +175,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateCreditSaleMutationError = ErrorType<ApiProblem>
     export type CreateCreditSaleMutationVariables = {data: CreateCreditSaleRequest}
 
-    /** @summary Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; aynı hanede aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır. */
+    /** @summary Veresiye satış girer (hane + fiş toplamı; istemci UUID'siyle idempotent: aynı UUID + aynı veri 200 alreadyExisted, farklı veri 409; fiş no zorunlu, aynı hanede aynı yıl içinde aynı fiş no 409 receipt_no_exists). Cari hesaba kesinti olarak yazılır. */
 export const useCreateCreditSale = <TError = ErrorType<ApiProblem>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCreditSale>>, TError,CreateCreditSaleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<

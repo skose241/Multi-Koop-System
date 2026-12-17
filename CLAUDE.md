@@ -275,7 +275,7 @@ Projede 2 farklı bildirim türü olacaktır:
 * Depo: fiziksel stok ile rezerve stok ayrı tutulur; 3 günde teslim alınmayan sipariş Hangfire periyodik işiyle iptal edilir ve stok güncellenir; kritik stok eşiği uyarı üretir.
 * Yem siparişi: kooperatifin belirlediği aralıklar, açılış/kapanış tarihli **sipariş dönemi** olarak modellenir.
 * Avans: talep → onay → kasiyer ödemesi ayrı durumlardır; kasa hareketleri günlük kasa sayımıyla tutarlı olmalıdır.
-* *(2026-12-12, kullanıcı kararları)* **Veresiye** fiş toplamı olarak girilir (hane + tutar + fiş no/açıklama); ürün/barkod detayı mevcut alışveriş uygulamasında kalır.
+* *(2026-12-12, kullanıcı kararları)* **Veresiye** fiş toplamı olarak girilir (hane + tutar + fiş no/açıklama); ürün/barkod detayı mevcut alışveriş uygulamasında kalır. **Fiş no zorunludur** (gün+ay+sıra biçiminde, ör. `1712-01`; biçim denetlenmez); aynı hanede aynı satış yılında aynı fiş no ikinci kez girilemez *(2026-12-17, kullanıcı kararı)*.
 * **Avans tutarına sınır yoktur;** onaylayan kişi hanenin güncel bakiyesini ve dönemin süt alacağını görerek karar verir. Avans cari hesaba **kasiyer ödediğinde** yazılır.
 * Onaylanıp **7 gün içinde ödenmeyen avans** otomatik iptal olur (süre ayarlanabilir; süre N. günün sonunda, Türkiye saatiyle 23:59'da dolar), çiftçiye bildirim gider. Avans SMS'lerinde tutar yazmaz.
 * Onaylayan (avans onay yetkisi olan), henüz ödenmemiş onaylı avansı gerekçeyle iptal edebilir. Ödenmiş avans yalnızca ayrı **"avans ödemesini geri al"** işlemiyle geri alınır (ters cari kayıt + kasaya giriş + avans durumu birlikte, gerekçe zorunlu); genel ters kayıt avans kayıtlarına uygulanmaz.
